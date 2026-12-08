@@ -2,7 +2,7 @@
 import { $ } from "bun"
 import { cp, mkdir, readdir, rm } from "node:fs/promises"
 import path from "node:path"
-import { getConfig } from "../electron-builder.config"
+import { getConfig, UPDATE_FEED } from "../electron-builder.config"
 import { getCurrentCli, resolveChannel } from "./utils"
 
 // Packages the built app (out/) for OPENCODE_TARGET into dist/desktop at the repository root, unsigned:
@@ -65,18 +65,16 @@ if (!app && os === "win") {
 // electron-builder writes resources/app-update.yml only for dmg, zip and nsis targets, not for --dir builds.
 // electron-updater reads its feed from that file, so write the one those targets would.
 async function writeUpdateConfig(resources: string) {
-  // SAFETY: getConfig() only ever sets `publish` to null (molly) or to a generic-provider feed with these three fields.
-  const publish = getConfig().publish as { provider: string; url: string; channel: string } | null | undefined
-
-  // Molly has no update feed (`publish: null`), so there is nothing for electron-updater to read.
-  if (!publish) return
+  // Dev and beta have no update feed (`publish: null`); prod's is always UPDATE_FEED.
+  if (!getConfig().publish) return
   const name: string = (await Bun.file("package.json").json()).name
   await Bun.write(
     path.join(resources, "app-update.yml"),
     [
-      `provider: ${publish.provider}`,
-      `url: ${publish.url}`,
-      `channel: ${publish.channel}`,
+      `owner: ${UPDATE_FEED.owner}`,
+      `repo: ${UPDATE_FEED.repo}`,
+      `provider: ${UPDATE_FEED.provider}`,
+      `releaseType: ${UPDATE_FEED.releaseType}`,
       `updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`,
     ].join("\n") + "\n",
   )

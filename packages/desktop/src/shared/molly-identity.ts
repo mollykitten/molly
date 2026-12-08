@@ -22,8 +22,12 @@ export const MOLLY_IDENTITY = {
   protocolName: "Molly",
   /** The directory name under the XDG roots for the server's data, config, cache and state. OpenCode's is `opencode`. */
   directoryName: "molly",
-  /** Molly has no update feed. The packaged app neither ships `app-update.yml` nor lets the bundled CLI check upstream. */
-  autoUpdate: false,
+  /**
+   * Where the packaged app looks for updates: the GitHub Releases of mollykitten/molly, read by electron-updater from
+   * the `app-update.yml` electron-builder writes from this. Only the prod channel has a feed; dev and beta builds ship
+   * none. A draft release is invisible to clients until it is published, and the bundled CLI never checks upstream.
+   */
+  updateFeed: { provider: "github", owner: "mollykitten", repo: "molly" },
   /**
    * Port of the bundled server's managed service. OpenCode's own service listens on 49374 (49375 for local builds), and
    * a second service on that port fails to start, so Molly would not open while OpenCode.app runs. This one sits below
@@ -59,7 +63,7 @@ export function mollyProductName(channel: MollyChannel) {
 export function mollyServiceEnv() {
   return {
     OPENCODE_DIR_NAME: MOLLY_IDENTITY.directoryName,
-    // The bundled CLI would check upstream's release feed. Molly updates by being rebuilt.
+    // The bundled CLI would check upstream's release feed. It updates with the app, which reads MOLLY_IDENTITY.updateFeed.
     OPENCODE_DISABLE_AUTOUPDATE: "1",
     // No free models and no public key: without this the server switches the `opencode` provider on with
     // `apiKey: "public"` and sends prompts to opencode.ai's Zen. A user can still connect Zen with their own key.

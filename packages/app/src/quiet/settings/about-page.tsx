@@ -10,6 +10,8 @@ import {
 } from "@/settings/about/machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { Contribution } from "@/runtime/plugin/render"
+import { QuietUpdates } from "@opencode/gui-plugins/updater/quiet"
 import { showToast } from "@/shell/notifications/toast"
 import { claudeImportClient, type ClaudeImportApi } from "../claude-import/client"
 import { openClaudeImport } from "../claude-import/open"
@@ -137,6 +139,9 @@ export function AboutPage() {
           <LinkButton onClick={() => void openLicenses()}>{t("settings.about.licenses.open")}</LinkButton>
         </Show>
       </Inline>
+
+      {/* The updater's own rows (desktop only): the Quiet shell shows no plugin settings sections. */}
+      <Contribution plugin="updater">{() => <QuietUpdates />}</Contribution>
 
       <Section
         quiet="aboutSetup"

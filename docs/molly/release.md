@@ -12,7 +12,7 @@ How to build the molly desktop app as its own application, what makes it separat
 | URL scheme | `molly://` | `opencode://` |
 | Server data, config, cache, state | `~/.local/share/molly`, `~/.config/molly`, `~/.cache/molly`, `~/.local/state/molly` (under the user's own `XDG_*`) | `~/.local/share/opencode`, `~/.config/opencode`, ... |
 | Managed service port | `47474` | `49374` |
-| Update feed | none | `opencode.ai/update/...` |
+| Update feed | GitHub Releases of `mollykitten/molly`, published releases only (prod builds) | `opencode.ai/update/...` |
 
 The preview channels get a suffix the same way: `software.kitten.molly.dev` and `.beta`, "Molly Dev" and "Molly Beta".
 
@@ -31,7 +31,7 @@ Not renamed, on purpose: package names (`@opencode/*`), the `opencode` binary in
 
 ### Where the identity lives
 
-One molly-owned file: [`packages/desktop/src/shared/molly-identity.ts`](../../packages/desktop/src/shared/molly-identity.ts). It has no imports, because both `electron-builder.config.ts` (run by Bun) and the Electron main process read it. It holds the bundle id, product name, scheme, the `autoUpdate: false` decision, the service port and the server's directory name (`directoryName: "molly"`, set for the server through `mollyServiceEnv`).
+One molly-owned file: [`packages/desktop/src/shared/molly-identity.ts`](../../packages/desktop/src/shared/molly-identity.ts). It has no imports, because both `electron-builder.config.ts` (run by Bun) and the Electron main process read it. It holds the bundle id, product name, scheme, the update feed (`updateFeed`: GitHub, `mollykitten/molly`), the service port and the server's directory name (`directoryName: "molly"`, set for the server through `mollyServiceEnv`).
 
 [`molly-isolation.ts`](../../packages/desktop/src/main/molly-isolation.ts) sets `OPENCODE_DIR_NAME=molly` (and `OPENCODE_DISABLE_AUTOUPDATE=1`) in `process.env` of a **packaged** app, once at start and again after the login-shell environment is merged. The server the app starts inherits it, and so do the client code in the main process and every other reader of the server's directories. Unpackaged dev runs keep `script/dev.ts` and `OPENCODE_DESKTOP_TEST_ROOT` as documented in `CLAUDE.md`.
 
@@ -51,8 +51,8 @@ Because the registration file (`service.json` under `~/.local/state/molly`) is M
 
 | File | Change |
 | --- | --- |
-| `packages/desktop/electron-builder.config.ts` (+ test) | app ids, product names, protocol from the identity file; `publish: null` and no feed per channel |
-| `packages/desktop/script/pack.ts` | skips `app-update.yml` when there is no feed |
+| `packages/desktop/electron-builder.config.ts` (+ test) | app ids, product names, protocol from the identity file; prod publishes to the GitHub feed from the identity file, dev and beta have `publish: null` |
+| `packages/desktop/script/pack.ts` | writes a GitHub `app-update.yml` for prod, none without a feed |
 | `packages/desktop/src/main/identity.ts` (+ test) | names and ids come from the identity file |
 | `packages/desktop/src/main/lifecycle/environment.ts` | `setAsDefaultProtocolClient("molly")`; `OPENCODE_DISABLE_AUTOUPDATE=1` for the bundled CLI; reapplies the server directories |
 | `packages/desktop/src/main/lifecycle/configure.ts`, `service/background-service.ts` | call `applyMollyServiceEnv()` |
@@ -70,7 +70,15 @@ New, molly-owned: `desktop/src/shared/molly-identity.ts`, `desktop/src/main/moll
 
 ### Auto-update
 
-There is no feed: `publish: null` means electron-builder writes no `app-update.yml` and does not guess a provider from the repository. The desktop main process never imports `electron-updater`. The other update path is the bundled CLI's own check against upstream's release feed, which the app switches off with `OPENCODE_DISABLE_AUTOUPDATE=1` (`preferApplicationEnvironment`, and in the server environment from `mollyServiceEnv`). Molly updates by being rebuilt.
+Molly updates itself from the GitHub Releases of `mollykitten/molly`, through `electron-updater` (the built-in updater plugin in `packages/gui-plugins/src/updater`). The first version with a feed is **0.4.0**: installs of 0.3.x and older have no `app-update.yml` and must install 0.4.0 by hand once; from there on they update themselves.
+
+- **Where the feed comes from.** `MOLLY_IDENTITY.updateFeed` in the identity file. Only the prod channel (`OPENCODE_CHANNEL=latest`) gets it: `publish: { provider: "github", owner: "mollykitten", repo: "molly", releaseType: "release" }`. Dev and beta keep `publish: null`, so electron-builder writes no `app-update.yml` for them and does not guess a provider from the repository. `pack.ts` writes the same `app-update.yml` into the `--dir` build electron-builder would write for a zip target; the updater turns itself on only when that file exists.
+- **What a release carries.** Beside the DMG: `Molly-<version>-arm64-mac.zip` (the signed, stapled app), its `.blockmap` and `latest-mac.yml` (version, file name, SHA-512 and size of the zip, and `releaseNotes` from `docs/molly/notes/<version>.md` when that file exists). The updater reads `latest-mac.yml` of the latest published release and downloads the zip. It shows `releaseNotes` as the update's notes; without them it would take the whole body of the GitHub release (download instructions and checksum included), so write a notes file for every release.
+- **Only signed builds carry a feed.** Squirrel.Mac refuses to install an unsigned update, so a draft from an unsigned build gets the DMG and its `.sha256` only: no zip, no `.blockmap`, no `latest-mac.yml`. A re-run of a draft that changes from signed to unsigned also removes the earlier build's `latest-mac.yml`, so publishing such a draft by mistake leaves installed apps on their version instead of breaking their check.
+- **Delta updates.** With the `.blockmap` of the new zip and of the running version's zip (found by putting the running version into the new zip's URL, so **keep older releases and their assets published**), the updater downloads only the blocks that changed. It needs the zip of the running version on disk too: `MacUpdater` keeps the last zip it downloaded as `update.zip` in its cache (`updaterCacheDirName`) and diffs against that. An app installed by hand from the DMG has no such file, so its **first update is always a full download**; the ones after it are deltas. Without a previous blockmap, or when the delta fails, it downloads the whole zip.
+- **Drafts and pre-releases are invisible.** The updater asks for the latest *published* release (`/releases/latest`), which skips drafts and pre-releases. Every Molly release starts as a draft, so nothing reaches users until you press Publish. `cli-rs-v*` releases are created with `--latest=false` and never become "latest".
+- **When it checks.** At start and every 6 hours, unless the user switches automatic checks off in **Settings → Updates**. A downloaded update installs when the user restarts from the update notice, or, with **Install on quit**, when the app quits.
+- **The bundled CLI** has its own check against upstream's release feed. The app switches that off with `OPENCODE_DISABLE_AUTOUPDATE=1` (`preferApplicationEnvironment`, and in the server environment from `mollyServiceEnv`): the CLI updates with the app.
 
 ### Icon
 
@@ -130,7 +138,8 @@ What the packaged Molly sends, by default. Row ids are those of "Outbound to ups
 - **Your prompts and files** go only to the model provider you connect with your own key or your installed Claude Code, and nowhere else. Molly has no free hosted models and no account of its own; OpenCode Zen is available only with your own API key (B1). The OpenCode Console sign-in is switched off (B2, B3, B4).
 - **What a provider sees about Molly:** `User-Agent: molly/<version>`; for OpenRouter and the other providers that ask for attribution, `HTTP-Referer: https://kitten.software/molly` and `X-Title: Molly`. No project identifier (the hash of your repository's origin remote is never sent). Session identifiers go in headers only to OpenCode Zen and Fireworks (its prompt cache); providers with prompt caching by request field still get the session's cache key in the body, as before (A4).
 - **Model catalog:** Molly asks `models.opencode.ai` for the list of models and prices at start and every five minutes. It sees your IP address, the version, and that the request comes from Molly (A1). The list is bundled too, so it keeps working without the request.
-- **Not sent:** no Google favicon requests for links in messages (A3); no changelog request after an update, Molly's notes ship inside the app (A2); no tips with tracking links (B7); no phone push relay (B13); no update check, Molly updates by being installed again (B9). No telemetry, analytics or crash upload.
+- **Not sent:** no Google favicon requests for links in messages (A3); no changelog request after an update, Molly's notes ship inside the app (A2); no tips with tracking links (B7); no phone push relay (B13). No telemetry, analytics or crash upload.
+- **Update check (B9):** at start and every 6 hours the app asks github.com for Molly's releases (`releases.atom`, `/releases/latest`, then `latest-mac.yml`, and the zip and blockmaps when there is an update), with `User-Agent: molly/latest/<version>/desktop`. GitHub sees your IP address, the version you run and that it is Molly; nothing else is sent. Switch the automatic check off in **Settings → Updates**.
 - **Hidden for now:** adding an SSH machine and WSL setup, because they would install the upstream CLI on the other machine (B10, B11); "Pair device" and remote access, which used a third-party tunnel and an app Molly does not have (B21).
 - **What you start yourself still reaches the outside:** web fetch and search tools, MCP servers, `npm` plugins and formatters your config names (B14–B20). ChatGPT, xAI and Google AI plan sign-ins still identify themselves as OpenCode, because those providers check it.
 - GitHub Copilot keeps the upstream client identity (its sign-in depends on it). A background service left running by an older build is replaced on the first start, so the new settings always apply.
@@ -143,12 +152,13 @@ That is why the build channel matters: build the CLI and the desktop with `OPENC
 
 ## Shipping a DMG
 
-To hand Molly to other people it goes out as a signed, notarized DMG, built by GitHub Actions and attached to a **draft** release of `mollykitten/molly`. The same script runs on your Mac when Actions minutes run out. Nothing here publishes to upstream's channels (no npm, no R2, no Homebrew, no update feed): [`molly-release.yml`](../../.github/workflows/molly-release.yml) only uploads an artifact and, on request, creates a draft release. Upstream's own `release.yml` is not used.
+To hand Molly to other people it goes out as a signed, notarized DMG, built by GitHub Actions and attached to a **draft** release of `mollykitten/molly`. The same script runs on your Mac when Actions minutes run out. Nothing here publishes to upstream's channels (no npm, no R2, no Homebrew): [`molly-release.yml`](../../.github/workflows/molly-release.yml) only uploads an artifact and, on request, creates a draft release. That draft also carries Molly's own update feed (see "Auto-update"), which installed apps read only after you publish it. Upstream's own `release.yml` is not used.
 
 | Piece | File |
 | --- | --- |
 | Workflow (tag `molly-v*` or manual run) | `.github/workflows/molly-release.yml` |
-| Build, sign, notarize, DMG, gates | `script/molly-release.sh` (the workflow calls it; so do you) |
+| Build, sign, notarize, DMG, update zip and `latest-mac.yml`, gates | `script/molly-release.sh` (the workflow calls it; so do you) |
+| Update feed file, block map | `script/molly-release/latest-mac.sh` (plain bash, in `package`), `script/molly-release/blockmap.ts` (app-builder-lib, in the `feed` stage) |
 | Entitlements, DMG layout and background | `script/molly-release/` (`background.png` is generated by `make-background.ts`) |
 | Text of the release notes | `docs/molly/release-notes-template.md` |
 | What's new in a version (optional, fills `{{whats_new}}`) | `docs/molly/notes/<version>.md` |
@@ -201,7 +211,7 @@ How the workflow treats the secrets:
 git tag molly-v0.1.0 && git push origin molly-v0.1.0
 ```
 
-The tag starts the workflow, which builds, signs, notarizes, checks and drafts the release `molly-v0.1.0` with the DMG, its `.sha256` and the notes from the template. Look at the draft, then publish it on GitHub. Re-running a tag run replaces the files of that draft; a published release is never touched. A version with a dash (`0.2.0-rc.1`) is marked a pre-release.
+The tag starts the workflow, which builds, signs, notarizes, checks and drafts the release `molly-v0.1.0` with the DMG, its `.sha256`, the update zip, its `.blockmap`, `latest-mac.yml` (signed builds only) and the notes from the template. Look at the draft, then publish it on GitHub: from that moment installed apps of 0.4.0 and later see the update. Never publish an unsigned build, and never delete the assets of an older release (delta updates read its `.blockmap`). Re-running a tag run replaces the files of that draft; a published release is never touched. A version with a dash (`0.2.0-rc.1`) is marked a pre-release.
 
 A manual run (Actions, molly-release, Run workflow) builds any version without a tag (default `0.0.0-ci.<run number>`) and uploads the DMG as a 14-day artifact; tick "draft release" to draft one too. Manual runs are accepted only on `dev` or `molly-base`, and GitHub only offers them for a workflow file that exists on the default branch (`dev`); a tag run uses the file at the tag. On a re-run of a draft, files of the other kind (`-unsigned` or not) are removed, so a draft never holds both.
 
@@ -209,11 +219,12 @@ A manual run (Actions, molly-release, Run workflow) builds any version without a
 
 1. `bun install` for darwin arm64, then the CLI (`OPENCODE_CHANNEL=latest`, `--single`) and the desktop build and pack, as in "Build" below. The pack output is the unsigned `.app`.
 2. **Signed path:** every nested Mach-O file and bundle is signed deepest first with the hardened runtime and a secure timestamp (`opencode-cli` with its own entitlements), then the app. The app is zipped, notarized on its own and stapled.
-3. The DMG is laid out by `dmgbuild` (pinned with hashes in `requirements.txt`, installed with `pip --require-hashes` into a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
+3. The stapled app (unsigned path: the plain app) is zipped with `ditto -c -k --sequesterRsrc --keepParent` into `Molly-<version>-arm64-mac.zip`, and `script/molly-release/latest-mac.sh` writes `latest-mac.yml` for it (base64 SHA-512 and size). The DMG is laid out by `dmgbuild` (pinned with hashes in `requirements.txt`, installed with `pip --require-hashes` into a virtualenv) with the Molly icon as the volume icon and a background in the Quiet look. It writes the Finder layout itself, so it needs no Finder session.
 4. **Signed path:** the DMG is signed, notarized in a second submission and stapled. If Apple does not answer `Accepted` for either one, the script prints Apple's log and fails.
-5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG has bundle id `software.kitten.molly`, the requested version, no `app-update.yml`, and non-empty license files (`script/molly-release/check-licenses.sh`, see "License files").
+5. Gates, each one fails the job: `codesign --verify --deep --strict` of the app (signed path: with the hardened-runtime flag and a Developer ID authority), `stapler validate` and `spctl --assess` of the DMG and of the app inside it, and for both paths: the app in the mounted DMG and the app unpacked from the update zip each have bundle id `software.kitten.molly`, the requested version, an `app-update.yml` with `provider: github`, `owner: mollykitten` and `repo: molly`, a valid signature (signed path: and a stapled ticket that `stapler validate` accepts), and non-empty license files (`script/molly-release/check-licenses.sh`, see "License files").
 6. A **launch check** starts the finished app in a throwaway home (`script/molly-smoke-launch.sh`) and waits for its bundled server to register. A hardened build that lacks an entitlement dies here, not on a stranger's Mac.
 7. The SHA-256 is computed last (stapling changes the file) and written next to the DMG. The job summary and a notice annotation say "signed" or "unsigned".
+8. The `feed` stage writes the zip's `.blockmap` with electron-builder's own `buildBlockMap` (`script/molly-release/blockmap.ts`) and fails when `latest-mac.yml` does not match the zip. It loads app-builder-lib from `node_modules`, so in Actions it runs only after the signing keychain is deleted; `script/molly-release.sh all` runs it last on your Mac.
 
 Both the app and the DMG carry their own ticket, so a copy of the app dragged out of the DMG opens offline too.
 
@@ -339,7 +350,7 @@ The first set of commands goes through the real HTTP API of the app's server (`P
 | Role: `on`, no card | the same script with the `implementer` agent: `mode=on`, **no** permission request, `sandbox_escape` answered `[molly-sandbox] This agent has no sandbox escape...`, the retry stayed blocked and no file appeared. Log: `wrapped (mode=on)`, `escape refused (mode is not ask)` |
 | XDG | in a Molly shell `env` has no `XDG_*` (only `OPENCODE_DIR_NAME=molly`); `git config --global user.name` read the marker from `$HOME/.config/git/config` |
 | `gh` | with the sandbox **off**, `gh auth status` read `$HOME/.config/gh/hosts.yml` (it reported the planted fake token as invalid, which proves the path was read). **Inside the sandbox it cannot**: `~/.config/gh` is on the deny list by design (`failed to load config ... operation not permitted`). Use `sandbox_escape` for a command that needs `gh`, or run `gh` in a terminal outside the sandbox. The keychain and `*_TOKEN` variables are off limits there too |
-| Update feed | no `app-update.yml`; the main log says `auto updater disabled, app-update.yml is missing` |
+| Update feed | no `app-update.yml` (this dry run predates the feed of 0.4.0); the main log says `auto updater disabled, app-update.yml is missing`. A 0.4.0+ prod build has the file and does not log that line |
 | Flags | server log: `molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts`, all from `default`; no `home_memory`, no `project_overlay` |
 | UI | the start screen is the Quiet one (screenshot below); the session header shows "Sandbox on" (the status RPC reaches the window) |
 | Real OpenCode | `~/Library/Application Support/ai.opencode.desktop` unchanged during the run; no `~/.opencode` |
@@ -363,7 +374,8 @@ Run the app from its own path with a temporary profile (see the dry run notes) a
 
 - `~/Library/Application Support/ai.opencode.desktop` is untouched, and an installed OpenCode's server (pid, port) is still running unchanged;
 - the app's own data is under `software.kitten.molly` (here: the temporary profile), with the server's data in `~/.local/share/molly` and its neighbours, and no directory named `opencode` created under the profile's `.local`, `.config` or `.cache`;
-- `Contents/Resources/app-update.yml` does not exist;
+- `Contents/Resources/app-update.yml` exists and names `provider: github`, `owner: mollykitten`, `repo: molly` (a dev or beta build has none);
+- the release has `Molly-<version>-arm64-mac.zip`, its `.blockmap` and a `latest-mac.yml` whose `path` names that zip, and the previous release still has its own;
 - the server log has `molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts` and nothing else;
 - `molly://` is registered for Molly in `Info.plist` (`CFBundleURLSchemes`), not `opencode`.
 
