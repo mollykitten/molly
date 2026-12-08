@@ -1,55 +1,71 @@
-# Environments
+# Projects
 
-An environment is a named way to start a session, modelled on Claude Desktop's session presets: a main folder, extra
-folders (each with its own worktree switch and branch), a model and a reasoning effort. The Local environment is built in:
-it holds the defaults for a session started in a plain folder, with the choices of `session-worktrees.md`.
+A project is a repository: the server matches a folder to its project by git's common directory, so every clone and
+worktree of one repository is one project. A folder without git is a project of its own. The sidebar groups sessions by
+project, and each project has a name and an icon.
+
+What used to be an environment (a named way to start a session, modelled on Claude Desktop's session presets) is now
+the project's own settings: extra folders (each with its own worktree switch and branch), the worktree default and base
+branch of the main folder, and a default model and effort. There is no separate entity to pick any more; a session
+gets the settings of the project it starts in.
 
 ## The file
 
-`$MOLLY_HOME/environments.json` (only the user's own file; nothing in a project, nothing an agent can write):
+`$MOLLY_HOME/projects.json` (only the user's own file; nothing in a project, nothing an agent can write). The contract is
+`MollyProjects` in `packages/schema/src/molly-projects.ts`; the file holds, in outline:
+
+- `branchPrefix`: one global setting (`molly` when the file says nothing);
+- `defaults` (`worktree`, `model`, `variant`): what a project with no settings of its own starts with; this is what the
+  built-in Local environment used to hold;
+- per project, keyed by the core's project id, its main folder and `settings`:
 
 ```json
 {
-  "version": 1,
-  "branchPrefix": "molly",
-  "builtIns": { "local": { "settings": { "worktree": false } } },
-  "environments": [
-    {
-      "id": "…", "name": "acme", "createdAt": 0, "lastUsedAt": 0,
-      "target": {
-        "kind": "local",
-        "cwd": "~/dev/acme-app",
-        "additionalFolders": ["~/dev/acme-core", "~/dev/acme-proxy"],
-        "folderSettings": { "~/dev/acme-core": { "worktree": true, "branch": "main" } }
-      },
-      "settings": { "model": { "providerID": "claude-agent", "id": "…" }, "variant": "high", "worktree": true, "branch": "dev" }
-    }
-  ]
+  "additionalFolders": ["~/dev/acme-core", "~/dev/acme-proxy"],
+  "folderSettings": { "~/dev/acme-core": { "worktree": true, "branch": "main" } },
+  "worktree": true,
+  "branch": "dev",
+  "model": { "providerID": "claude-agent", "id": "…" },
+  "variant": "high"
 }
 ```
 
-`kind` is `local` only for now (`ssh` and `cloud` are left room in the model, not implemented). Paths are written absolute
-(`~` is expanded when read). `settings.worktree` and `settings.branch` are for the main folder; `folderSettings` is for
-each extra one. An empty `branch` is the repository's current branch.
+The project's name lives in the core's project table, not in this file. Paths are written absolute (`~` is expanded when
+read). `worktree` and `branch` are for the main folder; `folderSettings` is for each extra one. An empty `branch` is
+named from the task under `branchPrefix`.
 
-Saving checks every rule at once (name unique, folders exist and do not contain each other, none is the home directory or
-inside `$MOLLY_HOME`, a worktree needs a git repository, branch names follow git's rules) and says which one failed. A file
-that cannot be read is shown as an error in Settings and is never rewritten.
+"Where to start a new session" (last project or Default Project, `~/Documents/Default Project`) is a setting of the window,
+not of this file.
 
-## Starting a session in one
+Saving checks every rule at once (folders exist and do not contain each other or the main folder, none is the home
+directory or inside `$MOLLY_HOME`, a worktree needs a git repository, branch names follow git's rules) and says which one
+failed. A file that cannot be read is reported as `error` by `list` and is never rewritten.
 
-Pick it at the foot of the place popover of the start screen, below the recent folders and the worktree choices (the last
-used first). Local has no row there: choosing a plain folder is Local. Each row's hint starts with the repository of the main
-folder (the project the server matches it to, `ServerCtx.projects.forDirectory`, else the folder name), and the summary
-under the list names the repository after each folder that lives in another one. The chip then shows the environment's name
-with that repository. Settings → Environments shows the same under each environment: "Repository: X · Also in Y, Z".
+The window reads and writes the file through the `molly.projects` RPC: `list` (the projects with settings, most recently
+active first, the defaults, the branch prefix, a read error and the pending migration notice), `save` and `reset` (one
+project's settings), `setDefaults`, `ackMigration`, `presets` and `import` (Claude Desktop), and `bind` (below). The
+server owns the validation, so the window and the sandbox cannot disagree.
+## Where it is edited
 
-An environment does not know a project: the draft keeps its folder, and the start creates the session in the main folder
-(or the worktree made for it), so the server files it under the main folder's project. Every folder that asks for a worktree gets one, **with the same
-branch name** (`<prefix>/<slug of the task>`, numbered while any of the repositories already has it, or the name typed in the
-popover). If one worktree cannot be made the others are taken back. The extra folders, worktrees or not, are then
-recorded for the sandbox (`molly.environments.bind`).
+- Settings → Projects: the list of projects, the editor of each, and Import presets from Claude.
+- Project settings in the menu of a project's group in the sidebar opens the same editor.
+- "Project settings…" under the chosen project in the place popover (see below).
 
+## Starting a session
+
+The place popover ("Where to work") has one list, Projects: the recent projects, a search field and Choose folder….
+Under the chosen project it shows:
+
+- the worktree yes/no for this session (preset from the project's `worktree`, else `defaults.worktree`), and the branch;
+- "+N folders": the project's extra folders. One can be left out for this session; adding a folder is only possible in
+  the project's settings, so a session never gets a writable folder the user did not save;
+- "Project settings…".
+
+A new draft takes the project's model and effort when the user has not picked their own. The start creates the
+session in the main folder (or the worktree made for it), so the server files it under that project. Every folder that
+asks for a worktree gets one, **with the same branch name** (`<prefix>/<slug of the task>`, numbered while any of the
+repositories already has it, or the name typed in the popover). If one worktree cannot be made the others are taken back.
+The extra folders the session keeps, worktrees or not, are then recorded for the sandbox (`molly.projects.bind`).
 ## What the extra folders may do
 
 They are **writable** for the session, like its own worktree, and only they: the sandbox profile adds each folder (and the
@@ -68,7 +84,8 @@ API boundary work.
 The binding is `$MOLLY_HOME/sandbox/sessions/<sessionID>.json`, written by the server, in a directory the sandbox
 write-protects from inside. It is never read from the session's metadata, which the session API can change.
 
-- `bind` accepts a folder only if it is one of the environment's own or a worktree of the same repository as one of them
+- `bind` accepts a folder only if it is one of the extra folders saved for the session's project (the project of the
+  folder the session starts in) or a worktree of the same repository as one of them
   (git's `--git-common-dir` decides), so a session cannot be bound to a place the user did not list.
 - `bind` gives folders **only to a session that does not exist yet**: the window binds before it creates the session, and
   the server asks the session store; a session that exists is refused, and so is any lookup that fails for another reason
@@ -76,13 +93,20 @@ write-protects from inside. It is never read from the session's metadata, which 
   list takes the binding away, the one thing a later call may do (an undo of a start; a retry of the same start can then
   bind again). The id of the session being created is the only token: until the API boundary is closed, one that the
   agent could fetch from the same API would be no secret either.
+- The binding records the project and the folder `bind` was called for. When the session is created, the server resolves
+  the project of the session's own directory; if it is another project, or the directory is outside the recorded folder,
+  the binding is removed and a warning is logged. A window that binds for project A cannot then start the session in B
+  with A's folders. If the check itself fails, the binding is removed (fail closed). `bind` checks once more after it
+  writes the file, in case the session was created meanwhile. Bindings written before this change carry no project and
+  are read as before. Known limit: the check runs on the `session.created` event, so a server restart between `bind` and
+  the session's creation can miss it; the sandbox does not compare the project again when it reads a binding.
 - Archiving or deleting a session removes its binding (the server watches `session.archived` and `session.deleted`). A session
   that is un-archived comes back without its extra folders and cannot be bound again; a sub-session the server recorded keeps its binding
-  on archive and loses it on delete; editing or deleting an environment does
+  on archive and loses it on delete; editing a project's settings does
   not touch the sessions already running in it, which keep their folders until they are archived. The editor says so.
 
 **Places that are never an extra folder.** The rule is closed by default, not a list of bad places (`protectedPlace` in the sandbox
-package, asked by the sandbox when it reads a binding and by the environments file when it validates one, so the two cannot differ).
+package, asked by the sandbox when it reads a binding and by the projects file when it validates one, so the two cannot differ).
 Inside the home directory a folder is refused when **any component of its path starts with a dot** (`~/.ssh`, `~/.config`,
 `~/.local`, `~/.opencode`, `~/.agents`, `~/.bun/bin`, `~/.cargo/bin`, `~/.nvm`, `~/.vscode`, `~/.claude`, ... and `~/dev/.hidden`),
 and inside `~/Library`, `~/Applications` and `~/bin`. Every folder in the server's `PATH`, what is inside it and each of its
@@ -110,7 +134,7 @@ binding.
 
 ## Sub-sessions
 
-A session the brain starts (`session_start`, see [team.md](team.md)) takes the environment of its parent. With its own worktree
+A session the brain starts (`session_start`, see [team.md](team.md)) takes the folders of its parent. With its own worktree
 (the default) it gets a worktree of every extra folder from that folder's current commit and a binding that lists only those, so it
 writes there and not in the parent's folders. A folder that is not in a git repository is not given. A shared session
 (`use_worktree: false`) works in the parent's folders in Plan mode. The binding is written once, before the session exists, as for
@@ -119,12 +143,14 @@ any session. A child with worktrees of its own cannot write the parent's folders
 
 ## Importing from Claude Desktop
 
-Settings → Environments → Import from Claude reads (only when the button is pressed, only these two files)
+Settings → Projects → Import presets from Claude reads (only when the button is pressed, only these two files)
 `~/Library/Application Support/Claude/ccd-session-presets.json` and `~/Library/Application Support/Claude-Home/ccd-session-presets.json`
 and lists the presets with checkboxes. Nothing else of Claude's is read. Nothing is ticked when the list opens and each row
-shows its folders, because an imported environment's folders become writable for the agent.
+shows its folders, because an imported preset's folders become writable for the agent.
 
-What the files look like, and how they are read (`packages/core/src/plugin/molly/environments-claude.ts`):
+An imported preset becomes the settings of the project its main folder belongs to and **replaces** what that project had.
+Its name is not kept as a separate entity: the project keeps its own name.
+What the files look like, and how they are read (`packages/core/src/plugin/molly/projects-claude.ts`):
 
 - **The real shape** is `{ "byAccount": { "<account uuid>": { "presets": [...], "builtIns": { "local": { "settings": {...} } },
   "seededFromDraft": true } } }`. The presets of every account are merged. The older flat shapes (a top-level array, or
@@ -152,7 +178,21 @@ What the files look like, and how they are read (`packages/core/src/plugin/molly
   tie), else none, with a note ("Effort xhigh mapped to high: the model has no xhigh"). The notes of a row are shown under
   it as a muted line (`Preset.note`).
 
+## Migration from environments
+
+On the first start of a build with projects, the server moves `$MOLLY_HOME/environments.json` once:
+
+- each environment goes into the project of its main folder (its folders, worktree, branch, model and effort), and the
+  built-in Local environment's settings become `defaults`;
+- when several environments point at one repository, the one used last (`lastUsedAt`) is kept;
+- the old file is kept as `$MOLLY_HOME/environments.json.bak`, and `$MOLLY_HOME/projects-migration.json` lists what
+  happened to each environment (moved, or left out and why);
+- `list` reports the counts (`migration`: carried over, left out) until the window has shown its notice once and called
+  `ackMigration`.
+
+Bindings of sessions already running are untouched: they keep the folders they were started with.
+
 ## Not done
 
-Setup scripts, environment variables and network profiles per environment, project environments (`.molly/environments.json`
-with approval), SSH and cloud targets, a way to change the branch prefix from the UI.
+Setup scripts, environment variables and network profiles per project, project settings checked into the repository
+(`.molly/projects.json` with approval), SSH and cloud targets, a way to change the branch prefix from the UI.

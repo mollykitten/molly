@@ -6,29 +6,31 @@ it afterwards, and hear when a session needs you. Linked repos get buttons (see 
 ## Choosing the place
 
 The start screen's toolbar has one chip, the **place** (`QuietLocation` in `packages/app/src/quiet/location/place.tsx`, the
-model in `adapter.ts`). There is no project chip: the project is whatever project the folder belongs to, so the server
-files the session under it and the sidebar groups it there. The popover has three parts.
+model in `adapter.ts`). There is no project chip: the project is whatever project the folder belongs to (a repository by
+its git common directory, so clones and worktrees of one repository are one project; a folder without git is a project of
+its own), so the server files the session under it and the sidebar groups it there. The popover has one list and, under
+the chosen project, the choices for this session.
 
-- **Folders**: the recent projects of every server, each followed by its worktrees ("Worktree of <repo>"), built by
-  `recentPlaces` in `quiet/location/places.ts`; a search field shows above eight rows. Projects with sessions come
-  first, then by name, then by server and path, so the order does not follow the servers' activity. A project row's hint
-  is its full path from `~`, cut on the left when it does not fit (`hintClip: "start"` on the kit's `OptionList`), so
-  projects in one folder show the part that tells them apart; with several servers the hint is the server name. A row of the draft's own project
-  only changes the selection below; a row of another project moves the draft to that project's folder
+- **Projects**: the recent projects of every server, built by `recentPlaces` in `quiet/location/places.ts`; a search
+  field shows above eight rows. Projects with sessions come first, then by name, then by server and path, so the order
+  does not follow the servers' activity. A project row's hint is its full path from `~`, cut on the left when it does not
+  fit (`hintClip: "start"` on the kit's `OptionList`), so projects in one folder show the part that tells them apart; with
+  several servers the hint is the server name. A row of another project moves the draft to that project's folder
   (`PromptProjectControls.select`). **Choose folder…** opens the system folder picker and adds the folder as a project.
-  With no worktree chosen the session runs in the folder itself (the default).
-- **New worktree**: a branch and a folder made for this session. *Branch* is empty by default; the name then comes from
-  the task (`branchFromTask` in `packages/app/src/new-session/workspace/plan.ts`: the first words of the first line,
-  lowercase, hyphens; numbered `-2`, `-3` when taken). A typed name is used as it is and checked against git's ref rules
-  before anything is sent. *From* is the project's current branch unless one is picked from its branches.
-- **Existing worktree**: any worktree the server knows for the project, listed by folder name.
-- **Environments**: the saved environments (see [environments.md](environments.md)). While one is chosen the worktree
-  choices are hidden; the environment's own worktree line replaces them.
-
-The place a draft was in is kept in `localStorage` (`molly.place.last`: server, folder, worktree, environment;
+- **Worktree**: yes or no for this session, preset from the project's settings (see [projects.md](projects.md)). With no
+  the session runs in the folder itself. With yes a branch and a folder are made for this session. *Branch* is empty by
+  default; the name then comes from the task (`branchFromTask` in `packages/schema/src/molly-projects.ts`: the first words
+  of the first line, lowercase, hyphens; numbered `-2`, `-3` when taken). A typed name is used as it is and checked
+  against git's ref rules before anything is sent. The base is the project's saved branch, else its current one.
+- **+N folders**: the project's extra folders. One can be left out for this session; adding a folder happens only in the
+  project's settings.
+- **Project settings…**: opens the project's editor (also Settings → Projects, and Project settings in the menu of the
+  project's group in the sidebar).
+The place a draft was in is kept in `localStorage` (`molly.place.last`: server, folder, worktree;
 `quiet/location/last-place.ts`). **New session** and `/` open the next draft there, as long as the server is still
 connected and still knows the folder. Opening a project from the sidebar takes that project's folder and keeps the last
-worktree and environment only when they were for the same folder. With several servers, `/` waits up to 2.5 s for the
+worktree only when it was for the same folder. With "Where to start a new session" set to Default Project,
+**New session** opens in `~/Documents/Default Project` instead. With several servers, `/` waits up to 2.5 s for the
 last place's server while it is connected but still loading its projects, so a faster server does not take the draft
 (`draftTarget` in `last-place.ts`). A draft that had to fall back elsewhere does not overwrite the remembered place
 until the user picks a place in it (`markFallbackDraft`, `keepsFallback`).
@@ -69,7 +71,7 @@ saved.
 
 ## Sub-sessions
 
-A sub-session records every worktree its start made in `molly.worktrees`, the main one and one per extra folder of its environment,
+A sub-session records every worktree its start made in `molly.worktrees`, the main one and one per extra folder of its project,
 so its archive dialog offers each of them with the check above. See [team.md](team.md). Every session in a linked worktree, a
 sub-session's or one made here, is also kept from rewriting the other worktrees' `HEAD`, `index` and checked-out branches (see "Linked
 worktrees and sub-sessions" in [sandbox.md](sandbox.md)).
