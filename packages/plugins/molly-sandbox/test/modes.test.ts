@@ -48,7 +48,7 @@ function setup(opts: Opts & { now?: () => number } = {}) {
     const file = path.join(home, ".molly", "sandbox", "decisions.jsonl")
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []
   }
-  return { home, root, engine, mode, notes, prompts, decisions, env }
+  return { home, root, engine, mode, notes, prompts, decisions, env, config }
 }
 
 const ev = (over: Partial<Evaluation> & Pick<Evaluation, "action" | "resources">): Evaluation => ({
@@ -534,8 +534,8 @@ describe("Auto", () => {
       for (const [sessionID, agent, call] of [
         ["ses_child", "verifier", "c1"],
         ["ses_child", "verifier", "c2"],
-        ["ses_other", "implementer", "c3"],
-        ["ses_1", "molly", "c4"],
+        ["ses_other", "verifier", "c3"],
+        ["ses_1", "verifier", "c4"],
       ]) {
         const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID, agent, call })
         await t.engine.evaluate(event)
@@ -585,23 +585,147 @@ describe("Auto", () => {
       expect(asked).toBe(2)
     })
 
-    test("a remembered shell allow is for that command from that folder only", async () => {
+    test("a shell allow is not remembered: the same command later is reviewed again", async () => {
       let asked = 0
-      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
       t.mode("ses_1", "auto")
       const child = { sessionID: "ses_child", agent: "implementer" }
       expect((await shell(t, "bun run build", child)).effect).toBe("allow")
+      clock += 11_000
       expect((await shell(t, "bun run build", child)).effect).toBe("allow")
-      expect(asked).toBe(1)
-      await shell(t, "bun run lint", child)
       expect(asked).toBe(2)
-      const sub = path.join(t.root, "packages", "app")
-      mkdirSync(sub, { recursive: true })
-      t.engine.toolBefore({ tool: "shell", id: "c_sub", sessionID: "ses_child", agent: "implementer", input: { command: "bun run build", workdir: sub } })
-      await t.engine.evaluate(ev({ action: "shell", resources: ["bun run build"], source: { type: "tool", id: "c_sub", messageID: "m" }, ...child }))
-      expect(asked).toBe(3)
     })
 
+    test("a remembered read holds only in the context it was allowed in", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "verifier" }
+      const reach = async (over: Partial<Evaluation>) => {
+        await t.engine.evaluate(ev({ action: "external_directory", resources: ["/opt/molly-data/*"], ...child, ...over }))
+        clock += 11_000
+      }
+      const viaShell = async (id: string, command: string) => {
+        t.engine.toolBefore({ tool: "shell", id, sessionID: "ses_child", agent: "verifier", input: { command } })
+        await reach({ call: id })
+      }
+      await viaShell("s1", "ls /opt/molly-data")
+      await viaShell("s2", "ls /opt/molly-data")
+      expect(asked).toBe(1)
+      // Another shell command reaching the same folder.
+      await viaShell("s3", "cat /opt/molly-data/a.txt")
+      expect(asked).toBe(2)
+      // A plain read, then the same folder as a search.
+      await reach({ call: "r1" })
+      await reach({ call: "r2" })
+      expect(asked).toBe(3)
+      await reach({ call: "r3", metadata: { search: true } })
+      expect(asked).toBe(4)
+      // Another agent of the same tree.
+      await reach({ call: "r4", agent: "implementer" })
+      expect(asked).toBe(5)
+    })
+
+    test("a grandchild and a sibling share the root's memory: the root is found through the parents", async () => {
+      let asked = 0
+      const parents: Record<string, string> = { ses_gc: "ses_child", ses_child: "ses_1", ses_other: "ses_1" }
+      const t = setup({ config: off(), parent: async (id) => parents[id], reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_gc", "verifier", "c1")
+      const sibling = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_other", agent: "verifier", call: "c2" })
+      await t.engine.evaluate(sibling)
+      expect(sibling.effect).toBe("allow")
+      expect(asked).toBe(1)
+    })
+
+    test("another session tree does not get the tree's remembered allow", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      t.mode("ses_x", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      await folder(t, "ses_x", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered read does not answer an edit or a shell command about the same place", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      const read = ev({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], call: "c1", ...child })
+      await t.engine.evaluate(read)
+      expect(read.effect).toBe("allow")
+      const changed = await edit(t, "/tmp/molly-qdock/a.txt", child)
+      expect(changed.effect).not.toBe("allow")
+      const ran = await shell(t, "cat /tmp/molly-qdock/a.txt", child)
+      expect(ran.effect).not.toBe("allow")
+      expect(asked).toBe(2)
+    })
+
+    test("Manual on a subagent forgets what Auto allowed in the tree", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_other", "verifier", "c1")
+      t.mode("ses_child", "manual")
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(1)
+      await folder(t, "ses_other", "verifier", "c3")
+      expect(asked).toBe(2)
+    })
+
+    test("another default mode forgets what Auto allowed, though the root keeps its own Auto", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.config.defaultPermissionMode = "plan"
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("the memory is bounded: past 2000 remembered reads it starts over", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      for (let i = 0; i < 2000; i++) await folder(t, "ses_child", "verifier", `f${i}`, `/opt/molly-data/${i}`)
+      expect(asked).toBe(2000)
+      // Still remembered at 2000.
+      await folder(t, "ses_child", "verifier", "again0", "/opt/molly-data/0")
+      expect(asked).toBe(2000)
+      // One more is kept by starting over: the first is gone.
+      await folder(t, "ses_child", "verifier", "f2000", "/opt/molly-data/2000")
+      await folder(t, "ses_child", "verifier", "again1", "/opt/molly-data/0")
+      expect(asked).toBe(2002)
+    }, 60_000)
+
+    test("an allow from memory is logged as Auto's, with its reason", async () => {
+      const t = setup({ config: off(), parent: family, reviewer: async () => "allow\nRoutine." })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      await folder(t, "ses_other", "verifier", "c2")
+      const recalled = t.decisions().filter((line) => line.sessionID === "ses_other")
+      expect(recalled).toHaveLength(1)
+      expect(recalled[0]).toMatchObject({ effect: "allow", rule: "mode:auto", source: "auto", agent: "verifier", reason: "Auto allowed this before in this session tree." })
+    })
+
+    test("an allow is not remembered for a request a rule asks about", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const scoped = [{ effect: "ask", resource: "/opt/molly-data/*" }]
+      for (const call of ["c1", "c2"]) {
+        const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_child", agent: "verifier", call, scoped })
+        await t.engine.evaluate(event)
+        expect(event.effect).toBe("allow")
+        clock += 11_000
+      }
+      expect(asked).toBe(2)
+    })
     test("reading in a temporary folder is not a question; elsewhere, under a rule of the user's, or for a read-only role it still is", async () => {
       let asked = 0
       const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })

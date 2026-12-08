@@ -198,16 +198,22 @@ as a question.
   the text, an unknown word) is an `ask`. A `deny` carries the reviewer's reason to the agent (it is told not to retry in another form) and to the user.
 - **Fails closed.** An error, a timeout (`permissions.auto.timeoutMs`, 15 s), an unclear answer, no model, or a session that
   cannot be read is an `ask`: the person decides. The same request is reviewed once while its answer is being asked for and for
-  10 s after (the core evaluates it up to four times); a later request is a new question, unless the reviewer allowed it.
-- **An allow holds for the session tree.** When the reviewer allows a request, the same request from any session of the tree (the
-  root session, found through the parents as for the mode, its subagents and theirs) is allowed again without a review, for as long
-  as the tree stays in Auto. The mode of the session asking is read for every request; a session of the tree seen in another mode
-  forgets what Auto allowed in the tree, and so does any mode set on the root since the allow (its mode file is rewritten), even
-  one that goes straight back to Auto. The same request is the same action, resources, read path (`metadata.read`) and working
-  directory; for a shell command, the same text: another command, or the same one from another folder, is reviewed. Only an allow
-  is remembered: a deny or an ask is asked again. It is kept in the server's memory (up to 2000 requests) and logged as an allow
-  with "Auto allowed this before in this session tree" (`rule: "mode:auto"`, `source: "auto"`). The rules before the reviewer (the
-  questions below, a deny, a sandbox escape, a fetch that sends data) are checked first, every time.
+  10 s after (the core evaluates it up to four times); a later request is a new question, unless it is a read the reviewer allowed in the same context.
+- **An allowed read holds for the session tree.** Only reads are remembered: an `external_directory` or `read` request the reviewer
+  allows is allowed again without a review when the same request comes in the same context from any session of the tree (the root
+  session, found through the parents as for the mode, its subagents and theirs). The context is the key: the action, resources and
+  the core's flags on the request (`metadata`: the one path read, `search`, `cd`), the rule that flagged it and its reason, the
+  shell command that reached the folder, the agent, the worktree, the session's extra folders and the working directory. The same
+  folder reached by another command, as a search instead of a read, or by another agent is a new question. A shell command, an
+  edit, a fetch and every other action are reviewed every time: the reviewer judges them against what the user asked for in this
+  turn, and a `git push --force` allowed once is not allowed thirty turns later. A request a rule of the user or the agent asks
+  about (`asked about`, below) is not remembered either, and a deny or an ask never is. The memory lasts while the tree stays in
+  Auto: the mode of the session asking is read for every request; a session of the tree seen in another mode forgets what Auto
+  allowed in the tree, and so does any mode set on the root since the allow (its mode file is rewritten) or another default mode.
+  Known limit: a root with no mode file that gets one and loses it again between two requests looks unchanged. It is kept in the
+  server's memory (up to 2000 requests) and logged as an allow with "Auto allowed this before in this session tree"
+  (`rule: "mode:auto"`, `source: "auto"`). The rules before the reviewer (the questions below, a deny, a sandbox escape, a fetch
+  that sends data) are checked first, every time.
 - **Reading in a temporary folder or the session's own folders** is allowed without the reviewer: a folder request
   (`external_directory`) whose folders, or whose one read path (`metadata.read`), are inside `/tmp`, `/var/tmp` or the user's temp
   folder (the folders themselves included), or inside the session's worktree and the extra folders of its environment (the core

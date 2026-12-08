@@ -1380,7 +1380,7 @@ export function createEngine(deps: Deps) {
     let entry = reviews.get(key)
     if (!entry || (entry.done && now() - entry.at > REVIEW_REUSE_MS)) {
       const fresh = { at: now(), done: false, promise: undefined as unknown as Promise<Reviewed> }
-      fresh.promise = recallOrReview(c, read).finally(() => {
+      fresh.promise = recallOrReview(c).finally(() => {
         fresh.done = true
         fresh.at = now()
       })
@@ -1398,20 +1398,23 @@ export function createEngine(deps: Deps) {
   }
 
   /**
-   * An allow the reviewer gave the same request in this session tree, or a review. Only reached in Auto (`settle` reads the mode
-   * of the session for every request), so a tree that left Auto is not answered from here.
+   * An allow the reviewer gave the same read in the same context in this session tree, or a review. Only reached in Auto (`settle`
+   * reads the mode of the session for every request), so a tree that left Auto is not answered from here.
+   *
+   * Only reads (`external_directory`, `read`) are remembered: they change nothing. A shell command, an edit or a fetch is reviewed
+   * every time, since the reviewer judges it against what the user asked for in this turn, and a `git push --force` allowed once is
+   * not allowed thirty turns later. Nor is a request a rule of the user or the agent asks about.
    */
-  async function recallOrReview(c: Settle, read: string): Promise<Reviewed> {
+  async function recallOrReview(c: Settle): Promise<Reviewed> {
     const event = c.event
-    const what = event.action === "shell" ? c.raw : event.resources.join("\0")
+    if ((event.action !== "external_directory" && event.action !== "read") || askedAbout(event).length > 0) return reviewOnce(c)
     const tree = await treeRoot(event.sessionID)
-    const key = `${event.action}\0${what}\0${read}\0${c.rules.cwd ?? root}`
-    const stamp = modeStamp(tree)
+    const key = rememberKey(c)
+    const stamp = modeStamp(tree, c.config)
     const kept = remembered.get(tree)
     if (kept && kept.stamp !== stamp) remembered.delete(tree)
     if (kept?.stamp === stamp && kept.keys.has(key)) {
-      const asked = askedAbout(event)
-      const reason = `Auto allowed this before in this session tree.${asked.length > 0 ? ` Asked about: ${asked.join("; ")}.` : ""}`
+      const reason = "Auto allowed this before in this session tree."
       log({ kind: "permission", effect: "allow", reason, rule: "mode:auto", action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "auto" })
       deps.note?.(event.sessionID, `Auto allowed ${summary(event, c.raw)} (allowed before in this session tree)`, { source: "molly.permission", kind: "auto", decision: "allow", action: event.action })
       return { decision: "allow", reason }
@@ -1419,7 +1422,7 @@ export function createEngine(deps: Deps) {
     const reviewed = await reviewOnce(c)
     if (reviewed.decision !== "allow") return reviewed
     // The tree may have left Auto while the reviewer was answering: what it allowed then is not kept.
-    if ((await modeOf(event.sessionID, c.config)) !== "auto" || modeStamp(tree) !== stamp) return reviewed
+    if ((await modeOf(event.sessionID, c.config)) !== "auto" || modeStamp(tree, c.config) !== stamp) return reviewed
     if ([...remembered.values()].reduce((sum, item) => sum + item.keys.size, 0) >= 2000) remembered.clear()
     const entry = remembered.get(tree) ?? { stamp, keys: new Set<string>() }
     entry.keys.add(key)
@@ -1427,23 +1430,49 @@ export function createEngine(deps: Deps) {
     return reviewed
   }
 
-  /** The root's mode file as it is now: every mode set rewrites it, so a change since shows as another stamp. */
-  function modeStamp(sessionID: string): string {
+  /**
+   * What the reviewer allowed in: the request and the context it was judged in. The same folder reached by another shell command, as
+   * a search instead of a read, by `cd`, by another agent, from another directory or with other session folders is a new question.
+   */
+  function rememberKey(c: Settle): string {
+    const event = c.event
+    const metadata = Object.entries(event.metadata ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    return JSON.stringify([
+      event.action,
+      event.resources,
+      metadata,
+      c.verdict?.rule ?? null,
+      c.verdict?.reason ?? null,
+      c.call ? c.raw : null,
+      c.agent ?? null,
+      c.rules.root,
+      [...(c.rules.extraRoots ?? [])].sort(),
+      c.rules.cwd ?? root,
+    ])
+  }
+
+  /**
+   * The root's mode as it is now: its mode file (every mode set rewrites it, so a change since shows as another stamp) and the
+   * default mode a session without one follows. A known limit: a root without a mode file that gets one and loses it again
+   * between two requests ("none", then "none") keeps the same stamp; a session of the tree seen outside Auto still forgets
+   * the tree (`settle`).
+   */
+  function modeStamp(sessionID: string, config: Config): string {
     const file = sessionModeFile(data, sessionID)
-    if (!file) return "none"
+    if (!file) return `${config.defaultPermissionMode}:none`
     try {
       const stat = statSync(file)
-      return `${stat.ino}:${stat.mtimeMs}:${stat.size}`
+      return `${config.defaultPermissionMode}:${stat.ino}:${stat.mtimeMs}:${stat.size}`
     } catch {
-      return "none"
+      return `${config.defaultPermissionMode}:none`
     }
   }
 
   async function reviewOnce(c: Settle): Promise<Reviewed> {
     const { event, config } = c
     const sessionID = event.sessionID
-    const asked_ = askedAbout(event)
-    const askedNote = asked_.length > 0 ? ` Asked about: ${asked_.join("; ")}.` : ""
+    const askedParts = askedAbout(event)
+    const askedNote = askedParts.length > 0 ? ` Asked about: ${askedParts.join("; ")}.` : ""
     const record_ = (effect: "allow" | "deny" | "ask", reason: string, source: Decision["source"]) =>
       log({ kind: "permission", effect, reason: `${reason}${askedNote}`, rule: "mode:auto", action: event.action, resources: event.resources, sessionID, agent: c.agent, source })
     const asked = (reason: string, source: Decision["source"] = "fallback"): Reviewed => {
@@ -1496,7 +1525,7 @@ export function createEngine(deps: Deps) {
       if (c.call) resources.push(`shell command: ${c.raw.slice(0, REVIEW_ACTION_LIMIT)}`)
     }
     // A shell line is judged whole, but one part of it raised the question (the agent's rules ask about `git push`, not `bun test`).
-    if (asked_.length > 0) resources.push(`asked about: ${asked_.join("; ").slice(0, REVIEW_ACTION_LIMIT)}`)
+    if (askedParts.length > 0) resources.push(`asked about: ${askedParts.join("; ").slice(0, REVIEW_ACTION_LIMIT)}`)
     const reviewed = await askReviewer(ask, { action: event.action, resources, cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {
