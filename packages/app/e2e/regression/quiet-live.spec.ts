@@ -110,6 +110,8 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   // Its numbers are under the reply, beside the copy button, in the row the last reply keeps in sight.
   const stats = page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')
   await expect(stats).toBeVisible()
+  // The line over the composer left, and the conversation that followed its end still shows the row.
+  await expect(stats).toBeInViewport()
   await expect(stats).toHaveText(/^\d+ s\s*·\s*↓ \d+(\.\d)?k/)
   // The tokens are words for a screen reader, not an arrow.
   await expect(stats).toContainText("tokens written")
