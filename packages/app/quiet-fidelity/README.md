@@ -35,6 +35,9 @@ of by eye.
   `quiet-memory--live`; the kit's filters, `FootLine`, and the sidebar's sections kept apart from the page's `Section`).
 - `layout-grid.mjs`: the grid of the transcript, the sidebar and the popovers on the Lab stories, both themes (one left edge, one
   flow gap between a reply's blocks, one row height, one inner edge in a popover). Settings has its own, `real-settings-grid.mjs`.
+- `text-actions.mjs`: every text action (`LinkButton`) on the Lab stories that draw them, both themes, carries a mark besides
+  its color: a muted one and one inside a sentence are underlined at rest, a standalone one differs in color and underlines on
+  hover (WCAG 1.4.1).
 - `real.mjs`: the real route tree in the running desktop app (Electron over CDP): the Quiet shell replaces upstream's
   chrome, the sizes that do not depend on content match, a stale stored theme starts on Quiet, and Settings under Quiet
   (navigation, Safety and Bench on the server's data, Escape). `SEEDED=1` when the app runs on a seeded `MOLLY_HOME`.

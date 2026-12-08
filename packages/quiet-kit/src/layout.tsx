@@ -100,10 +100,10 @@ export function Mono(props: Omit<TextProps, "mono">) {
 }
 
 /**
- * An inline action that reads as a link (a retry, a "show more"); a real button underneath. Its color and its place say it
- * is an action, and it underlines on hover. `inline` is for one inside a sentence ("Could not load. Retry"): it keeps the
- * soft underline at rest, as the links of a reply do. `clip` cuts a long label with an
- * ellipsis inside a narrow parent.
+ * An inline action that reads as a link (a retry, a "show more"); a real button underneath. In the link color, its color and
+ * its place say it is an action, and it underlines on hover and focus. `tone="muted"` is nearly the text's color, so it keeps
+ * a soft underline at rest; so does `inline`, for one inside a sentence ("Could not load. Retry"), as the links of a reply do.
+ * `clip` cuts a long label with an ellipsis inside a narrow parent.
  */
 export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; inline?: boolean; clip?: boolean }) {
   const [own, rest] = splitProps(props, ["tone", "inline", "clip", "quiet", "class", "children", "type"])
