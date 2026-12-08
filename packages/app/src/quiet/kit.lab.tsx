@@ -254,7 +254,7 @@ function Everything() {
           </tbody>
         </Table>
         <Footnote>Two agents.</Footnote>
-        {/* A small ghost button in a cell keeps its text on the column's edge, under the header. */}
+        {/* A `flush` cell: its small ghost button keeps its text on the column's edge, under the header. */}
         <Table fill label="Agents and their modes">
           <thead>
             <tr>
@@ -266,7 +266,7 @@ function Everything() {
           <tbody>
             <tr>
               <Td tone="strong">build</Td>
-              <Td>
+              <Td flush>
                 <Button size="sm" variant="ghost">
                   Ask
                 </Button>

@@ -463,9 +463,13 @@ export function Tr(props: JSX.HTMLAttributes<HTMLTableRowElement> & { wrap?: boo
   )
 }
 
-export function Td(props: { children?: JSX.Element; end?: boolean; tone?: "muted" | "strong" | "ok" | "danger" | "warn"; colspan?: number; quiet?: string }) {
+/**
+ * A table cell. `flush`: the cell's value is a small ghost button that opens a choice or an edit (Safety's mode, Models'
+ * caps); its padding hangs into the gutter before it, so its text sits on the column's edge under the header.
+ */
+export function Td(props: { children?: JSX.Element; end?: boolean; flush?: boolean; tone?: "muted" | "strong" | "ok" | "danger" | "warn"; colspan?: number; quiet?: string }) {
   return (
-    <td data-end={props.end ? "" : undefined} data-tone={props.tone} colSpan={props.colspan} data-quiet={props.quiet}>
+    <td data-end={props.end ? "" : undefined} data-flush={props.flush ? "" : undefined} data-tone={props.tone} colSpan={props.colspan} data-quiet={props.quiet}>
       {props.children}
     </td>
   )
