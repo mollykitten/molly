@@ -225,7 +225,11 @@ function SearchPanel(props: { search: QuietSearch; actions: QuietNavActions }) {
                     .join(" · ")}
                   action={
                     row().archived && props.actions.sidebar
-                      ? { label: language.t("quiet.sidebar.row.unarchive"), onClick: () => props.actions.sidebar?.unarchive(row().key) }
+                      ? {
+                          label: language.t("quiet.sidebar.row.unarchive"),
+                          busy: row().busy,
+                          onClick: () => props.actions.sidebar?.unarchive(row().key),
+                        }
                       : undefined
                   }
                   onClick={() => props.actions.sidebar?.openResult(row())}

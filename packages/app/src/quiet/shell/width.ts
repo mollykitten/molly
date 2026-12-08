@@ -6,13 +6,16 @@ export const WIDTH_KEY = "quiet.nav.width"
 /** The open sidebar's width (px): the kit's `--qk-nav-width-session` by default, and the range the handle drags it within. */
 export const NAV_WIDTH = { initial: 238, min: 200, max: 400 } as const
 
+/** A width as the sidebar can use it: a whole number within the range. */
+const clamp = (width: number) => Math.min(NAV_WIDTH.max, Math.max(NAV_WIDTH.min, Math.round(width)))
+
 /** A kept width as the sidebar can use it: a whole number within the range, the default for anything else. Pure, for the tests. */
 export function navWidth(raw: string | null) {
   const value = raw === null || raw.trim() === "" ? Number.NaN : Number(raw)
 
   if (!Number.isFinite(value)) return NAV_WIDTH.initial
 
-  return Math.min(NAV_WIDTH.max, Math.max(NAV_WIDTH.min, Math.round(value)))
+  return clamp(value)
 }
 
 const load = () => {
@@ -25,8 +28,9 @@ const load = () => {
 
 const save = (width: number) => {
   try {
-    if (width === NAV_WIDTH.initial) localStorage.removeItem(WIDTH_KEY)
-    else localStorage.setItem(WIDTH_KEY, String(width))
+    if (width === NAV_WIDTH.initial) return localStorage.removeItem(WIDTH_KEY)
+
+    localStorage.setItem(WIDTH_KEY, String(width))
   } catch {
     // Not kept; the width still holds in this window.
   }
@@ -54,7 +58,7 @@ export function createSidebarWidth(input?: {
 
   return {
     width,
-    resize: (next: number) => setWidth(navWidth(String(next))),
+    resize: (next: number) => setWidth(clamp(next)),
     commit: () => keep && save(width()),
     reset: () => {
       setWidth(NAV_WIDTH.initial)

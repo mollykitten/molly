@@ -164,7 +164,13 @@ export function ArchivedRow(props: { row: QuietArchiveRow; actions: QuietNavActi
         props.actions.sidebar
           ? {
               label: language.t("quiet.sidebar.row.menu"),
-              items: [{ label: language.t("quiet.sidebar.row.unarchive"), onSelect: () => props.actions.sidebar?.unarchive(props.row.key) }],
+              items: [
+                {
+                  label: language.t("quiet.sidebar.row.unarchive"),
+                  disabled: props.row.busy,
+                  onSelect: () => props.actions.sidebar?.unarchive(props.row.key),
+                },
+              ],
             }
           : undefined
       }

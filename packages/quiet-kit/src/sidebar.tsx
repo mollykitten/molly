@@ -353,7 +353,8 @@ export function SearchResult(
     meta?: JSX.Element
     /** Quieter: the session is archived. */
     dim?: boolean
-    action?: { label: string; onClick: () => void }
+    /** `busy` while what it started is on its way: it says so and keeps the focus, and a click asks nothing more. */
+    action?: { label: string; busy?: boolean; onClick: () => void }
     onClick: () => void
   },
 ) {
@@ -394,7 +395,14 @@ export function SearchResult(
 
           return (
             <div ref={slot} class="qk-result-actions">
-              <LinkButton tone="muted" onClick={() => action().onClick()}>
+              <LinkButton
+                tone="muted"
+                aria-busy={action().busy ? true : undefined}
+                aria-disabled={action().busy ? true : undefined}
+                onClick={() => {
+                  if (!action().busy) action().onClick()
+                }}
+              >
                 {action().label}
               </LinkButton>
             </div>

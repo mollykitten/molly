@@ -94,6 +94,8 @@ export type QuietSearchRow = {
   project: string
   time: number
   archived: boolean
+  /** Its unarchive is on its way. */
+  busy?: boolean
 }
 
 /**
@@ -111,8 +113,11 @@ export type QuietSearch = {
 
 export type QuietSection = { key: string; name: string; server: string }
 
-/** An archived session in the Archive section: its row key (server and id), its project's name and when it was archived. */
-export type QuietArchiveRow = { key: string; title: string; project: string; archived: number }
+/**
+ * An archived session in the Archive section: its row key (server and id), its project's name, when it was archived, and
+ * whether its unarchive is on its way.
+ */
+export type QuietArchiveRow = { key: string; title: string; project: string; archived: number; busy?: boolean }
 
 /** The Archive section at the foot of the list: folded, or open with its rows and the note in their place. */
 export type QuietArchive = { open: boolean; rows: readonly QuietArchiveRow[]; note?: "loading" | "empty" | "failed" }

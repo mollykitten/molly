@@ -256,8 +256,21 @@ export function SideNav(
     children: JSX.Element
   },
 ) {
-  // Set by the handle while a drag is under way: the width follows the pointer instead of easing after it.
-  const [resizing, setResizing] = createSignal(false)
+  // Set by the handle while a drag is under way, or for the frames that draw a step from the keyboard: the width follows the
+  // pointer, or jumps, instead of easing after it.
+  const [resizing, setResizing] = createSignal<"drag" | "key">()
+  let stepFrame = 0
+
+  // Two frames: the first one's style pass still has to see the new width with the easing off.
+  const step = () => {
+    setResizing("key")
+    cancelAnimationFrame(stepFrame)
+    stepFrame = requestAnimationFrame(() => {
+      stepFrame = requestAnimationFrame(() => setResizing((current) => (current === "key" ? undefined : current)))
+    })
+  }
+
+  onCleanup(() => cancelAnimationFrame(stepFrame))
   let slot: HTMLDivElement | undefined
   let nav: HTMLElement | undefined
   let opener: Element | null = null
@@ -353,8 +366,9 @@ export function SideNav(
             <NavResize
               {...resize()}
               width={props.navWidth ?? resize().min}
+              onStep={step}
               onDraggingChange={(dragging) => {
-                setResizing(dragging)
+                setResizing(dragging ? "drag" : undefined)
                 if (!dragging) resize().onResizeEnd()
               }}
             />
@@ -379,6 +393,8 @@ function NavResize(props: {
   onResize: (width: number) => void
   onResizeEnd: () => void
   onReset: () => void
+  /** Before a step from the keyboard: the sidebar takes it at once. */
+  onStep: () => void
   onDraggingChange: (dragging: boolean) => void
 }) {
   const clamp = (width: number) => Math.min(props.max, Math.max(props.min, width))
@@ -402,6 +418,7 @@ function NavResize(props: {
     if (next === undefined) return
     event.preventDefault()
     if (next === props.width) return
+    props.onStep()
     props.onResize(next)
     props.onResizeEnd()
   }

@@ -34,13 +34,22 @@ describe("archive machine", () => {
     const late = run(start.state, { type: "loaded", attempt: 1, rows: [row("old")] }, { type: "failed", attempt: 1 })
 
     expect(late.state).toBe(start.state)
-    expect(archiveView(run(start.state, { type: "failed", attempt: 2 }).state).note).toBe("failed")
+
+    const failed = run(start.state, { type: "failed", attempt: 2 }).state
+
+    expect(archiveView(failed).note).toBe("failed")
+
+    // A refresh after a failure asks again, with nothing to keep on screen.
+    const retry = run(failed, { type: "refresh" })
+
+    expect(retry.effects).toEqual([{ type: "load", attempt: 3 }])
+    expect(archiveView(retry.state).note).toBe("loading")
   })
 
-  test("folding while a load is on its way drops its answer, and opening again asks again", () => {
+  test("folding while a load is on its way cancels it and drops its answer, and opening again asks again", () => {
     const state = run(initialArchive(true).state, { type: "closed" }, { type: "loaded", attempt: 1, rows: [row("a")] }, { type: "opened" })
 
-    expect(state.effects).toEqual([{ type: "load", attempt: 2 }])
+    expect(state.effects).toEqual([{ type: "cancel" }, { type: "load", attempt: 2 }])
     expect(archiveView(state.state).note).toBe("loading")
   })
 
@@ -50,5 +59,34 @@ describe("archive machine", () => {
 
     expect(archiveView(after)).toEqual({ open: true, rows: [], note: "empty" })
     expect(transitionArchive(ready, { type: "removed", key: "zz" }).state).toBe(ready)
+
+    // Unarchived elsewhere while the next list is on its way: the row leaves the list kept on screen.
+    const loading = run(ready, { type: "refresh" }, { type: "removed", key: "a" }).state
+
+    expect(archiveView(loading).rows).toEqual([row("b")])
+    expect(run(loading, { type: "loaded", attempt: 2, rows: [row("b")] }).state.status).toBe("ready")
+  })
+
+  test("an unarchive is claimed at once: a second ask for the same row asks nothing, and a failure lets it ask again", () => {
+    const ready = run(initialArchive(true).state, { type: "loaded", attempt: 1, rows: [row("a"), row("b")] }).state
+    const asked = run(ready, { type: "unarchive", key: "a" }, { type: "unarchive", key: "a" })
+
+    expect(asked.effects).toEqual([{ type: "unarchive", key: "a" }])
+    expect(archiveView(asked.state).rows).toEqual([{ ...row("a"), busy: true }, row("b")])
+
+    const failed = run(asked.state, { type: "unarchiveFailed", key: "a" })
+
+    expect(archiveView(failed.state).rows).toEqual([row("a"), row("b")])
+    expect(run(failed.state, { type: "unarchive", key: "a" }).effects).toEqual([{ type: "unarchive", key: "a" }])
+
+    // The claim holds while the section is folded, and a success takes the row away.
+    const folded = run(asked.state, { type: "closed" }, { type: "unarchive", key: "a" })
+
+    expect(folded.effects).toEqual([])
+
+    const done = run(asked.state, { type: "unarchived", key: "a" }, { type: "unarchive", key: "b" })
+
+    expect(archiveView(done.state).rows).toEqual([{ ...row("b"), busy: true }])
+    expect(done.effects).toEqual([{ type: "unarchive", key: "b" }])
   })
 })
