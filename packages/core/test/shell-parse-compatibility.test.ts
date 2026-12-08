@@ -71,7 +71,7 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       {},
       {
         commands: [
-          { resource: 'cd "$target"', save: "cd *" },
+          { resource: 'cd "$target"', save: "cd *", words: "cd $target" },
           { resource: "pwd", save: "pwd *" },
         ],
         directories: [],
@@ -90,14 +90,14 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       {},
       { commands: [], directories: ["$HOME", path.join(os.homedir(), "outside")] },
     ],
-    ["bash", 'g""it status', {}, { commands: [{ resource: 'g""it status', save: 'g""it *' }], directories: [] }],
+    ["bash", 'g""it status', {}, { commands: [{ resource: 'g""it status', save: 'g""it *', words: "git status" }], directories: [] }],
     [
       "bash",
       'npm "run" test',
       {},
-      { commands: [{ resource: 'npm "run" test', save: 'npm "run" *' }], directories: [] },
+      { commands: [{ resource: 'npm "run" test', save: 'npm "run" *', words: "npm run test" }], directories: [] },
     ],
-    ["bash", "git '*'", {}, { commands: [{ resource: "git '*'", save: "git '*' *" }], directories: [] }],
+    ["bash", "git '*'", {}, { commands: [{ resource: "git '*'", save: "git '*' *", words: "git *" }], directories: [] }],
     [
       "bash",
       "FOO=bar git status",
@@ -395,7 +395,10 @@ describe("scanner behavior on former tree-sitter gaps", () => {
       name: "recognizes tab-separated PowerShell commands",
       shell: "pwsh",
       command: "git\tstatus",
-      expected: { commands: [{ resource: "git\tstatus", save: "git\tstatus *" }], directories: [] },
+      expected: {
+        commands: [{ resource: "git\tstatus", save: "git\tstatus *", words: "git status" }],
+        directories: [],
+      },
     },
     {
       name: "preserves complete PowerShell flag=value resources",

@@ -142,7 +142,7 @@ describe("native shell syntax compatibility", () => {
       ),
     ).toEqual({
       commands: [
-        { resource: 'echo "${(P)f}"', save: "echo *" },
+        { resource: 'echo "${(P)f}"', save: "echo *", words: "echo ${(P)f}" },
         { resource: "ls -d src/**/target(N/) *.ts(.OL[1,3])", save: "ls *" },
         { resource: "nohup sleep 1", save: "nohup *" },
         { resource: "echo started", save: "echo *" },

@@ -20,6 +20,7 @@ import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
 import { ShellParse } from "@opencode/core/shell/parse"
+import { ShellPermissions } from "@opencode/core/shell/permissions"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
@@ -145,14 +146,14 @@ const harness = Effect.fnUntraced(function* (
   return { agents, agent, sessions, llm, rpc, brain, tools }
 })
 
-// What the shell tool submits: the parsed commands of the line, each as its own resource, settled together (deny > ask > allow).
+// What the shell tool submits: the parsed commands of the line, each as its own resources, settled together (deny > ask > allow).
 const shell = (id: string, agents: readonly Agent.Info[], command: string) =>
   Effect.promise(() => Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace"))).pipe(
     Effect.map((parsed) =>
       PermissionPolicy.evaluateAll(
         PermissionPolicy.fromRules(agents.find((item) => item.id === id)?.permissions ?? []),
         "shell",
-        parsed.commands.map((item) => item.resource),
+        ShellPermissions.resources(parsed.commands),
       ),
     ),
   )
@@ -269,6 +270,41 @@ describe("built-in team", () => {
         const unlisted = id === "researcher" || id === "code-reviewer" ? "ask" : "deny"
         for (const command of ["wc -l $(touch x)", "rg x; rm -rf y", "uniq a.txt b.txt", "rg x | sort", "sort \"--compress-program=sh\" a.txt", "echo $HOME", "jq -n env"]) {
           expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:${unlisted}`)
+        }
+      }
+    }),
+  )
+
+  e2e.live("read-only roles see the parsed words, so quotes, tabs and escapes cannot hide a guarded flag", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          'rg x "--pre=sh"',
+          "rg x '--pre=sh'",
+          'rg x --pr""e=sh',
+          'rg x --pre"="sh',
+          "rg x\t--pre=sh",
+          "rg x \\\n--pre=sh",
+          "find . '-exec' sh -c 'id' \\;",
+          'find . -ex""ec sh \\;',
+          "find .\t-delete",
+          "git log '--output=f'",
+          'git log --out""put=f',
+          "rg x $'--pre=sh'",
+          "rg x $'\\x2d-pre=sh'",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:deny`)
+        }
+        // Quoted arguments that hide nothing still read without asking.
+        for (const command of [
+          "rg -n 'a|b' src",
+          'rg -n "foo bar" src | head -5',
+          "git log --oneline -5",
+          "find . -name '*.ts'",
+          "git diff -- 'packages/a b.ts'",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:allow`)
         }
       }
     }),

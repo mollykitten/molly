@@ -53,7 +53,7 @@ export const requests = Effect.fnUntraced(function* <E>(
     parsed.commands.length > 0 || input.once
       ? {
           action: "shell",
-          resources: parsed.commands.length > 0 ? parsed.commands.map((command) => command.resource) : [input.command],
+          resources: parsed.commands.length > 0 ? resources(parsed.commands) : [input.command],
           save: parsed.commands.map((command) => command.save),
         }
       : undefined
@@ -61,3 +61,14 @@ export const requests = Effect.fnUntraced(function* <E>(
     request ? [{ ...request, save: input.once ? undefined : request.save }] : [],
   )
 })
+
+/**
+ * The resources a shell rule is matched against: each command's source text and, when quotes, tabs or escaped newlines
+ * change how it reads, its parsed words too, so `rg x "--pre=sh"` cannot hide a word from a deny pattern. Every
+ * resource must be allowed, so the extra one only makes a command stricter. The source text stays first, for the card.
+ */
+export function resources(commands: ShellParse.Result["commands"]) {
+  return commands.flatMap((command) =>
+    command.words === undefined ? [command.resource] : [command.resource, command.words],
+  )
+}

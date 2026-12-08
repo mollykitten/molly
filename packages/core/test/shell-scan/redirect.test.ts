@@ -110,7 +110,11 @@ describe("Bash redirect resource oracle", () => {
     })
     expect(result.commands[2]).toMatchObject({ resource: "printf output", rawWords: ["printf", "output"] })
     const parsed = await Effect.runPromise(ShellParse.scan(source, "/bin/bash", "/workspace"))
-    expect(parsed.commands[1]).toEqual({ resource: 'git >"$(printf output)" status', save: "git *" })
+    expect(parsed.commands[1]).toEqual({
+      resource: 'git >"$(printf output)" status',
+      save: "git *",
+      words: "git status",
+    })
     expect(Wildcard.match(parsed.commands[1]!.resource, parsed.commands[1]!.save)).toBe(true)
   })
 

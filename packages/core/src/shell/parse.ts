@@ -15,7 +15,9 @@ const POWERSHELL_LITERAL_FLAG_RE =
 const POWERSHELL_STACK_FLAG_RE = /^-(?:stack(?:name|nam|na|n)?|st):?$/i
 
 export type Result = {
-  commands: Array<{ resource: string; save: string }>
+  // `words`: the parsed words joined by one space, without quotes or escapes, when the resource does not show them
+  // so. An expansion keeps its `$` source text.
+  commands: Array<{ resource: string; save: string; words?: string }>
   directories: string[]
 }
 
@@ -169,7 +171,7 @@ export function scan(
         const head = item.resource.slice(0, item.redirectPrefixEnd)
         const next = item.resource[item.redirectPrefixEnd]
         const separator = next === "\t" || next === "\n" ? next : " "
-        output.commands.push({ resource: item.resource, save: `${head}${separator}*` })
+        output.commands.push({ resource: item.resource, save: `${head}${separator}*`, ...parsedWords(item) })
         continue
       }
       const words =
@@ -235,10 +237,18 @@ export function scan(
       output.commands.push({
         resource: item.resource,
         save,
+        ...parsedWords(item),
       })
     }
     return output
   })
+}
+
+// Quotes, tabs and escaped newlines can split or hide a word from a pattern on the source text (`rg x "--pre=sh"`).
+// When the words already stand in the source as written, only around them (an assignment, a redirect), nothing is hidden.
+function parsedWords(item: { resource: string; words: string[] }) {
+  const words = item.words.join(" ")
+  return item.words.length > 0 && !item.resource.includes(words) ? { words } : {}
 }
 
 function unwrapDirectoryCommand(rawWords: string[], parts: Part[], powershell: boolean) {

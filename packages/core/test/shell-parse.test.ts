@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import os from "os"
 import path from "path"
 import { ShellParse } from "@opencode/core/shell/parse"
+import { ShellPermissions } from "@opencode/core/shell/permissions"
 
 describe("ShellParse", () => {
   test("splits bash commands and derives reusable prefixes", async () => {
@@ -16,6 +17,22 @@ describe("ShellParse", () => {
       ],
       directories: [],
     })
+  })
+
+  test("matches rules against the parsed words too when quotes, tabs or escapes change how a command reads", async () => {
+    const resources = (command: string) =>
+      Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace")).then((result) =>
+        ShellPermissions.resources(result.commands),
+      )
+    expect(await resources('rg x "--pre=sh" | head -5')).toEqual(['rg x "--pre=sh"', "rg x --pre=sh", "head -5"])
+    expect(await resources("find .\t-ex''ec sh \\;")).toEqual(["find .\t-ex''ec sh \\;", "find . -exec sh ;"])
+    expect(await resources("rg x \\\n--pre=sh")).toEqual(["rg x \\\n--pre=sh", "rg x --pre=sh"])
+    expect(await resources("rg x $'\\x2d-pre=sh'")).toEqual(["rg x $'\\x2d-pre=sh'", "rg x --pre=sh"])
+    // An expansion stays as written, never a literal a rule could take for safe.
+    expect(await resources('rg "$x" src')).toEqual(['rg "$x" src', "rg $x src"])
+    // Words shown as written, around an assignment or a redirect, add nothing.
+    expect(await resources("FOO=1 git status > out")).toEqual(["FOO=1 git status > out"])
+    expect(await resources("git log --oneline -5")).toEqual(["git log --oneline -5"])
   })
 
   test("rejects malformed syntax with an explicit scanner error", async () => {
@@ -118,7 +135,7 @@ describe("ShellParse", () => {
     )
     expect(result.commands).toEqual([
       { resource: "Get-ChildItem", save: "Get-ChildItem *" },
-      { resource: "Write-Output 'done'", save: "Write-Output *" },
+      { resource: "Write-Output 'done'", save: "Write-Output *", words: "Write-Output done" },
     ])
   })
 
@@ -189,7 +206,7 @@ describe("ShellParse", () => {
         { resource: "cd {..,x}", save: "cd *" },
         { resource: "cd .[.]", save: "cd *" },
         { resource: "cd .?", save: "cd *" },
-        { resource: "cd $'\\x2e'[.]", save: "cd *" },
+        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]" },
       ])
 
       const nobodyHome = await Effect.runPromise(ShellParse.scan("cd ~nobody", "/bin/bash", "/workspace"))
@@ -217,8 +234,12 @@ describe("ShellParse", () => {
     )
     expect(methods).toEqual({
       commands: [
-        { resource: '[IO.File]::Delete("C:\\victim")', save: "[IO.File]::Delete(*" },
-        { resource: "$proc.Kill()", save: "$proc.Kill(*" },
+        {
+          resource: '[IO.File]::Delete("C:\\victim")',
+          save: "[IO.File]::Delete(*",
+          words: '[IO.File]::Delete ("C:\\victim")',
+        },
+        { resource: "$proc.Kill()", save: "$proc.Kill(*", words: "$proc.Kill ()" },
         { resource: '"x" >> ~/.bashrc', save: '"x" *' },
       ],
       directories: [],
