@@ -247,6 +247,8 @@ function ConnectedRows(props: { line: ConnectedLine } & ProvidersProps) {
                       confirmLabel={t("quiet.providers.disconnect")}
                       cancelLabel={t("quiet.providers.cancel")}
                       danger
+                      // another operation that starts while the question is open (a reconnect, a refresh) holds the answer
+                      confirmDisabled={!!props.busy}
                       quiet="providerDisconnect"
                       confirmQuiet="providerDisconnectConfirm"
                       onCancel={() => setAsking(undefined)}
