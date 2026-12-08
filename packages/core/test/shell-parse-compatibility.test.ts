@@ -407,7 +407,7 @@ describe("scanner behavior on former tree-sitter gaps", () => {
       shell: "pwsh",
       command: "git\tstatus",
       expected: {
-        commands: [{ resource: "git\tstatus", save: "git\tstatus *" }],
+        commands: [{ resource: "git\tstatus", save: "git\tstatus *", words: "git status" }],
         directories: [],
       },
     },

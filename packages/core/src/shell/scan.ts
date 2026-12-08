@@ -332,35 +332,57 @@ function finishBashWord(state: BashState) {
 }
 
 // Whether a word's source text, with its expansions already told apart by its cooked and literal text, expands
-// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character at its start, where
-// a matching file name such as `--pre=sh` would become a flag. A glob later in the word (`src/*.ts`) keeps its start.
+// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character (`*`, `?`, `[`) with
+// nothing but `-` before it in the word's value (`*`, `''*`, `\--*`, `-[-]pre=sh`), where a matching file name such as
+// `--pre=sh` would become a flag. A glob after anything else (`src/*.ts`, `foo*`) cannot start a flag.
 function bashExpandsWord(raw: string) {
-  if ("*?[".includes(raw[0] ?? " ")) return true
-  let quote: "'" | '"' | undefined
+  let quote: "'" | '"' | "$'" | undefined
+  // The word's value so far, quotes and escapes removed, while it is only dashes.
+  let dashes = true
+  let ansiEscape = false
+  const value = (char: string) => {
+    if (char !== "-") dashes = false
+  }
   const braces: boolean[] = []
   for (let index = 0; index < raw.length; index++) {
     const char = raw[index]
     if (quote === "'") {
       if (char === "'") quote = undefined
+      else value(char)
+      continue
+    }
+    // An ANSI-C escape may decode to a dash (`$'\x2d'`); the rest of that quote is not read, so the value stays as it was.
+    if (quote === "$'") {
+      if (char === "\\") ansiEscape = true
+      if (char === "\\") index++
+      else if (char === "'") quote = undefined
+      else if (!ansiEscape) value(char)
       continue
     }
     if (char === "\\") {
+      // Inside double quotes a backslash escapes only these; elsewhere it is kept as written.
+      if (quote === '"' && !'$`"\\\n'.includes(raw[index + 1] ?? "")) value(char)
+      if (raw[index + 1] !== "\n") value(raw[index + 1] ?? "")
       index++
       continue
     }
     if (quote === '"') {
       if (char === '"') quote = undefined
+      else value(char)
       continue
     }
+    if (dashes && "*?[".includes(char)) return true
     if (char === "'" || char === '"') {
       quote = char
       continue
     }
-    if (char === "$" && raw[index + 1] === "'") {
-      quote = "'"
+    if (char === "$" && (raw[index + 1] === "'" || raw[index + 1] === '"')) {
+      quote = raw[index + 1] === "'" ? "$'" : '"'
+      ansiEscape = false
       index++
       continue
     }
+    value(char)
     if (char === "{") braces.push(false)
     if (braces.length > 0 && (char === "," || (char === "." && raw[index + 1] === "."))) braces[braces.length - 1] = true
     if (char === "}" && braces.pop()) return true

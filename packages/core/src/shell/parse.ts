@@ -235,19 +235,23 @@ export function scan(
                 const separator = /^\s+(?:`(?:\r\n|\r|\n)\s*)?/.exec(item.resource.slice(boundary))?.[0]
                 return `${item.resource.slice(0, boundary)}${separator ?? " "}*`
               })()
-      // PowerShell joins its words differently (`Get-Item(…)` would gain a space before `(`) and the role guards that
-      // read the parsed words are written for POSIX shells, so a PowerShell command keeps its source text alone.
-      const parsed = powershell ? undefined : parsedWords(item)
-      // The words' pattern takes the same prefix as the source's. A quoted `*` or `?` in it would turn into a wildcard
-      // and approve more than the command, so then only the source's pattern is saved and the card comes back.
+      const parsed = parsedWords(item)
+      // The words' pattern takes the same prefix as the source's, and is saved only when it approves no more than the
+      // source's: a quoted `*` or `?` would turn into a wildcard, and a quoted space (`"rm -rf" x`) would make one word
+      // read as two (`rm -rf *`), so then only the source's pattern is saved and the card comes back. PowerShell joins
+      // its words differently (`Get-Item(…)` gains a space before `(`), so its words are a resource but never saved.
       const spoken = prefix(
         item.redirectWordCount === undefined ? item.words : item.words.slice(0, item.redirectWordCount),
-      ).join(" ")
+      )
+      const wordsSave =
+        parsed === undefined || powershell || spoken.some((word) => /[\s*?]/.test(word))
+          ? undefined
+          : `${spoken.join(" ")} *`
       output.commands.push({
         resource: item.resource,
         save,
         ...(parsed === undefined ? {} : { words: parsed }),
-        ...(parsed === undefined || /[*?]/.test(spoken) ? {} : { wordsSave: `${spoken} *` }),
+        ...(wordsSave === undefined ? {} : { wordsSave }),
         ...(item.expands ? { expands: item.words[0] } : {}),
       })
     }

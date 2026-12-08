@@ -135,7 +135,7 @@ describe("ShellParse", () => {
     )
     expect(result.commands).toEqual([
       { resource: "Get-ChildItem", save: "Get-ChildItem *" },
-      { resource: "Write-Output 'done'", save: "Write-Output *" },
+      { resource: "Write-Output 'done'", save: "Write-Output *", words: "Write-Output done" },
     ])
   })
 
@@ -157,6 +157,13 @@ describe("ShellParse", () => {
       "rg x ?a",
       "rg x [ab]",
       "rg x a{b,c}",
+      "rg x ''*",
+      'rg x ""*',
+      "rg x \\--*",
+      "rg x -*",
+      "rg x -[-]pre=sh",
+      "rg x '-'-*",
+      "rg x $'\\x2d'-*",
     ])
       expect(await expands(command)).toContainEqual(`${command} => rg`)
     for (const command of [
@@ -168,6 +175,9 @@ describe("ShellParse", () => {
       "rg -n '*' src",
       "rg -n \\* src",
       "rg -n foo src/*.ts",
+      "rg -n foo*",
+      "rg -n 'a'*",
+      "rg -n \\** src",
       "rg -n {} src",
       "x=$y rg foo",
       "rg foo > $f",
@@ -244,7 +254,7 @@ describe("ShellParse", () => {
         { resource: "cd {..,x}", save: "cd *", expands: "cd" },
         { resource: "cd .[.]", save: "cd *" },
         { resource: "cd .?", save: "cd *" },
-        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]", wordsSave: "cd *" },
+        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]", wordsSave: "cd *", expands: "cd" },
       ])
 
       const nobodyHome = await Effect.runPromise(ShellParse.scan("cd ~nobody", "/bin/bash", "/workspace"))
@@ -272,8 +282,12 @@ describe("ShellParse", () => {
     )
     expect(methods).toEqual({
       commands: [
-        { resource: '[IO.File]::Delete("C:\\victim")', save: "[IO.File]::Delete(*" },
-        { resource: "$proc.Kill()", save: "$proc.Kill(*" },
+        {
+          resource: '[IO.File]::Delete("C:\\victim")',
+          save: "[IO.File]::Delete(*",
+          words: '[IO.File]::Delete ("C:\\victim")',
+        },
+        { resource: "$proc.Kill()", save: "$proc.Kill(*", words: "$proc.Kill ()" },
         { resource: '"x" >> ~/.bashrc', save: '"x" *' },
       ],
       directories: [],

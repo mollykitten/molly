@@ -53,7 +53,7 @@ export function harden(input: {
 const EXPANSION_GUARDED = new Set(["rg", "find", "git"])
 
 export const EXPANSION_REFUSAL =
-  "A read-only role cannot pass an expansion to rg, find or git: it could turn into a flag that runs a program. Write the argument out."
+  "A read-only role cannot pass an expansion to rg, find or git: it could turn into a flag that runs a program. Quote a glob ('*.ts') or write the argument out."
 
 /** Whether a shell request's `metadata.expands` (the commands with an expanding argument) names a guarded program. */
 export const expandsGuarded = (metadata: Record<string, unknown> | undefined) =>

@@ -165,9 +165,10 @@ const judged = (
   h: { readonly permission: Permission.Interface; readonly sessions: Session.Interface; readonly location: Location.Ref },
   id: string,
   command: string,
+  program = "/bin/bash",
 ) =>
   Effect.gen(function* () {
-    const parsed = yield* Effect.promise(() => Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace")))
+    const parsed = yield* Effect.promise(() => Effect.runPromise(ShellParse.scan(command, program, "/workspace")))
     const session = yield* h.sessions.create({ location: h.location, agent: Agent.ID.make(id) })
     const expands = ShellPermissions.expansions(parsed.commands)
     const input = {
@@ -177,13 +178,15 @@ const judged = (
       resources: ShellPermissions.resources(parsed.commands),
       ...(expands.length > 0 ? { metadata: { expands } } : {}),
     }
-    const denied = yield* h.permission.assertNotDenied(input).pipe(
-      Effect.as(false),
-      Effect.catchTag("Permission.BlockedError", () => Effect.succeed(true)),
+    const refusal = yield* h.permission.assertNotDenied(input).pipe(
+      Effect.as(undefined),
+      Effect.catchTag("Permission.BlockedError", (error) => Effect.succeed(error.reason ?? "")),
     )
-    if (denied) return "deny"
+    if (refusal !== undefined) return refusal === "" ? "deny" : `deny: ${refusal}`
     return (yield* h.permission.allows(input)) ? "allow" : "ask"
   })
+
+const effect = (verdict: string) => verdict.split(":")[0]
 
 const evaluate = (id: string, agents: readonly Agent.Info[], action: string, resource: string) =>
   Permission.evaluate(action, resource, agents.find((item) => item.id === id)?.permissions ?? []).effect
@@ -350,9 +353,20 @@ describe("built-in team", () => {
           "rg y `echo x`",
           "rg x *",
           "git log $x",
+          "rg x ''*",
+          'rg x ""*',
+          "rg x \\--*",
+          "rg x -*",
+          "rg x -[-]pre=sh",
         ]) {
-          expect(`${id}:${command}:${yield* judged(h, id, command)}`).toBe(`${id}:${command}:deny`)
+          expect(`${id}:${command}:${effect(yield* judged(h, id, command))}`).toBe(`${id}:${command}:deny`)
         }
+        // An unquoted glob after a flag is refused with the way out in the reason.
+        expect(yield* judged(h, id, "find . -name *.ts")).toContain("Quote a glob")
+        expect(yield* judged(h, id, "find . -name '*.ts'")).toBe("allow")
+        // PowerShell commands are matched by their parsed words too.
+        for (const command of ['rg x "--pre=sh"', "find . '-exec' sh"])
+          expect(`${id}:pwsh ${command}:${effect(yield* judged(h, id, command, "pwsh"))}`).toBe(`${id}:pwsh ${command}:deny`)
         // Text that only looks like an expansion stays literal, and an expansion passed to another reader is fine.
         for (const command of [
           "rg -n '$foo' src",
@@ -361,13 +375,14 @@ describe("built-in team", () => {
           "rg -n foo src/*.ts",
           "wc -l $(rg --files src)",
           "git log --oneline -5",
+          "rg -n foo*",
         ]) {
           expect(`${id}:${command}:${yield* judged(h, id, command)}`).toBe(`${id}:${command}:allow`)
         }
       }
       // Other agents keep their own rules: the expansion alone refuses nothing for them.
       for (const command of ['rg y "$x"', "rg x *"])
-        expect(`implementer:${command}:${yield* judged(h, "implementer", command)}`).not.toBe(`implementer:${command}:deny`)
+        expect(`implementer:${command}:${effect(yield* judged(h, "implementer", command))}`).not.toBe(`implementer:${command}:deny`)
     }),
   )
 

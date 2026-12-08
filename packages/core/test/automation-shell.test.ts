@@ -107,6 +107,48 @@ it.live("approves the fixed command once and records a failed exit without wakin
   }),
 )
 
+it.live("keeps the scan's metadata, such as the commands with an expansion, beside the automation's own", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    yield* Effect.promise(() =>
+      Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ permission: { shell: "ask" } })),
+    )
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({ location: { directory }, agent: Agent.defaultID })
+    const instances = yield* Instance.Service
+    const automations = yield* Automation.Service
+    const invocation = Permission.invocation({
+      sessionID: session.id,
+      agent: Agent.defaultID,
+      messageID: SessionMessage.ID.make("msg_automation_expands"),
+      id: Tool.CallID.make("automation_create"),
+    })
+    const expanding = 'rg -n "$HOME" .'
+    const create = yield* automations
+      .create(
+        { name: "expands", sessionID: session.id, trigger, action: { type: "shell", command: expanding } },
+        invocation,
+      )
+      .pipe(Effect.exit, Effect.forkChild)
+
+    yield* Effect.gen(function* () {
+      const permission = yield* Permission.Service
+      const asks = yield* permission
+        .forSession(session.id)
+        .pipe(
+          Effect.repeat({ until: (asks) => asks.length > 0, schedule: Schedule.spaced("10 millis") }),
+          Effect.timeout("10 seconds"),
+        )
+      const shell = asks.find((ask) => ask.action === "shell")
+      expect(shell?.metadata).toMatchObject({ automation: "expands", unattended: true, command: expanding })
+      // PowerShell commands carry no `expands`: the role guards that read it are written for POSIX shells.
+      if (process.platform !== "win32") expect(shell?.metadata?.expands).toEqual(["rg"])
+      for (const ask of asks) yield* permission.reply({ requestID: ask.id, reply: "reject" })
+    }).pipe(instances.provide(session))
+    yield* Fiber.join(create)
+  }),
+)
+
 it.live("pauses a command whose session becomes confined to a workspace environment", () =>
   Effect.gen(function* () {
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
