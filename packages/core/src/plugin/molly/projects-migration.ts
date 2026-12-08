@@ -136,8 +136,8 @@ export function parseLegacy(content: string, home: string): { readonly ok: true;
   }
 }
 
-/** The old file's text, or why it cannot be read: only a regular file of a sane size is opened, as `ProjectsConfig.load` does. */
-function readLegacy(file: string): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string } {
+/** A file's text, or why it cannot be read: only a regular file of a sane size is opened, as `ProjectsConfig.load` does. */
+function readSmall(file: string): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string } {
   try {
     const info = statSync(file)
     if (!info.isFile() || info.size > ProjectsConfig.MAX_FILE) return { ok: false, message: "It is not a regular file under 1 MB." }
@@ -156,7 +156,7 @@ export const run = (paths: Paths, registry: Registry, context: ProjectsConfig.Co
     const skipped: Array<{ environment: string; reason: string }> = []
     const projects: Record<string, ProjectsConfig.Settings> = {}
 
-    const content = readLegacy(paths.environments)
+    const content = readSmall(paths.environments)
     const read = content.ok ? parseLegacy(content.text, context.home) : content
     if (!read.ok) skipped.push({ environment: "environments.json", reason: `${read.message} It is kept as environments.json.bak.` })
     const legacy: LegacyFile = read.ok ? read.value : { environments: [] }
@@ -207,13 +207,11 @@ export const run = (paths: Paths, registry: Registry, context: ProjectsConfig.Co
 
 /** The report on disk, or nothing when there is none or it cannot be read. */
 export function readReport(file: string): Report | undefined {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(file, "utf8"))
-    if (!isRecord(raw) || !Array.isArray(raw.migrated) || !Array.isArray(raw.skipped)) return undefined
-    return { migrated: raw.migrated, skipped: raw.skipped, shownAt: typeof raw.shownAt === "number" ? raw.shownAt : null }
-  } catch {
-    return undefined
-  }
+  const content = readSmall(file)
+  if (!content.ok) return undefined
+  const raw = Option.getOrUndefined(decodeJson(content.text))
+  if (!isRecord(raw) || !Array.isArray(raw.migrated) || !Array.isArray(raw.skipped)) return undefined
+  return { migrated: raw.migrated, skipped: raw.skipped, shownAt: typeof raw.shownAt === "number" ? raw.shownAt : null }
 }
 
 /** The counts `list` shows, while the window has not said the report was shown. */

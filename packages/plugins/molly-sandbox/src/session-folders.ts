@@ -168,15 +168,25 @@ export function checkFolder(folder: string, input: { home: string; data: string;
 }
 
 /**
+ * Where a binding was made: the project and the directory of the start that asked for it. The server checks them against
+ * the session once it exists and takes the binding away when they differ. A binding written without them (an older file, a
+ * sub-session's) is read as before.
+ */
+export interface BindingOwner {
+  projectID: string
+  directory: string
+}
+
+/**
  * The folders a session may write besides its worktree, as real paths, with the ones that fail `checkFolder` left out
- * and named in `rejected`. A missing, unreadable, oversized or malformed file means no extra folders: the session then
- * has exactly the reach of a session with no extra folders.
+ * and named in `rejected`, and where the binding was made (`owner`) when the file says. A missing, unreadable, oversized
+ * or malformed file means no extra folders: the session then has exactly the reach of a session with no extra folders.
  */
 export function readSessionFolders(input: {
   sessionID: string
   env?: Record<string, string | undefined>
   home?: string
-}): { folders: string[]; rejected: Rejected[] } {
+}): { folders: string[]; rejected: Rejected[]; owner?: BindingOwner } {
   const home = input.home ?? os.homedir()
   const data = mollyHome(input.env ?? process.env, home)
   const file = sessionFoldersFile(data, input.sessionID)
@@ -210,7 +220,13 @@ export function readSessionFolders(input: {
     else if (!folders.includes(canonical(item))) folders.push(canonical(item))
   }
 
-  return { folders, rejected }
+  const recorded = value as { projectID?: unknown; directory?: unknown }
+  const owner =
+    typeof recorded.projectID === "string" && typeof recorded.directory === "string"
+      ? { projectID: recorded.projectID, directory: recorded.directory }
+      : undefined
+
+  return { folders, rejected, ...(owner ? { owner } : {}) }
 }
 
 /**
@@ -222,6 +238,8 @@ export function readSessionFolders(input: {
 export function writeSessionFolders(input: {
   sessionID: string
   folders: readonly string[]
+  /** Where the binding is made, for the server's check once the session exists. */
+  owner?: BindingOwner
   env?: Record<string, string | undefined>
   home?: string
 }): { rejected: Rejected[] } {
@@ -252,7 +270,8 @@ export function writeSessionFolders(input: {
 
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.${process.pid}.tmp`
-  writeFileSync(temp, `${JSON.stringify({ version: 1, folders }, null, 2)}\n`, { mode: 0o600 })
+  const owner = input.owner ? { projectID: input.owner.projectID, directory: input.owner.directory } : {}
+  writeFileSync(temp, `${JSON.stringify({ version: 1, folders, ...owner }, null, 2)}\n`, { mode: 0o600 })
   renameSync(temp, file)
 
   return { rejected }

@@ -226,6 +226,19 @@ describe("the binding file", () => {
     expect(readSessionFolders({ sessionID: "ses_rt", env, home })).toEqual({ folders: [a, b], rejected: [] })
   })
 
+  test("where the binding was made is written beside the folders and read back; a file without it is read as before", () => {
+    const a = folder("w-owner")
+    writeSessionFolders({ sessionID: "ses_owned", folders: [a], owner: { projectID: "p1", directory: "/work/app" }, env, home })
+    expect(readSessionFolders({ sessionID: "ses_owned", env, home })).toEqual({ folders: [a], rejected: [], owner: { projectID: "p1", directory: "/work/app" } })
+
+    writeSessionFolders({ sessionID: "ses_plain", folders: [a], env, home })
+    expect(readSessionFolders({ sessionID: "ses_plain", env, home })).toEqual({ folders: [a], rejected: [] })
+
+    const old = sessionFoldersFile(data, "ses_old")!
+    writeFileSync(old, JSON.stringify({ version: 1, folders: [a], projectID: 3 }))
+    expect(readSessionFolders({ sessionID: "ses_old", env, home })).toEqual({ folders: [a], rejected: [] })
+  })
+
   test("when any folder is refused nothing is recorded: a start is all of its folders or none", () => {
     const ok = folder("ok")
     const written = writeSessionFolders({ sessionID: "ses_mixed", folders: [home, ok, "rel", "/"], env, home })

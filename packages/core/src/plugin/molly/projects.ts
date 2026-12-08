@@ -1,14 +1,17 @@
 export * as MollyProjectsPlugin from "./projects.js"
 
-import { canonical } from "@molly/plugin-sandbox/paths"
-import { isSessionID, readSessionFolders, removeSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
+import { canonical, isWithin } from "@molly/plugin-sandbox/paths"
+import { type BindingOwner, isSessionID, readSessionFolders, removeSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
 import { readSessionFamily, removeSessionFamily } from "@molly/plugin-sandbox/session-family"
 import { removeSessionMode } from "@molly/plugin-sandbox/session-mode"
 import { define } from "@opencode/plugin/effect/plugin"
 import { MollyProjects } from "@opencode/schema/molly-projects"
-import { Clock, Effect, Stream } from "effect"
+import { Clock, Context, Effect, Stream } from "effect"
+import { Location } from "../../location.js"
 import { PermissionPolicy } from "../../permission/policy.js"
 import { Project } from "../../project.js"
+import { Session } from "../../session.js"
+import { SessionSchema } from "../../session/schema.js"
 import { AbsolutePath } from "../../schema.js"
 import { Wildcard } from "../../util/wildcard.js"
 import { MollyHome } from "./home.js"
@@ -38,6 +41,7 @@ export const Plugin = define({
   id: PLUGIN_ID,
   effect: Effect.fn(function* (ctx) {
     const project = yield* Project.Service
+    const sessions = yield* Session.Service
     const file = () => MollyHome.projects()
     const report = () => MollyHome.projectsMigration()
 
@@ -153,6 +157,21 @@ export const Plugin = define({
       }).pipe(Effect.ignore),
     )
 
+    // A binding is made before its session exists, from the directory the start runs in. Once the session exists, it keeps
+    // the binding only if it was created in that project and in (or under) that directory: a binding asked for from one project
+    // cannot be carried to a session created in another. A binding without an owner (an older file, a sub-session's, which
+    // the server writes itself) is left as it is.
+    // The check listens to every location, not only this instance's: the instance that answered `bind` is the one that is
+    // surely running, and the session it bound may be created anywhere. Each running instance checks; the first that finds
+    // a mismatch takes the binding away, the others then find none. The project is the one the server recorded for the
+    // session (resolved from the same directory `bind` resolves). A check that fails takes the binding away too.
+    yield* ctx.event.subscribe({ types: ["session.created"] }).pipe(
+      Stream.runForEach((event) => checkNewSession(event.data)),
+      Effect.updateContext((context: Context.Context<Location.Service>) => Context.omit(Location.Service)(context)),
+      // Subscribed before the plugin counts as started: a session created right after a `bind` is never missed.
+      Effect.forkScoped({ startImmediately: true }),
+    )
+
     // A session that is archived or deleted keeps no folders: its binding file goes with it. (Un-archiving brings the session
     // back without them, and it cannot be bound again: a binding is for a session that is being created.) A sub-session the
     // server recorded (`molly.team`'s family file) is the exception on archive: its binding, mode and keep-out list stay for the
@@ -248,11 +267,28 @@ export const Plugin = define({
             if (exists) return yield* refuse(call, "That session already exists; the folders of a session are set only while it is being created.")
 
             const written = yield* Effect.try({
-              try: () => writeSessionFolders({ sessionID, folders: checked.folders }),
+              try: () => writeSessionFolders({ sessionID, folders: checked.folders, owner: { projectID: place.id, directory } }),
               catch: (error) => (error instanceof Error ? error.message : String(error)),
             }).pipe(Effect.catch((message) => refuse(call, message)))
             if (written.rejected.length > 0)
               return yield* refuse(call, written.rejected.map((item) => `${item.path} ${item.reason}.`).join(" "))
+
+            // The session may have been created between the check above and the write, before this binding existed for the
+            // `session.created` check to see. Asked again now: a session that is there keeps the binding only by the same rule,
+            // and a session that cannot be read takes it away.
+            const created = yield* sessions.get(SessionSchema.ID.make(sessionID)).pipe(
+              Effect.map((session) => ({ found: true as const, session })),
+              Effect.catchTag("Session.NotFoundError", () => Effect.succeed({ found: false as const })),
+              Effect.catchCause(() => Effect.succeed(undefined)),
+            )
+            const kept =
+              created !== undefined &&
+              (!created.found ||
+                sameOwner({ projectID: place.id, directory }, { projectID: String(created.session.projectID), directory: canonical(String(created.session.location.directory)) }))
+            if (!kept) {
+              removeSessionFolders({ sessionID })
+              return yield* refuse(call, "The session appeared outside this project while its folders were being set, or could not be read, so its folders were not kept.")
+            }
             return { folders: checked.folders }
           }),
 
@@ -307,3 +343,39 @@ export const Plugin = define({
       )
   }),
 })
+
+/** A session keeps its binding only in the project it was bound for, and in (or under) the directory the start ran in. */
+function sameOwner(owner: BindingOwner, session: { readonly projectID: string; readonly directory: string }) {
+  return session.projectID === owner.projectID && isWithin(session.directory, owner.directory)
+}
+
+/**
+ * What the server does when a session is created: the session keeps a binding made for it only by `sameOwner`. A binding
+ * without an owner is left alone. A check that cannot run (the event cannot be read, the file cannot be judged) takes the
+ * binding away: it fails closed.
+ */
+export const checkNewSession = (data: { readonly sessionID: unknown; readonly projectID?: unknown; readonly location?: { readonly directory: unknown } }) => {
+  const sessionID = String(data.sessionID)
+  return Effect.gen(function* () {
+    const owner = readSessionFolders({ sessionID }).owner
+    if (owner === undefined) return
+    if (data.location === undefined) return yield* Effect.fail("the event names no directory")
+    const session = { projectID: String(data.projectID), directory: canonical(String(data.location.directory)) }
+    if (sameOwner(owner, session)) return
+    removeSessionFolders({ sessionID })
+    yield* Effect.logWarning("a session was created outside the project its folders were bound for; its folders were taken away", {
+      sessionID,
+      boundProject: owner.projectID,
+      boundDirectory: owner.directory,
+      sessionProject: session.projectID,
+      sessionDirectory: session.directory,
+    })
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => removeSessionFolders({ sessionID })).pipe(
+        Effect.ignore,
+        Effect.andThen(Effect.logWarning("could not check a new session's folders, so they were taken away", { sessionID, cause })),
+      ),
+    ),
+  )
+}

@@ -17,6 +17,8 @@ import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Plugin } from "@opencode/core/plugin"
 import { Project } from "@opencode/core/project"
+import { MollyProjectsPlugin } from "@opencode/core/plugin/molly/projects"
+import { writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Agent } from "@opencode/core/agent"
@@ -134,6 +136,16 @@ const settings = (more: Partial<MollyProjects.ProjectSettings> = {}): MollyProje
   worktree: false,
   ...more,
 })
+
+const model = Model.Ref.make({ id: Model.ID.make("x"), providerID: Provider.ID.make("test") })
+
+/** Waits (real time, bounded) until `done` holds; the binding check runs on an event, after the call that caused it. */
+const waitFor = (done: () => boolean) =>
+  Effect.gen(function* () {
+    const deadline = Date.now() + 10_000
+    while (!done() && Date.now() < deadline) yield* Effect.sleep("20 millis")
+    expect(done()).toBe(true)
+  })
 
 /** A git repository at `dir`, made for a test. */
 const repository = (dir: string) => {
@@ -328,7 +340,7 @@ describe("molly.projects over the real plugin host", () => {
       const bound = yield* h.rpc.bind({ sessionID: "ses_bound", folders: [real] })
       expect(bound).toEqual({ folders: [real] })
       expect(yield* h.rpc.folders({ sessionID: "ses_bound" })).toEqual({ folders: [real] })
-      expect(JSON.parse(readFileSync(path.join(mollyHome, "sandbox", "sessions", "ses_bound.json"), "utf8"))).toEqual({ version: 1, folders: [real] })
+      expect(JSON.parse(readFileSync(path.join(mollyHome, "sandbox", "sessions", "ses_bound.json"), "utf8"))).toEqual({ version: 1, folders: [real], projectID: h.projectID, directory: realpathSync(h.dir) })
 
       expect(yield* h.rpc.folders({ sessionID: "ses_never" })).toEqual({ folders: [] })
       expect(yield* Effect.flip(h.rpc.bind({ sessionID: "ses_bad", folders: [plain] }))).toMatchObject({ type: "invalid" })
@@ -394,6 +406,60 @@ describe("molly.projects over the real plugin host", () => {
       expect(refused).toMatchObject({ type: "invalid" })
       expect(refused.message).toMatch(/not a folder of the project/)
       expect(yield* rpc.bind({ sessionID: "ses_sub", folders: [realpathSync(sub)] })).toEqual({ folders: [realpathSync(sub)] })
+    }),
+  )
+
+  e2e.live("a binding made from one project does not survive a session created in another", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = repository(path.join(home, "dev", "real"))
+      yield* h.rpc.save({ projectID: h.projectID, settings: settings({ additionalFolders: [real] }) })
+      const file = (id: string) => path.join(mollyHome, "sandbox", "sessions", `${id}.json`)
+
+      // Bound from the harness's project, then created in another folder (another project): the binding goes.
+      yield* h.rpc.bind({ sessionID: "ses_elsewhere", folders: [real] })
+      expect(existsSync(file("ses_elsewhere"))).toBe(true)
+      yield* h.sessions.create({ id: "ses_elsewhere" as never, location: { directory: AbsolutePath.make(plain) }, title: "Elsewhere", agent: Agent.ID.make("build"), model })
+      yield* waitFor(() => !existsSync(file("ses_elsewhere")))
+      expect(yield* h.rpc.folders({ sessionID: "ses_elsewhere" })).toEqual({ folders: [] })
+    }),
+  )
+
+  e2e.live("a binding made from a project survives a session created in that project", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = repository(path.join(home, "dev", "real"))
+      yield* h.rpc.save({ projectID: h.projectID, settings: settings({ additionalFolders: [real] }) })
+      const file = (id: string) => path.join(mollyHome, "sandbox", "sessions", `${id}.json`)
+
+      yield* h.rpc.bind({ sessionID: "ses_here", folders: [real] })
+      yield* h.sessions.create({ id: "ses_here" as never, location: { directory: AbsolutePath.make(h.dir) }, title: "Here", agent: Agent.ID.make("build"), model })
+      // A marker created after it, in the same directory, with a binding recorded for another project. Every instance takes
+      // the events in the order they were published, and the check reads only the event, so once the marker's binding is
+      // gone the check of ses_here has run, with the same answer, wherever it ran.
+      writeSessionFolders({ sessionID: "ses_marker", folders: [real], owner: { projectID: "another-project", directory: realpathSync(h.dir) } })
+      yield* h.sessions.create({ id: "ses_marker" as never, location: { directory: AbsolutePath.make(h.dir) }, title: "Marker", agent: Agent.ID.make("build"), model })
+      yield* waitFor(() => !existsSync(file("ses_marker")))
+      expect(yield* h.rpc.folders({ sessionID: "ses_here" })).toEqual({ folders: [real] })
+    }),
+  )
+
+  e2e.live("a check that cannot run takes the binding away (fail closed)", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const real = repository(path.join(home, "dev", "real"))
+      const file = (id: string) => path.join(mollyHome, "sandbox", "sessions", `${id}.json`)
+      const owner = { projectID: h.projectID, directory: realpathSync(h.dir) }
+
+      // The check the server runs on session.created, called with what it would get. It finishes before this returns.
+      writeSessionFolders({ sessionID: "ses_broken", folders: [real], owner })
+      yield* MollyProjectsPlugin.checkNewSession({ sessionID: "ses_broken", projectID: h.projectID })
+      expect(existsSync(file("ses_broken"))).toBe(false)
+
+      // The same binding with an event it can read, for that project and directory, stays.
+      writeSessionFolders({ sessionID: "ses_whole", folders: [real], owner })
+      yield* MollyProjectsPlugin.checkNewSession({ sessionID: "ses_whole", projectID: h.projectID, location: { directory: h.dir } })
+      expect(existsSync(file("ses_whole"))).toBe(true)
     }),
   )
 
