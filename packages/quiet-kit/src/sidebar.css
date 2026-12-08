@@ -24,41 +24,55 @@
   scrollbar-color: var(--line) transparent;
 }
 
-/* ---- the search field ---- */
-
-.q-root .qk-nav-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--qk-s-1);
-  flex: none;
-}
-
-.q-root .qk-nav-tools > .qk-navsearch {
-  flex: 1 1 auto;
-  min-width: 0;
-}
+/* ---- the search field: one more row of the sidebar ----
+ * At rest it is a row like Inbox or Memory (a filled box here outweighed every row around it): the icon in the rows' icon
+ * column, the placeholder in a row label's color, no fill. Hover, focus and a query give it the row's `--sel`; focus adds the
+ * kit's one ring. The end slot holds the list's menu or, with a query, the clear button, at the x of a section's and a
+ * session's dots, so nothing moves between the three states. A step under it sets the list apart from its search. */
 
 .q-root .qk-navsearch {
   display: flex;
   align-items: center;
   gap: var(--qk-s-2);
   flex: none;
-  min-height: var(--qk-control-md);
-  padding: 0 var(--qk-s-2) 0 var(--qk-s-3);
-  border: 1px solid transparent;
+  min-width: 0;
+  min-height: var(--qk-nav-row);
+  margin-bottom: calc(var(--qk-s-2) - var(--qk-nav-gap));
+  padding: 0 var(--qk-s-1) 0 var(--qk-s-3);
   border-radius: var(--qk-radius-md);
+  background: transparent;
+  color: var(--text-2);
+  cursor: text;
+  transition: background-color var(--qk-press) var(--qk-ease);
+}
+
+.q-root .qk-navsearch:is(:hover, :focus-within, [data-filled]) {
   background: var(--sel);
-  color: var(--muted);
-  transition: border-color var(--qk-press) var(--qk-ease);
+  color: var(--text);
 }
 
 .q-root .qk-navsearch:focus-within {
-  border-color: var(--qk-focus);
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
 }
 
 .q-root .qk-navsearch-icon {
   display: flex;
   flex: none;
+}
+
+/* the end control: as tall as the row's own, so the row keeps its height with or without it */
+.q-root .qk-navsearch-end {
+  display: flex;
+  align-items: center;
+  flex: none;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-navsearch {
+    transition: none;
+  }
 }
 
 .q-root .qk-navsearch-input {
@@ -78,7 +92,13 @@
   outline: 0;
 }
 
+/* At rest the placeholder reads as the row's label; in the field it steps back to a hint. */
 .q-root .qk-navsearch-input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.q-root .qk-navsearch:focus-within .qk-navsearch-input::placeholder {
   color: var(--muted);
 }
 
@@ -103,10 +123,11 @@
   padding-bottom: var(--qk-s-1);
 }
 
+/* Half a step after the 12px chevron: the heading's text starts on the session titles' edge (a 6px dot and 8 after it). */
 .q-root .qk-nav-section-toggle {
   display: flex;
   align-items: center;
-  gap: var(--qk-s-1);
+  gap: calc(var(--qk-s-1) / 2);
   flex: 1 1 auto;
   min-width: 0;
   min-height: var(--qk-control-sm);
@@ -386,7 +407,17 @@
   background: var(--panel-2);
 }
 
+/* the count, and "Done" at the far end of the same line */
+.q-root .qk-selbar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qk-s-2);
+  min-width: 0;
+}
+
 .q-root .qk-selbar-count {
+  min-width: 0;
   color: var(--text-2);
   font-size: var(--qk-text-small);
 }

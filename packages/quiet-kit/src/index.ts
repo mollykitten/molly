@@ -71,7 +71,6 @@ export {
   NavScroll,
   NavSearch,
   NavSection,
-  NavTools,
   SearchResult,
   SelectionBar,
   SessionItem,
