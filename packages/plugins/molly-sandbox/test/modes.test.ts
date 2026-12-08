@@ -7,6 +7,7 @@ import { createEngine, type Evaluation } from "../src/engine.js"
 import { buildHistory, escape, parse, prompt, type History } from "../src/reviewer.js"
 import { reachesPermissionModeApi } from "../src/rules.js"
 import { writeSessionFamily } from "../src/session-family.js"
+import { writeSessionFolders } from "../src/session-folders.js"
 import { nextMode, readSessionMode, sessionModeFile, writeSessionMode } from "../src/session-mode.js"
 import { applyPatch, view } from "../src/user-config.js"
 
@@ -483,6 +484,7 @@ describe("Auto", () => {
     expect(aborted).toBe(true)
   })
 
+  // Only an allow is remembered (see "in a session tree"): an ask or a deny is asked again.
   test("a repeated request in a later moment is a new question; a burst of evaluations is one", async () => {
     let asked = 0
     let clock = 1_000_000
@@ -516,10 +518,166 @@ describe("Auto", () => {
     for (let i = 0; i < 45; i++) effects.push((await shell(t, `cmd ${i}`)).effect)
     expect(effects).toContain("ask")
   })
+
+  describe("in a session tree", () => {
+    const off = () => applyPatch({}, { sandboxOff: true })
+    const family = async (id: string) => (id === "ses_child" || id === "ses_other" ? "ses_1" : undefined)
+    const folder = (t: ReturnType<typeof setup>, sessionID: string, agent: string, call: string, dir = "/opt/molly-data") =>
+      t.engine.evaluate(ev({ action: "external_directory", resources: [`${dir}/*`], sessionID, agent, call })).then(() => undefined)
+
+    test("an allow from the reviewer holds for the same request from any session of the tree, in a later moment too", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const effects: string[] = []
+      for (const [sessionID, agent, call] of [
+        ["ses_child", "verifier", "c1"],
+        ["ses_child", "verifier", "c2"],
+        ["ses_other", "implementer", "c3"],
+        ["ses_1", "molly", "c4"],
+      ]) {
+        const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID, agent, call })
+        await t.engine.evaluate(event)
+        effects.push(event.effect)
+        clock += 11_000
+      }
+      expect(asked).toBe(1)
+      expect(effects).toEqual(["allow", "allow", "allow", "allow"])
+      expect(t.decisions().filter((line) => line.rule === "mode:auto" && line.source === "auto" && line.reason.includes("Auto allowed this before in this session tree"))).toHaveLength(3)
+    })
+
+    test("an ask from the reviewer is not remembered: the same request is a new question", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      clock += 11_000
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered allow does not answer once the tree left Auto", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.mode("ses_1", "manual")
+      const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_child", agent: "verifier", call: "c2" })
+      await t.engine.evaluate(event)
+      expect(event.effect).toBe("ask")
+      expect(asked).toBe(1)
+      // Back in Auto, the allow from before is gone: the reviewer is asked again.
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c3")
+      expect(asked).toBe(2)
+    })
+
+    test("a tree that left Auto and came back without a request in between forgets what Auto allowed", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.mode("ses_1", "manual")
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered shell allow is for that command from that folder only", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      expect((await shell(t, "bun run build", child)).effect).toBe("allow")
+      expect((await shell(t, "bun run build", child)).effect).toBe("allow")
+      expect(asked).toBe(1)
+      await shell(t, "bun run lint", child)
+      expect(asked).toBe(2)
+      const sub = path.join(t.root, "packages", "app")
+      mkdirSync(sub, { recursive: true })
+      t.engine.toolBefore({ tool: "shell", id: "c_sub", sessionID: "ses_child", agent: "implementer", input: { command: "bun run build", workdir: sub } })
+      await t.engine.evaluate(ev({ action: "shell", resources: ["bun run build"], source: { type: "tool", id: "c_sub", messageID: "m" }, ...child }))
+      expect(asked).toBe(3)
+    })
+
+    test("reading in a temporary folder is not a question; elsewhere, under a rule of the user's, or for a read-only role it still is", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const verifier = { sessionID: "ses_child", agent: "verifier" }
+      const outcome = async (over: Partial<Evaluation> & Pick<Evaluation, "action" | "resources">) => {
+        const event = ev({ ...verifier, ...over })
+        await t.engine.evaluate(event)
+        return event.effect
+      }
+      expect(await outcome({ action: "external_directory", resources: [path.join(os.tmpdir(), "molly-qdock", "*")], call: "t1" })).toBe("allow")
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], call: "t2" })).toBe("allow")
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], metadata: { read: "/tmp/molly-qdock.log" }, call: "t3" })).toBe("allow")
+      expect(await outcome({ action: "read", resources: ["/tmp/molly-qdock/a.txt"], call: "t4" })).toBe("allow")
+      // The temp folder as a whole is inside the temp folders too.
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], call: "t5" })).toBe("allow")
+      expect(asked).toBe(0)
+      expect(t.decisions().filter((line) => line.reason === "Auto: reading in a temporary folder.")).toHaveLength(5)
+      // Outside the temporary folders, a `..` out of one, a link out of one: the reviewer.
+      const link = path.join(realpathSync(os.tmpdir()), `molly-link-${Math.random().toString(36).slice(2)}`)
+      symlinkSync("/usr", link)
+      for (const [call, dir] of [
+        ["o1", "/Users/somebody/proj"],
+        ["o2", "/tmp/../usr/share"],
+        ["o3", link],
+      ]) {
+        const before = asked
+        expect(`${dir}: ${await outcome({ action: "external_directory", resources: [`${dir}/*`], call })}`).toBe(`${dir}: ask`)
+        expect(`${dir}: ${asked}`).toBe(`${dir}: ${before + 1}`)
+      }
+      // A folder that holds a credential location, even under the temp folder (the test's home is, with its `~/.ssh`): not this shortcut.
+      expect(await outcome({ action: "external_directory", resources: [`${t.home}/*`], call: "o4" })).toBe("ask")
+      // A rule the user wrote for the path keeps it a question for the reviewer, not for this shortcut.
+      const before = asked
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], scoped: [{ effect: "ask", resource: "/tmp/molly-qdock/*" }], call: "u1" })).toBe("ask")
+      expect(asked).toBe(before + 1)
+      // A read-only role is never answered by a mode.
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], agent: "scout", call: "r1" })).toBe("ask")
+    })
+
+    test("reading in the session's own extra folders, which the core asks about as outside ones, is not a question", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const extra = path.join(t.home, "shared")
+      mkdirSync(extra)
+      expect(writeSessionFolders({ sessionID: "ses_child", folders: [extra], env: t.env, home: t.home }).rejected).toEqual([])
+      const event = ev({ action: "external_directory", resources: [`${extra}/*`], sessionID: "ses_child", agent: "verifier", call: "s1" })
+      await t.engine.evaluate(event)
+      expect(event.effect).toBe("allow")
+      expect(asked).toBe(0)
+      expect(t.decisions().filter((line) => line.reason === "Auto: reading in the session's own folders.")).toHaveLength(1)
+    })
+
+    test("the reviewer and the log are told which part of a shell line asked", async () => {
+      const t = setup({ config: off(), parent: family, reviewer: async () => "ask\nNot sure." })
+      t.mode("ses_1", "auto")
+      await shell(t, "bun test && git status && git push origin main", {
+        sessionID: "ses_child",
+        agent: "implementer",
+        resources: ["bun test", "git status", "git push origin main"],
+        scoped: [
+          { effect: "ask", resource: "git *" },
+          { effect: "allow", resource: "git status*" },
+        ],
+      })
+      expect(t.prompts).toHaveLength(1)
+      expect(t.prompts[0]).toContain("asked about: git push origin main")
+      expect(t.prompts[0]).not.toContain("git status;")
+      expect(t.prompts[0]).not.toContain("asked about: bun test")
+      expect(t.decisions().find((line) => line.rule === "mode:auto")?.reason).toContain("Asked about: git push origin main.")
+    })
+  })
 })
 
-describe("Bypass permissions", () => {
-  test("asks nothing: every question is answered yes, and logged", async () => {
+describe("Bypass permissions", () => {  test("asks nothing: every question is answered yes, and logged", async () => {
     const t = setup()
     t.mode("ses_1", "bypass")
     expect((await shell(t, "git push --force origin feature")).effect).toBe("allow")

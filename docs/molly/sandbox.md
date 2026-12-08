@@ -198,7 +198,28 @@ as a question.
   the text, an unknown word) is an `ask`. A `deny` carries the reviewer's reason to the agent (it is told not to retry in another form) and to the user.
 - **Fails closed.** An error, a timeout (`permissions.auto.timeoutMs`, 15 s), an unclear answer, no model, or a session that
   cannot be read is an `ask`: the person decides. The same request is reviewed once while its answer is being asked for and for
-  10 s after (the core evaluates it up to four times); a later request is a new question.
+  10 s after (the core evaluates it up to four times); a later request is a new question, unless the reviewer allowed it.
+- **An allow holds for the session tree.** When the reviewer allows a request, the same request from any session of the tree (the
+  root session, found through the parents as for the mode, its subagents and theirs) is allowed again without a review, for as long
+  as the tree stays in Auto. The mode of the session asking is read for every request; a session of the tree seen in another mode
+  forgets what Auto allowed in the tree, and so does any mode set on the root since the allow (its mode file is rewritten), even
+  one that goes straight back to Auto. The same request is the same action, resources, read path (`metadata.read`) and working
+  directory; for a shell command, the same text: another command, or the same one from another folder, is reviewed. Only an allow
+  is remembered: a deny or an ask is asked again. It is kept in the server's memory (up to 2000 requests) and logged as an allow
+  with "Auto allowed this before in this session tree" (`rule: "mode:auto"`, `source: "auto"`). The rules before the reviewer (the
+  questions below, a deny, a sandbox escape, a fetch that sends data) are checked first, every time.
+- **Reading in a temporary folder or the session's own folders** is allowed without the reviewer: a folder request
+  (`external_directory`) whose folders, or whose one read path (`metadata.read`), are inside `/tmp`, `/var/tmp` or the user's temp
+  folder (the folders themselves included), or inside the session's worktree and the extra folders of its environment (the core
+  asks about those as outside folders); and the read tool on files there. Real paths count, so a `..` or a link out of the folder is
+  judged where it lands. A path that is or holds a credential location, an extra folder that is the home folder or holds it, a path
+  the user wrote an `ask` rule for, a request the rules flagged and a request about another machine still go to the reviewer or the
+  person. Logged as "Auto: reading in a temporary folder." or "Auto: reading in the session's own folders." (`source: "mode"`). A
+  read-only role is not answered by a mode, so it is still asked.
+- **Which part asked.** A shell line is reviewed whole, but often one command in it raised the question (the agent's rules ask about
+  `git push`, not `bun test`). The parts a live rule of the agent or the session asks about (`scoped` in the evaluation, the last rule
+  naming a part decides it) are added to the action as an `asked about: <parts>` line, and to the reason in `decisions.jsonl`
+  ("Asked about: …").
 - **Declines in a row.** After `permissions.auto.maxDenials` (3) declines in a row in one turn (the user's latest message marks the
   turn; an allow resets the run), or 20 declines in the turn, the user is asked, and the count starts over.
 - **Shown.** Every decision is a line in `decisions.jsonl` (`rule: "mode:auto"`, `source: "auto"`) and a quiet line in the
