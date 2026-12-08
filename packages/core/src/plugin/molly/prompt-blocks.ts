@@ -150,6 +150,9 @@ export function parse(markdown: string): Map<string, string> {
   return blocks
 }
 
+/** The two prompt files as written, markers and notes included. */
+export const sources = { molly: BASE, claudeCode: CLAUDE_CODE } as const
+
 export const files = { molly: parse(BASE), claudeCode: parse(CLAUDE_CODE) } as const
 
 /** A block's text for a base, or undefined when the block is left out there. */

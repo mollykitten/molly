@@ -41,8 +41,14 @@ describe("Claude system prompt", () => {
     })
   })
 
-  test("a standalone task sends its own text, or a neutral helper line when it has none", () => {
-    expect(ClaudeSystemPrompt.utility(prompt("TITLE-TASK"))).toBe("TITLE-TASK")
-    expect(ClaudeSystemPrompt.utility(prompt())).toContain("text generation helper")
+  // molly: titles too, so no request from Molly sends a custom prompt in place of the preset.
+  test("a standalone task runs on the preset, framed as a text task, with its own text appended", () => {
+    const title = ClaudeSystemPrompt.utility(prompt("TITLE-TASK"))
+    expect(title).toMatchObject({ type: "preset", preset: "claude_code", snapshot: false })
+    expect(title.append).toStartWith("This request is a standalone text task from Molly")
+    expect(title.append).toEndWith("\n\nTITLE-TASK")
+    const bare = ClaudeSystemPrompt.utility(prompt())
+    expect(bare.append).toStartWith("This request is a standalone text task from Molly")
+    expect(bare.append).not.toContain("\n\n")
   })
 })

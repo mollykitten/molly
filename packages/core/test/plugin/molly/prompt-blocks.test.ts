@@ -21,6 +21,28 @@ describe("Molly's prompt blocks", () => {
     for (const [id, text] of [...files.molly, ...files.claudeCode]) expect(text.length, id).toBeGreaterThan(0)
   })
 
+  // parse() keeps the last of two blocks with one id, drops text above the first marker, and reads a marker it does not
+  // recognize as block text. Each of these would change the prompt without a word, so the files are checked as written.
+  test("the markers in each file are the list's ids exactly, once each, with only a note above the first", () => {
+    const expected = {
+      molly: BLOCKS.filter((item) => item.molly).map((item) => item.id),
+      claudeCode: BLOCKS.filter((item) => item.claudeCode === "own").map((item) => item.id),
+    }
+    for (const name of ["molly", "claudeCode"] as const) {
+      const lines = MollyPromptBlocks.sources[name].split("\n")
+      const markers = lines.flatMap((line) => /^<!-- block: ([a-z0-9-]+) -->$/.exec(line)?.[1] ?? [])
+      expect(markers, name).toEqual(expected[name])
+      // Anything that looks like a block marker is one, spelled exactly.
+      const loose = lines.filter((line) => /block\s*:/i.test(line) && line.includes("<!--"))
+      expect(loose.length, name).toBe(markers.length)
+      // Above the first marker: one HTML comment for people, and nothing the prompt would lose.
+      const first = lines.findIndex((line) => line.startsWith("<!-- block: "))
+      const preamble = lines.slice(0, first).join("\n").trim()
+      expect(preamble, name).toMatch(/^<!--[\s\S]*-->$/)
+      expect(preamble.indexOf("-->"), name).toBe(preamble.length - 3)
+    }
+  })
+
   test("Molly's own base is every block of base.md, without the markers", () => {
     const molly = MollyPromptBlocks.assemble({ base: "molly" })
     expect(ids("molly")).toEqual(BLOCKS.filter((item) => item.molly).map((item) => item.id))

@@ -397,7 +397,7 @@ describe("Claude sessions", () => {
     }),
   )
 
-  it.effect("titles use their own task prompt in a throwaway session that leaves the chat alone", () =>
+  it.effect("titles append their task to the preset, in a throwaway session that leaves the chat alone", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([
         FakeClaude.expectStartup(),
@@ -415,7 +415,9 @@ describe("Claude sessions", () => {
       expect(claude.runs).toHaveLength(2)
       const title = claude.runs[1]!
       const init = title.received.find((message) => message.request?.subtype === "initialize").request
-      expect(init.systemPrompt).toEqual(["You are a concise test assistant."])
+      expect(init.systemPrompt).toBeUndefined()
+      expect(init.appendSystemPrompt).toStartWith("This request is a standalone text task from Molly")
+      expect(init.appendSystemPrompt).toEndWith("\n\nYou are a concise test assistant.")
       expect(title.args).toContain("--no-session-persistence")
       expect(test.storage.data.size).toBe(1)
       yield* test.registry.close()

@@ -11,11 +11,17 @@ import type { LanguageModelV3Prompt } from "@ai-sdk/provider"
  * preset does not cover), the role, the instruction files and the skill listing (`../system-parts.ts` takes out what
  * the preset writes itself).
  *
+ * Titles and other standalone tasks run on the same preset, with a line that frames the request as a text task and then
+ * their own system text, so no request from Molly sends a custom prompt in place of the preset.
+ *
  * `snapshot: false` rebuilds the prompt on every request, so an edit to the instructions reaches a resumed Claude session.
  */
 export type System = NonNullable<Options["systemPrompt"]>
+type Preset = Extract<System, { type: "preset" }>
 
-const FALLBACK = "You are a text generation helper. Return only the requested output."
+// The preset is written for a coding session; a title or a summary is a one-shot text task, so it says so first.
+const STANDALONE =
+  "This request is a standalone text task from Molly, not a coding session: follow the task below and return only the requested output."
 
 function text(prompt: LanguageModelV3Prompt) {
   return prompt
@@ -24,7 +30,7 @@ function text(prompt: LanguageModelV3Prompt) {
     .join("\n\n")
 }
 
-function preset(append: string): System {
+function preset(append: string): Preset {
   return append
     ? { type: "preset", preset: "claude_code", snapshot: false, append }
     : { type: "preset", preset: "claude_code", snapshot: false }
@@ -51,7 +57,7 @@ export function branch(prompt: LanguageModelV3Prompt, sessionID?: string) {
   return (sessionID ? chats.get(sessionID) : undefined) ?? preset(text(prompt))
 }
 
-/** Titles and other standalone tasks: their own system text, as a plain string. */
+/** Titles and other standalone tasks: the preset with the task framing and their own system text appended. */
 export function utility(prompt: LanguageModelV3Prompt) {
-  return text(prompt) || FALLBACK
+  return preset([STANDALONE, text(prompt)].filter(Boolean).join("\n\n"))
 }

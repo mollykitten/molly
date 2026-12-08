@@ -61,8 +61,9 @@ An agent with its own `system` keeps it, appended in the same place.
 
 - `snapshot: false` rebuilds the prompt on every request, so an edited instruction file reaches a resumed chat.
 - A compaction or generate branch sends its chat's prompt when this process has seen the chat, so the branch reuses
-  the chat's prompt cache; its task arrives as user input. Titles and other standalone tasks send their own system text
-  as a plain prompt, as they did before 0.3.0.
+  the chat's prompt cache; its task arrives as user input. Titles and other standalone tasks run on the preset too, with
+  a line that frames the request as a one-shot text task and then their own system text appended, so no request from
+  Molly sends a custom prompt in place of the preset.
 - Claude sees Molly's tools as `mcp__molly__*` (an in-process MCP server named `molly`). Claude Code cuts every MCP tool
   description at 2048 characters, so the `subagent` description is reordered for Claude: what it does, then one short
   line per role, then how it runs, then the rest (`tools/names.ts`).

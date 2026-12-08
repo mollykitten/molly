@@ -26,7 +26,7 @@ The provider is called "Claude Agent", with the ID `claude-agent`. The SDK's [br
 - What is appended: Molly's base blocks for the preset, then what every provider gets (the model block, the skill listing, the user's own AGENTS.md, project AGENTS.md files, MCP and reference instructions, the agent's role). An agent's own `system` is kept in place of Molly's blocks.
 - Molly's base prompt is a list of blocks with a rule per base (`plugin/molly/prompt-blocks.ts`). Every other provider gets all of them; on the preset only those the preset does not cover go in, and a few (identity, where replies are shown, which tools stand in for the built-in ones, the guards) get their own text so they add to the preset instead of contradicting it. The order is fixed, so the text is stable for the prompt cache.
 - The date and the environment come from Claude Code itself; opencode's `core/date` and `core/environment` instructions are taken out of the appended text (`system-parts.ts`).
-- Titles and other standalone tasks send their own system text as a plain prompt.
+- Titles and other standalone tasks run on the preset too: a line that frames the request as a one-shot text task, then their own system text, appended. No request sends a custom prompt in place of the preset.
 - `snapshot: false` rebuilds the prompt on every request, so an edit to the instructions reaches a resumed Claude session.
 
 ### Tools
@@ -144,7 +144,7 @@ Users can configure the `claude-agent` provider and its models in opencode confi
 
 ### Titles, Summaries and Compaction
 
-- Titles use opencode's title prompt instead of Claude Code's, because a title is a standalone task.
+- Titles use opencode's title prompt, appended to Claude Code's preset after a line that frames the request as a standalone text task.
 - Summaries and compaction run on a throwaway copy of the chat. They keep the chat's tools and prompt so Claude can reuse its prompt cache. In one test, newly cached tokens fell from 8,577 to 32.
 - opencode's compaction and subagents are used, not Claude Code's.
 
