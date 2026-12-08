@@ -29,6 +29,12 @@
   display: none;
 }
 
+/* The question's footer sits under its card instead of tucking under the card's bottom edge. */
+.q-session-composer [data-component="dock-prompt"][data-kind="question"] [data-slot="question-footer"] {
+  margin-block-start: 0;
+  padding-block-start: 8px;
+}
+
 /* The side region is the inspector's card. */
 .q-root [data-slot="session-side-panel-presence"] {
   padding: var(--qk-s-1) var(--qk-s-3) var(--qk-s-3) 0;

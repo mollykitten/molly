@@ -240,8 +240,9 @@ export const SessionQuestionDockClassic: Component<{
           : 0
 
     const dock = root.closest('[data-component="session-composer-dock"]')
-    // In the app this row can have zero height and overflow upward; the containing panel bounds the question.
-    const column = bounds(dock?.parentElement)
+    // In the app this row can have zero height and overflow upward; the containing panel bounds the question. Quiet puts
+    // the dock inside the composer card, whose box is the dock's own, so the session's chat panel bounds it there.
+    const column = bounds(root.closest('[data-slot="session-chat-panel"]') ?? dock?.parentElement)
     const parent = dock?.parentElement?.getBoundingClientRect()
     const edge = parent && parent.width > 0 ? parent.bottom : Infinity
     const view = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : Infinity
@@ -253,7 +254,9 @@ export const SessionQuestionDockClassic: Component<{
         : 0
 
     const gap = 8
-    const max = Math.max(240, Math.floor(bottom - Math.max(0, top, column?.top ?? 0) - around - gap))
+    const room = bottom - Math.max(0, top, column?.top ?? 0)
+    // At most three quarters of the panel, so the conversation the question is about stays in view.
+    const max = Math.max(240, Math.floor(Math.min(room * 0.75, room - around - gap)))
     root.style.setProperty("--question-prompt-max-height", `${max}px`)
   }
 

@@ -186,12 +186,8 @@
     /* Room for the picked answer's shadow, which the scroll box would clip. */
     margin: -4px;
     padding: 4px;
+    /* The shared scrollbar stays visible: answers cut off at the edge must read as more to scroll to. */
     overflow-y: auto;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
 
     &[inert] {
       margin: 0;
