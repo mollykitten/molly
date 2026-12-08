@@ -472,7 +472,7 @@
 }
 
 .q-root :is(.qk-bubble-row, .qk-reply):is(:hover, :focus-within) > .qk-message-actions,
-.q-root .qk-reply[data-pinned] > .qk-message-actions {
+.q-root .qk-reply:is([data-pinned], [data-held]) > .qk-message-actions {
   opacity: 1;
 }
 
@@ -508,25 +508,54 @@
   gap: var(--qk-turn-gap-focus);
 }
 
-/* the buttons hang in the gap under the reply, and the gap between turns (18 to 22) is shorter than a button (24): a reply with
-   buttons adds the rest, so they never reach into the turn under it on any screen */
+/* the buttons hang in the gap under the reply, --qk-s-2 off its last line, and the gap between turns (18 to 22) is shorter than
+   that and a button (8 + 24): a reply with buttons adds the rest, so they never reach into the turn under it on any screen */
 .q-root .qk-reply:has(> .qk-reply-actions) {
-  margin-bottom: var(--qk-s-2);
+  margin-bottom: var(--qk-s-4);
 }
 
 /* the last reply has no turn under it to lend its gap: it keeps the room its pinned buttons need, so a conversation that follows
    its end shows them */
 .q-root .qk-reply[data-pinned]:has(> .qk-reply-actions) {
-  margin-bottom: var(--qk-s-5);
+  margin-bottom: var(--qk-s-6);
 }
 
-/* the reply's buttons hang in the gap under it, so showing them moves nothing */
+/* the reply's buttons hang in the gap under it, so showing them moves nothing; --qk-s-2 keeps them clear of the text */
 .q-root .qk-reply-actions {
   position: absolute;
-  top: 100%;
+  top: calc(100% + var(--qk-s-2));
   left: 0;
   display: flex;
+  align-items: center;
   gap: var(--qk-s-1);
+}
+
+/* the turn's numbers beside the buttons: the status line's type, which they replace once the turn is over */
+.q-root .qk-reply-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  padding-inline: var(--qk-s-1);
+  color: var(--ph);
+  font-size: var(--qk-text-caption);
+  white-space: nowrap;
+}
+
+/* figures of one width: the seconds that tick while the turn runs do not shake the row */
+.q-root .qk-reply-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* a failed turn's card: the error on its tint, the folded response right under it */
+.q-root .qk-turn-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qk-s-2);
+}
+
+/* the server's text reads whole, its long addresses break inside the card */
+.q-root .qk-turn-error .qk-notice-text {
+  overflow-wrap: anywhere;
 }
 
 /* the conversation is content: text in it selects (the app's shell turns selection off for its chrome); controls do not */

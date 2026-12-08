@@ -24,7 +24,7 @@ import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
-import { buildQuietTurns, buildTurnStatus, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
+import { buildQuietTurns, buildTurnPhase, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
 import { createShellOutputs } from "./outputs"
 import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
@@ -66,8 +66,6 @@ export function QuietSessionPanel(props: {
   composer: JSX.Element
   /** Quoting text selected in a reply into that composer. */
   quote?: QuietQuote
-  /** The composer takes a shell command (Escape leaves that mode instead of stopping the turn). */
-  shell?: () => boolean
   ready: Accessor<boolean>
   sideOpen: Accessor<boolean>
   toggleSide: () => void
@@ -495,6 +493,7 @@ export function QuietSessionPanel(props: {
       tail: tail(),
       buttonMark: language.t("quiet.git.reply.mark"),
       rewind: { label: language.t("quiet.rewind.action"), of: rewindOf },
+      openLink: (href) => platform.openExternal(href),
       working: session.data.working(),
       sessions: {
         label: language.t("quiet.subsessions.fromSession"),
@@ -505,9 +504,9 @@ export function QuietSessionPanel(props: {
     }),
   )
 
-  // The line over the composer: what the turn does now, its seconds and tokens; "Done" once it is over.
-  const status = createMemo(() =>
-    buildTurnStatus({
+  // What a screen reader hears of the turn: working, writing the reply, then how it ended. Nothing of it is on screen.
+  const phase = createMemo(() =>
+    buildTurnPhase({
       messages: session.history.visibleMessages(),
       expanded: expanded(),
       onToggle: () => {},
@@ -596,11 +595,10 @@ export function QuietSessionPanel(props: {
     <Show when={props.ready()}>
       <QuietSessionBody
         turns={turns()}
-        status={status()}
+        phase={phase()}
         working={session.data.working()}
         composer={props.composer}
         quote={quote()}
-        shell={props.shell}
         scrollRef={follow}
       />
     </Show>

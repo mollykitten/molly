@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createSignal, For, Index, Match, Show, Switch } from "solid-js"
+import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
 import {
@@ -26,8 +26,10 @@ import {
   TailBox,
   Text,
   TextArea,
+  thousands,
   ToolRow,
   ToolRows,
+  TurnError,
 } from "@molly/quiet-kit"
 import type {
   QuietApprovalModel,
@@ -41,6 +43,7 @@ import type {
   QuietTail,
   QuietThinking,
   QuietTurn,
+  QuietTurnStats,
   Segment,
 } from "./model"
 import { createCopyFeedback, writeClipboard } from "@opencode/session-ui/copy"
@@ -164,21 +167,52 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
   )
 }
 
+/**
+ * A finished turn's numbers under its reply, as the line over the composer showed them while it ran: "Failed" or "Stopped" when it
+ * did not end on its own, then its seconds and the tokens it wrote.
+ */
+function turnStats(stats: QuietTurnStats, language: ReturnType<typeof useLanguage>) {
+  return [
+    ...(stats.label ? [<span>{stats.label}</span>] : []),
+    <Seconds from={stats.startedAt} to={stats.endedAt} />,
+    <TokensWritten tokens={stats.tokens} />,
+  ]
+}
+
+/**
+ * "↓ 1.8k", with "Tokens written" as its tooltip. A screen reader hears the words ("1.8k tokens written"), not the arrow.
+ */
+export function TokensWritten(props: { tokens: number }) {
+  const language = useLanguage()
+  const count = () => thousands(props.tokens, language.intl())
+
+  return (
+    <span title={language.t("quiet.status.tokens")}>
+      <span aria-hidden="true">{language.t("quiet.status.written", { count: count() })}</span>
+      <span class="qk-visually-hidden">{language.t("quiet.status.writtenSpoken", { count: count() })}</span>
+    </span>
+  )
+}
+
 function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>; last: boolean }) {
   const language = useLanguage()
   const text = () => turnText(props.turn)
   const copy = createMessageCopy(text)
   // A reply that is still written has nothing final to copy; one of steps alone has no text at all.
   const copyable = () => !turnLive(props.turn) && text() !== ""
+  const stats = createMemo(() => (props.turn.stats ? turnStats(props.turn.stats, language) : undefined))
 
   return (
     <Reply
       quiet="assistant"
       actionsQuiet="replyActions"
+      statsQuiet="replyStats"
       pinned={props.last}
+      held={props.turn.stats?.outcome === "failed" || props.turn.stats?.outcome === "stopped"}
       label={language.t("quiet.message.reply")}
       onCopy={copyable() ? copy.copy : undefined}
       actions={copyable() ? <MessageCopy copy={copy} quiet="replyCopy" /> : undefined}
+      stats={stats()}
     >
       <Index each={runsOf(props.turn.blocks)}>
         {(run) => (
@@ -261,6 +295,20 @@ export function QuietBlockView(props: { block: QuietBlock }) {
           <Notice variant="line" wrap quiet="permissionNote" tone={decision().tone === "deny" ? "warning" : "info"}>
             <For each={codeSpans(decision().text)}>{(span) => (span.code ? <code>{span.text}</code> : span.text)}</For>
           </Notice>
+        )}
+      </Match>
+      <Match when={narrow(props.block, "error")}>
+        {(error) => (
+          <TurnError
+            quiet="turnError"
+            title={error().title}
+            text={error().text}
+            detail={error().detail}
+            detailLabel={language.t("quiet.turnError.detail")}
+            open={error().open}
+            onToggle={() => error().onToggle()}
+            onOpen={error().onOpen}
+          />
         )}
       </Match>
       <Match when={narrow(props.block, "plan")}>{(block) => <QuietPlan model={block().model} />}</Match>

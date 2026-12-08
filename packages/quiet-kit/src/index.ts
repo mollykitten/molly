@@ -11,7 +11,9 @@ export { Mascot } from "./mascot"
 
 export { ColorField, Slider, Swatch } from "./range"
 
-export { Inline, LinkButton, Mono, Stack, Text, VisuallyHidden } from "./layout"
+export { Inline, LinkButton, LinkedText, Mono, Stack, Text, VisuallyHidden } from "./layout"
+export { linkRuns } from "./links"
+export type { LinkRun } from "./links"
 
 export type { Gap, TextProps } from "./layout"
 
@@ -53,7 +55,7 @@ export {
   StepRow,
   Steps,
   TailBox,
-  TurnStatus,
+  TurnAnnounce,
   watchIconSwap,
 } from "./live"
 export { createSwapTracker, elapsedSeconds, thousands } from "./live-logic"

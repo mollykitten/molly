@@ -1,6 +1,6 @@
 // Screens 06 and 07: the working session on the mockups' sample content, verbatim.
 import type { QuietInspectorModel } from "@opencode/gui-plugins/inspector/quiet"
-import type { QuietBlock, QuietStep, QuietTurn, QuietTurnStatus } from "../session/model"
+import type { QuietBlock, QuietStep, QuietTurn } from "../session/model"
 
 const prompt =
   "Android tunnel drops when switching from Wi‑Fi → LTE. Logs are in Acme app ticket #4821, take a look and fix it."
@@ -107,6 +107,7 @@ export const focusTurns: readonly QuietTurn[] = [
       { type: "text", segments: ["Still to do: check on the emulator. Start an arm64 build?"] },
       { type: "waiting", label: "Waiting for your reply" },
     ],
+    stats: { outcome: "done", startedAt: 0, endedAt: 41_000, tokens: 1840 },
   },
 ]
 
@@ -174,8 +175,11 @@ export const inspector: QuietInspectorModel = {
 
 // --- the live turn --------------------------------------------------------------------------------------------------------
 
-/** A turn of the live-turn story, one moment of it: thinking, a step running, the steps open, a test run's tail, done. */
-export type LivePhase = "thinking" | "step" | "open" | "tail" | "done"
+/**
+ * A turn of the live-turn story, one moment of it: thinking, a step running, the steps open, a test run's tail, done, and a turn
+ * that failed before it wrote anything (the provider refused it).
+ */
+export type LivePhase = "thinking" | "step" | "open" | "tail" | "done" | "failed"
 
 const doneSteps: readonly QuietStep[] = [
   { id: "l1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
@@ -190,6 +194,27 @@ const summary = "Read 2 files · 1 search · 1 edit · 1 command"
 export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => void = () => {}): readonly QuietTurn[] {
   const user: QuietTurn = { type: "user", id: "lu1", text: "The app crashes when the network changes. Find the race and fix it." }
 
+  if (phase === "failed") {
+    return [
+      user,
+      {
+        type: "assistant",
+        id: "la1",
+        blocks: [
+          {
+            type: "error",
+            id: "la1",
+            title: "The provider refused the request",
+            text: "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going.",
+            open: false,
+            onToggle: toggle,
+          },
+        ],
+        stats: { outcome: "failed", label: "Failed", startedAt, endedAt: startedAt + 5_000, tokens: 0 },
+      },
+    ]
+  }
+
   if (phase === "thinking") {
     return [
       user,
@@ -197,6 +222,7 @@ export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => voi
         type: "assistant",
         id: "la1",
         blocks: [{ type: "thinking", thinking: { label: "Thinking", open: false, onToggle: () => {} } }],
+        stats: { outcome: "running", startedAt, tokens: 120 },
       },
     ]
   }
@@ -257,15 +283,20 @@ export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => voi
           },
         ]
 
-  return [user, { type: "assistant", id: "la1", blocks }]
+  if (phase === "done")
+    return [user, { type: "assistant", id: "la1", blocks, stats: { outcome: "done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 } }]
+
+  // While the turn runs its seconds count up and its tokens grow under the reply being written.
+  const tokens = phase === "step" ? 960 : 1420
+
+  return [user, { type: "assistant", id: "la1", blocks, stats: { outcome: "running", startedAt, tokens } }]
 }
 
-export function liveStatus(phase: LivePhase, startedAt: number): QuietTurnStatus {
-  if (phase === "done") return { live: false, action: "Done", phase: "Done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 }
+/** What a screen reader hears of the live-turn story at each moment. */
+export function livePhase(phase: LivePhase): string {
+  if (phase === "done") return "Done"
 
-  if (phase === "thinking") return { live: true, action: "Thinking", phase: "Working", startedAt, tokens: 120 }
+  if (phase === "failed") return "Failed"
 
-  if (phase === "step") return { live: true, action: "Reading test/vpn/netswitch_test.dart", phase: "Working", startedAt, tokens: 960 }
-
-  return { live: true, action: "Running bun test test/vpn", progress: "148/214", phase: "Working", startedAt, tokens: 1420 }
+  return "Working"
 }
