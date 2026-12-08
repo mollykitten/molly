@@ -166,6 +166,59 @@ describe("TeamState.build profile names", () => {
   })
 })
 
+describe("TeamState.build plans", () => {
+  const done = { time: { updated: 2, busy: 1, idle: 2 }, outcome: "succeeded" as const }
+  // `p/big` is on a plan: `cost: []` with a catalog `listCost`. `local/m` has neither, so it is no plan.
+  const planFor = (model: string) => model === "p/big" || model === "p/small"
+
+  test("the brain, a run and the total are on a plan when their model is", () => {
+    const state = TeamState.build(
+      input([session("ses_s", { agent: "scout", model: { providerID: "p", id: "small" }, tokens: tokens(300), ...done })], {
+        planFor,
+      }),
+    )
+    expect(role(state, "molly").plan).toBe(true)
+    expect(role(state, "scout")).toMatchObject({ plan: true, children: [{ plan: true }] })
+    expect(state.total.plan).toBe(true)
+  })
+
+  test("a paid advisor beside a brain on a plan: the total keeps its money and says it is on a plan too", () => {
+    const answer = session("ses_adv", { agent: "advisor", model: { providerID: "paid", id: "k3" }, cost: 0.4, ...done })
+    const state = TeamState.build(input([answer], { planFor }))
+    expect(role(state, "advisor")).toMatchObject({ plan: false, cost: 0.4 })
+    expect(state.total).toMatchObject({ plan: true })
+    expect(state.total.cost).toBeCloseTo(0.9)
+  })
+
+  test("a model with no price and no catalog price is no plan", () => {
+    const local = session("ses_l", { agent: "scout", model: { providerID: "local", id: "m" }, ...done })
+    const state = TeamState.build(
+      input([local], {
+        session: session("ses_brain", { agent: "molly", model: { providerID: "local", id: "m" } }),
+        planFor,
+      }),
+    )
+    expect(role(state, "molly").plan).toBe(false)
+    expect(role(state, "scout")).toMatchObject({ plan: false, children: [{ plan: false }] })
+    expect(state.total.plan).toBe(false)
+  })
+
+  test("a role with no model of its own pays like the brain, before its first run and after", () => {
+    const before = TeamState.build(input([], { planFor }))
+    expect(role(before, "scout")).toMatchObject({ model: null, modelSource: "inherited", plan: true })
+    const ran = session("ses_s", { agent: "scout", model: { providerID: "p", id: "big" }, ...done })
+    expect(role(TeamState.build(input([ran], { planFor })), "scout").plan).toBe(true)
+    // The advisor never inherits, so with no model it is on no plan.
+    expect(role(before, "advisor")).toMatchObject({ modelSource: "none", plan: false })
+  })
+
+  test("without planFor nothing is on a plan", () => {
+    const state = TeamState.build(input([]))
+    expect(state.roles.every((item) => !item.plan)).toBe(true)
+    expect(state.total.plan).toBe(false)
+  })
+})
+
 describe("TeamState.lastReport", () => {
   test("takes the text of the last assistant message that has any", () => {
     expect(

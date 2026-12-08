@@ -10,6 +10,7 @@ import { TeamSlots } from "./slots.js"
 import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
 import Subsessions, { make as makeSubsessions } from "./sessions/plugin.js"
+import { SubsessionSafety } from "./sessions/safety.js"
 import { TeamState } from "./state.js"
 
 /** A session with its times as plain milliseconds, which is what the Team data reads. */
@@ -91,11 +92,14 @@ export default Plugin.define({
         })
       })
 
-      const available = Effect.fn("TeamPlugin.available")(function* () {
-        const models = yield* ctx.model.list().pipe(
+      const listModels = () =>
+        ctx.model.list().pipe(
           Effect.map((output) => output.data),
           Effect.orElseSucceed(() => []),
         )
+
+      const available = Effect.fn("TeamPlugin.available")(function* () {
+        const models = yield* listModels()
         return new Set(models.map(TeamModels.ref))
       })
 
@@ -193,7 +197,13 @@ export default Plugin.define({
           cursor = listed.cursor.next
         }
         const agents = (yield* ctx.agent.list()).data
-        const models = yield* available()
+        // One read of the models serves both the available set and the plans.
+        const listed = yield* listModels()
+        const models = new Set(listed.map(TeamModels.ref))
+        // A model priced only by its catalog price runs on a plan that does not charge per token (a Claude subscription).
+        const plans = new Set(
+          listed.filter((model) => SubsessionSafety.price(model)?.listed === true).map(TeamModels.ref),
+        )
         const defaults = new Map<string, string>()
         const choices = TeamSlots.load().value
         for (const role of TeamRoles.all) {
@@ -244,6 +254,7 @@ export default Plugin.define({
           reports: texts,
           spawned,
           profileFor: profileNamer(ctx.location.directory),
+          planFor: (model) => plans.has(model),
         })
       })
 

@@ -11,6 +11,7 @@ export default {
   "roles.label": "Роли",
   "advisor.label": "Advisor",
   "state.idle": "Не вызывалась",
+  "state.ready": "Готова",
   "state.running": "Работает",
   "state.done": "Готово",
   "state.failed": "Сбой",
@@ -51,5 +52,6 @@ export default {
   "caps.background": "Фоновая работа сегодня: {{cost}}",
   "spend.label": "Расходы",
   "spend.tokens": "{{tokens}} токенов",
+  "spend.plan": "по подписке",
   "empty.hint": "Попросите brain о чём-нибудь, и его роли появятся здесь.",
 }

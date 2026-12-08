@@ -2,7 +2,7 @@ import { createSignal, For, Show, type Accessor } from "solid-js"
 import { Team } from "@molly/plugin-team/rpc"
 import { createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
-import { formatCost, formatTokens } from "./format"
+import { formatCost, formatTokens, planSpend } from "./format"
 import RoutingView from "./routing"
 import type definition from "./index"
 
@@ -23,6 +23,16 @@ function modelLabel(ctx: Context, role: Team.Role) {
   return role.model ?? ctx.t(`model.${role.modelSource}`)
 }
 
+/** A spend in money, or, on a plan with no per-token price, in tokens with the plan's label. */
+function spendText(ctx: Context, spend: { cost: number; plan?: boolean; tokens: Team.Tokens }) {
+  if (!spend.plan) return formatCost(spend.cost)
+
+  return planSpend(spend.cost, spend.tokens.total, {
+    plan: ctx.t("spend.plan"),
+    tokens: (count) => ctx.t("spend.tokens", { tokens: count }),
+  })
+}
+
 function Runs(props: { ctx: Context; runs: readonly Team.Run[] }) {
   return (
     <ul class="mt-1 flex flex-col gap-1 pl-5">
@@ -41,7 +51,7 @@ function Runs(props: { ctx: Context; runs: readonly Team.Run[] }) {
                 )}
               </Show>
             </span>
-            <span class="shrink-0 tabular-nums">{formatCost(run.cost)}</span>
+            <span class="shrink-0 tabular-nums">{spendText(props.ctx, run)}</span>
           </li>
         )}
       </For>
@@ -59,18 +69,24 @@ function Row(props: { ctx: Context; role: Team.Role }) {
             <span class="font-[440] text-v2-text-text-faint">{` · ${props.ctx.t("readonly")}`}</span>
           </Show>
         </span>
-        <State ctx={props.ctx} state={props.role.state} />
+        {/* Between turns the brain waits for the user: it is ready, not uncalled. */}
+        <State
+          ctx={props.ctx}
+          state={props.role.state}
+          label={props.role.kind === "brain" && props.role.state === "idle" ? props.ctx.t("state.ready") : undefined}
+        />
       </div>
-      <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-3 text-v2-text-text-faint">
-        <span class="min-w-0 truncate">
+      {/* Wraps rather than cutting the model short: a spend in tokens on a plan reads longer than one in money. */}
+      <div class="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-v2-text-text-faint">
+        <span class="min-w-0 max-w-full truncate">
           {modelLabel(props.ctx, props.role)}
           <Show when={props.role.profile}>
             {(name) => ` · ${props.ctx.t("profile.name", { name: name() })}`}
           </Show>
         </span>
-        <span class="shrink-0 tabular-nums">
+        <span class="ml-auto shrink-0 tabular-nums">
           <Show when={props.role.runs > 0}>{`${props.ctx.plural("runs", props.role.runs)} · `}</Show>
-          {formatCost(props.role.cost)}
+          {spendText(props.ctx, props.role)}
         </span>
       </div>
       <Show when={props.role.children.length > 0}>
@@ -171,7 +187,9 @@ export default function TeamView(props: { session: MountedSession; changes: Acce
                       </div>
                       <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-3 text-v2-text-text-faint">
                         <span class="min-w-0 truncate">{modelLabel(ctx, role())}</span>
-                        <span class="shrink-0 tabular-nums">{formatCost(current().advisor.cost)}</span>
+                        <span class="shrink-0 tabular-nums">
+                          {spendText(ctx, { ...current().advisor, plan: role().plan })}
+                        </span>
                       </div>
                     </div>
                   </Section>
@@ -184,9 +202,12 @@ export default function TeamView(props: { session: MountedSession; changes: Acce
               <footer class="mt-auto flex items-baseline justify-between gap-3 border-t border-v2-border-border-muted px-4 py-3 text-v2-text-text-muted">
                 <span>{ctx.t("spend.label")}</span>
                 <span class="tabular-nums">
-                  {formatCost(current().total.cost)}
-                  {" · "}
-                  {ctx.t("spend.tokens", { tokens: formatTokens(current().total.tokens.total) })}
+                  <Show
+                    when={current().total.plan}
+                    fallback={`${formatCost(current().total.cost)} · ${ctx.t("spend.tokens", { tokens: formatTokens(current().total.tokens.total) })}`}
+                  >
+                    {spendText(ctx, current().total)}
+                  </Show>
                 </span>
               </footer>
             </>
