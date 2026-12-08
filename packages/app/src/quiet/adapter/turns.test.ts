@@ -581,8 +581,10 @@ describe("the numbers of a finished turn", () => {
 
     expect(turns.at(-1)).toMatchObject({ type: "assistant", stats: { outcome: "done", startedAt: 1000, endedAt: 9000, tokens: 1000 } })
     // A turn that is done names no outcome: the numbers are enough.
-    expect(turns.at(-1)?.type === "assistant" && turns.at(-1)).not.toHaveProperty("stats.label")
-    expect(buildTurnStatus({ messages: messages as SessionMessageInfo[], expanded: new Set(), onToggle: () => {}, working: false, t })?.live).toBe(false)
+    expect(turns.at(-1)).not.toHaveProperty("stats.label")
+    // SAFETY: the fixtures carry exactly the fields the mapper reads from each message.
+    const line = buildTurnStatus({ messages: messages as SessionMessageInfo[], expanded: new Set(), onToggle: () => {}, working: false, t })
+    expect(line?.live).toBe(false)
   })
 
   test("a turn still running has no numbers under its reply: they are over the composer", () => {
@@ -593,12 +595,14 @@ describe("the numbers of a finished turn", () => {
 
   test("the numbers count every message of the turn, across a note that splits it, and sit on its last reply", () => {
     const note = { id: "n1", type: "synthetic", text: "x", description: "Auto allowed `ls`", metadata: { source: "molly.permission", decision: "allow" }, time: { created: 3000 } }
+
     const turns = build([
       user("u1", "fix it"),
       { ...assistant("a1", [text("First.")], { created: 2000, completed: 2500 }), tokens },
       note,
       { ...assistant("a2", [text("Second.")], { created: 4000, completed: 6000 }), tokens },
     ])
+
     const replies = turns.filter((turn) => turn.type === "assistant")
 
     expect(replies.map((turn) => turn.type === "assistant" && !!turn.stats)).toEqual([false, false, true])
