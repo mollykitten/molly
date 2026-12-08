@@ -8,7 +8,10 @@ import {
   NavScroll,
   NavSearch,
   NavSection,
-  NavTools,
+  IconButton,
+  Menu,
+  NavGroup,
+  NavItem,
   SearchResult,
   SelectionBar,
   SessionItem,
@@ -16,6 +19,7 @@ import {
   StatusDot,
   Text,
 } from "@molly/quiet-kit"
+import { InboxIcon, MemoryIcon, MoreIcon } from "@molly/quiet-kit/icons"
 import "./shell/tokens.css"
 
 // The sidebar parts of the Quiet kit for a long list of sessions, in every state: session rows (plain, unread, active, with
@@ -135,6 +139,76 @@ function Sections() {
   )
 }
 
+/** The list's menu at the end of the search row, as the app's sidebar has it. */
+function ListMenu() {
+  return (
+    <Menu
+      label="List options"
+      anchor="trigger"
+      align="end"
+      items={[
+        { label: "New section", onSelect: () => {} },
+        { label: "Select sessions", onSelect: () => {} },
+      ]}
+      trigger={(state) => (
+        <IconButton size={24} label="List options" expanded={state.open} onClick={state.toggle}>
+          <MoreIcon size={14} />
+        </IconButton>
+      )}
+    />
+  )
+}
+
+function SearchRow() {
+  const [value, setValue] = createSignal("")
+
+  return (
+    <Block
+      title="Search row"
+      note="The search is one more row of the sidebar: icon and text on the rows' columns, no fill at rest; hover, focus and a query fill it like a row. Its end holds the list's menu, or the clear button while there is text, where a section's and a session's dots are. Without an end control (select mode) nothing moves."
+    >
+      <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
+        <div style={{ ...room, height: "auto" }}>
+          <SideNav label="Search row" variant="app" width="session">
+            <NavGroup>
+              <NavItem as="button" leading={<InboxIcon size={16} />}>
+                Inbox
+              </NavItem>
+              <NavItem as="button" leading={<MemoryIcon size={16} />}>
+                Memory
+              </NavItem>
+            </NavGroup>
+            <div class="qk-nav-fold">
+              <div class="qk-nav-fold-open">
+                <NavSearch
+                  quiet="searchEmpty"
+                  label="Search sessions"
+                  placeholder="Search sessions"
+                  clearLabel="Clear search"
+                  value={value()}
+                  onInput={setValue}
+                  end={<ListMenu />}
+                />
+                <NavScroll>
+                  <NavSection quiet="searchSection" title="Pinned" expanded onToggle={() => {}} menu={menu("Section actions")}>
+                    <SessionItem leading={<StatusDot tone="none" />} menu={menu("Session actions")}>
+                      A session under the search
+                    </SessionItem>
+                  </NavSection>
+                </NavScroll>
+              </div>
+            </div>
+          </SideNav>
+        </div>
+        <div style={{ ...room, height: "auto", padding: "8px 14px", gap: "12px" }}>
+          <NavSearch quiet="searchQuery" label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value="walrus" onInput={() => {}} end={<ListMenu />} />
+          <NavSearch quiet="searchBare" label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value="" onInput={() => {}} />
+        </div>
+      </div>
+    </Block>
+  )
+}
+
 function Search() {
   const [value, setValue] = createSignal("walrus")
 
@@ -143,9 +217,7 @@ function Search() {
       <div style={{ display: "flex", gap: "24px", "flex-wrap": "wrap", "align-items": "flex-start" }}>
         <div style={room}>
           <SideNav label="Search" variant="app" width="session">
-            <NavTools>
-              <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value={value()} onInput={setValue} />
-            </NavTools>
+            <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value={value()} onInput={setValue} />
             <NavResults label="Results">
               <SearchResult
                 title="Sidebar for many sessions"
@@ -180,22 +252,34 @@ function Search() {
 
 function Selection() {
   return (
-    <Block title="Selection bar" note="Under the list in select mode: how many are chosen and what the choice can do.">
-      <div style={{ ...room, height: "auto", padding: "8px" }}>
-        <SelectionBar quiet="bar" label="Selected sessions" count="3 sessions selected">
+    <Block title="Selection bar" note="Under the list in select mode: how many are chosen and what the choice can do. Done leaves select mode from the count's line.">
+      <div style={{ ...room, height: "auto", padding: "8px", gap: "8px" }}>
+        <SelectionBar
+          quiet="bar"
+          label="Selected sessions"
+          count="3 sessions selected"
+          end={
+            <Button size="sm" variant="ghost">
+              Done
+            </Button>
+          }
+        >
           <Button size="sm">Pin</Button>
           <Button size="sm">Move</Button>
           <Button size="sm">Archive</Button>
-          <Button size="sm" variant="ghost">
-            Done
-          </Button>
         </SelectionBar>
-        <SelectionBar quiet="bar-empty" label="Selected sessions" count="Choose sessions">
+        <SelectionBar
+          quiet="bar-empty"
+          label="Selected sessions"
+          count="Choose sessions"
+          end={
+            <Button size="sm" variant="ghost">
+              Done
+            </Button>
+          }
+        >
           <Button size="sm" disabled>
             Pin
-          </Button>
-          <Button size="sm" variant="ghost">
-            Done
           </Button>
         </SelectionBar>
       </div>
@@ -208,9 +292,7 @@ function Scroll() {
     <Block title="Scrolling list" note="The list scrolls inside the sidebar; the tools row and the bar stay.">
       <div style={room}>
         <SideNav label="Scroll" variant="app" width="session">
-          <NavTools>
-            <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value="" onInput={() => {}} />
-          </NavTools>
+          <NavSearch label="Search sessions" placeholder="Search sessions" clearLabel="Clear search" value="" onInput={() => {}} end={<ListMenu />} />
           <NavScroll>
             {Array.from({ length: 30 }, (_, index) => (
               <SessionItem leading={<StatusDot tone="none" />}>Session number {index + 1}</SessionItem>
@@ -234,6 +316,7 @@ export const Components = {
           <main class="qk-page" style={{ display: "flex", "flex-direction": "column", gap: "40px", padding: "32px" }}>
             <Rows />
             <Sections />
+            <SearchRow />
             <Search />
             <Selection />
             <Scroll />
