@@ -41,8 +41,10 @@ describe("Molly's prompt blocks", () => {
       "approvals",
       "app-messages",
       "tools-map",
+      "planning",
       "git-route",
       "guards",
+      "notes",
       "helpers",
       "closing",
     ])

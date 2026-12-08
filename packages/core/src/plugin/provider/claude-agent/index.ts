@@ -8,7 +8,6 @@ import { ClaudeAISDK } from "./aisdk.js"
 import { ClaudeIntegration } from "./integration.js"
 import { ClaudeProvider } from "./provider.js"
 import { ClaudeSessionHooks } from "./session.js"
-import { ClaudeSystemParts } from "./system-parts.js"
 import { ClaudeWebSearchProvider } from "./websearch.js"
 import { Environment } from "../../../environment/index.js"
 import type { PluginInternal } from "../../internal.js"
@@ -64,8 +63,6 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
       yield* ClaudeIntegration.register(ctx, status, io)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
-      // molly: before Molly's prompt plugin, which writes its blocks for the preset into the part this empties.
-      yield* ClaudeSystemParts.register(ctx)
       yield* ClaudeWebSearchProvider.register(ctx, io)
     }),
   } satisfies PluginInternal.InternalPlugin)

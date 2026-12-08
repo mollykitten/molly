@@ -40,19 +40,24 @@ Molly's base prompt is a list of blocks (`plugin/molly/prompt-blocks.ts`, texts 
 - Molly's own base (every other provider) gets every block of `base.md`, in order. The text is the same as before the
   split.
 - On the preset, a block the preset already covers in its own words is left out: tone and answer length, how to take
-  on a task and when to ask, planning, writing and checking code, generic git rules, care before risky actions, tool
-  habits, prompt injection, honesty, long sessions. What only Molly knows stays: the engine's names, where Molly's
-  settings live, answers from Molly Docs, privacy, approval cards and the sandbox, Molly's tagged messages, helpers, the
+  on a task and when to ask, writing and checking code, generic git rules, care before risky actions, tool habits,
+  prompt injection, honesty, long sessions. What only Molly knows stays: the engine's names, where Molly's settings
+  live, answers from Molly Docs, privacy, approval cards and the sandbox, Molly's tagged messages, helpers, the
   `wrap_up` card. A few blocks get their own text there instead of contradicting the preset: the identity (you work as
   Molly in the Molly app, on the Claude Code harness), where replies are shown (Molly's chat window), which tools
-  stand in for the built-in ones (Molly's `mcp__molly__*`, since the session offers none of Claude Code's), and the
-  guards. `prompt-blocks.ts` says for each block why it is in or out.
+  stand in for the built-in ones (Molly's `mcp__molly__*`, since the session offers none of Claude Code's), when to
+  open `update_plan`, the `wrap_up` route with Molly's rule on credits, the guards, and what belongs in notes that
+  persist. `prompt-blocks.ts` says for each block why it is in or out. "Covered" was judged against what the preset
+  is about, not against the exact text it renders with this session's options (no built-in tools), so a block tied
+  to tools is kept or rewritten rather than dropped.
 - The order is fixed by the list, so the same input always gives the same text and the prompt cache keeps working.
 
 After Molly's blocks come the parts every provider gets: the model block, the skill listing, the user's own
 instructions, project instruction files, MCP and reference instructions, and the role text. Claude Code writes the date
 and the environment itself, so Molly's copies (`core/date`, `core/environment`) are taken out
-(`provider/claude-agent/system-parts.ts`). An agent with its own `system` keeps it, appended in the same place.
+(`provider/claude-agent/system-parts.ts`). That plugin also empties the stock base part, which the model optimizers fill
+for Claude models; it is registered after them and before Molly's prompt plugin, which then writes its blocks there.
+An agent with its own `system` keeps it, appended in the same place.
 
 - `snapshot: false` rebuilds the prompt on every request, so an edited instruction file reaches a resumed chat.
 - A compaction or generate branch sends its chat's prompt when this process has seen the chat, so the branch reuses

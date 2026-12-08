@@ -54,16 +54,15 @@ export const host = (config?: (editor: Edit) => void) =>
     const pluginHost = yield* PluginHost.make(plugins, "test")
     const start = (plugin: { readonly effect: (ctx: typeof pluginHost) => Effect.Effect<unknown, unknown, unknown> }) =>
       plugin.effect(pluginHost) as Effect.Effect<unknown, never, never>
-    // The order of `plugin/internal.ts`. Of the Claude Agent provider only its system-part hooks, which run before the
-    // model optimizers and Molly's prompt like the rest of the provider plugins.
+    // The order of `plugin/internal.ts`, Claude Agent's system parts between the model optimizers and Molly's prompt.
     yield* Effect.forEach(
       [
         AgentPlugin.Plugin,
         PlanPlugin.Plugin,
         SkillPlugin.Plugin,
         MollyDocsPlugin.Plugin,
-        { effect: ClaudeSystemParts.register },
         ...OptimizePlugin.Plugins,
+        ClaudeSystemParts.Plugin,
         MollyPromptPlugin.Plugin,
         IdentityPlugin.Plugin,
         TeamPlugin,
@@ -109,8 +108,8 @@ export const build = (input: {
       input.user === undefined
         ? ""
         : InstructionDiscovery.render([{ path: MollyHome.instructions(), content: input.user }])
-    // The order of `session/context.ts`: skills, the user's instructions file, date and environment, then the agent. The
-    // part carries its sources by key, as a session's does.
+    // The order of `session/context.ts`: skills, the user's instructions file, date and environment, then the agent.
+    // The part carries its sources by key, as a session's does.
     const sources = [
       { key: "test/skills", text: yield* skillListing },
       { key: "test/user-instructions", text: user },

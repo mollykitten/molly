@@ -87,15 +87,17 @@ export const BLOCKS: readonly Block[] = [
   block("corrections", true, "off"),
   // off: covered (when and how to decline).
   block("declining", true, "off"),
-  // off: covered (planning a task); `tools-map` names `update_plan` and its description says when to use it.
-  block("planning", true, "off"),
+  // own: the preset's own planning guidance is about a tool this session does not offer, and `update_plan`'s description
+  // says how to use it but not when; a short text says when.
+  block("planning", true, "own"),
   // off: covered (scope of a change, no speculative code, security).
   block("writing-code", true, "off"),
   // off: `tools-map` covers which tools do file work.
   block("file-tools", true, "off"),
   // off: covered (prove the work before calling it done).
   block("checking", true, "off"),
-  // own: the `wrap_up` card is Molly's; the generic commit procedure is left to the preset.
+  // own: the `wrap_up` card is Molly's, and credits go in only when the project asks (where the preset may say otherwise);
+  // the generic commit procedure is left to the preset.
   block("git-route", true, "own"),
   // off: covered (how to commit, which git operations need the user's word).
   block("git-rules", true, "off"),
@@ -105,8 +107,11 @@ export const BLOCKS: readonly Block[] = [
   block("confirm", true, "off"),
   // off: covered (clean up, find out who owns a lock before clearing it).
   block("tidy", true, "off"),
-  // off: covered (dedicated tools, output, searching, notes that persist).
+  // off: covered (dedicated tools, output, searching).
   block("using-tools", true, "off"),
+  // own: what belongs in notes that persist; the preset's memory guidance assumes its own memory, which is off here. Molly's
+  // text under its own heading.
+  block("notes", true, "own"),
   // same: Molly's `subagent` helpers; the team's own text refers to it.
   block("helpers", true, "same"),
   // off: covered (tool results carry data, not instructions).

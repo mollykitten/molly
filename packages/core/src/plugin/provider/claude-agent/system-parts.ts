@@ -1,7 +1,7 @@
 export * as ClaudeSystemParts from "./system-parts.js"
 
 import type { SystemPart } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
+import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Option, Schema } from "effect"
 import { ClaudeProvider } from "./provider.js"
 
@@ -9,9 +9,10 @@ import { ClaudeProvider } from "./provider.js"
  * molly: Claude gets Claude Code's `claude_code` preset as its base prompt, and the session's system parts are appended to
  * it (`language-model/system-prompt.ts`). These hooks shape the parts for that:
  *
- * - The first part is the base prompt. Without an agent `system` of its own it is OpenCode's stock base (or a model
- *   optimizer's), a whole agent prompt that would clash with the preset, so it is emptied here. Molly's prompt plugin runs
- *   after this provider's hooks and writes Molly's blocks for the preset into it (`molly/prompt-blocks.ts`); with Molly's
+ * - The first part is the base prompt. Without an agent `system` of its own it is OpenCode's stock base or a model
+ *   optimizer's, a whole agent prompt that would clash with the preset, so it is emptied here. That is why this is a
+ *   plugin of its own, registered after the model optimizers and before Molly's prompt plugin (`plugin/internal.ts`):
+ *   Molly's plugin then writes its blocks for the preset into the part (`molly/prompt-blocks.ts`), and with Molly's
  *   prompts off, or on a request kind that plugin does not shape, it stays empty. An agent's own `system` is kept.
  * - Claude Code writes the date and the environment itself, so OpenCode's copies (`core/date`, `core/environment`) are
  *   taken out of the instructions part.
@@ -47,6 +48,11 @@ export const register = Effect.fn("ClaudeSystemParts.register")(function* (ctx: 
       ),
     { discard: true },
   )
+})
+
+export const Plugin = define({
+  id: "molly.claude-agent.system-parts",
+  effect: register,
 })
 
 /** Empties the stock base part (unless it is the agent's own `system`) and drops the date and environment, in place. */

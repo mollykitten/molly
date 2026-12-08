@@ -195,6 +195,34 @@ describe("prompt layers", () => {
     }),
   )
 
+  // The model optimizers write a whole agent prompt into the first part for a Claude model. On the preset it must not
+  // reach the appended text, also where Molly's prompt does not replace it (a generate branch, or Molly's prompts off).
+  it.effect("on the preset no stock or optimizer base prompt is appended, whatever the request kind", () =>
+    Effect.gen(function* () {
+      const agents = yield* host()
+      const input = { agents, providerID: "claude-agent", modelID: "claude-sonnet-4-5" }
+      expect((yield* build({ ...input, kind: "generate" })).system[0]?.text).toBe("")
+      const compaction = yield* build({ ...input, kind: "compaction" })
+      expect(compaction.system[0]?.text).toBe(MollyPromptPlugin.texts.compaction.trimEnd())
+      const before = process.env.MOLLY_PROMPT
+      process.env.MOLLY_PROMPT = "0"
+      try {
+        expect((yield* build(input)).system[0]?.text).toBe("")
+      } finally {
+        if (before === undefined) delete process.env.MOLLY_PROMPT
+        else process.env.MOLLY_PROMPT = before
+      }
+      // Another provider keeps its base on every kind, as before.
+      const other = yield* build({
+        ...input,
+        providerID: "openrouter",
+        modelID: "anthropic/claude-sonnet-4.5",
+        kind: "generate",
+      })
+      expect(other.system[0]?.text.length).toBeGreaterThan(0)
+    }),
+  )
+
   test("no tool description is cut at Claude's 2048-character limit", () => {
     // Every description Molly writes herself; the subagent's is the one that may be cut, and only in its agent list.
     const own: (readonly [string, string])[] = [

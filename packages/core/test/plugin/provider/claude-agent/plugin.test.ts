@@ -9,6 +9,7 @@ import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/clau
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
 import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
+import { ClaudeSystemParts } from "@opencode/core/plugin/provider/claude-agent/system-parts"
 import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { Environment } from "@opencode/core/environment/index"
@@ -664,6 +665,12 @@ describe("ClaudeAgentPlugin session hooks", () => {
     return yield* sessions.create({ location: { directory: location.directory } })
   })
 
+  // molly: Claude Agent's system-part hooks are a plugin of their own, registered after the model optimizers.
+  const addSystemParts = Effect.gen(function* () {
+    const host = yield* PluginHost.make(yield* Plugin.Service, ClaudeSystemParts.Plugin.id)
+    yield* ClaudeSystemParts.Plugin.effect(host)
+  })
+
   const addAgents = Effect.gen(function* () {
     const agents = yield* Agent.Service
     yield* agents.transform((editor) => {
@@ -738,6 +745,7 @@ describe("ClaudeAgentPlugin session hooks", () => {
   it.live("empties the stock base part on every kind of request, and keeps an agent's own system", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      yield* addSystemParts
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
@@ -758,6 +766,7 @@ describe("ClaudeAgentPlugin session hooks", () => {
   it.live("takes out the date and environment Claude Code writes itself, keeping what a plugin added after them", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      yield* addSystemParts
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const event = hookEvent((yield* newSession).id, "reviewer")

@@ -279,6 +279,7 @@ Search narrowly. Restrict by path and filename pattern, and read large files in 
 
 If a command hangs waiting for a confirmation prompt, interrupt it and rerun it non-interactively, with a flag or piped input.
 
+<!-- block: notes -->
 Where the environment provides notes that persist between sessions, record only lasting facts that will shape how you act later. Good candidates are corrections from the user, preferences they hold across tasks, pointers to external resources, and details of the setup they should not have to explain twice. Progress reports and plans do not belong there. Warnings about dangerous actions stay in place until a person deletes them.
 
 <!-- block: helpers -->
