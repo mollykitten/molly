@@ -146,6 +146,17 @@ export const InboxIcon = (props: Props) =>
     </>,
   )
 
+/** The board: three columns of cards, of different heights, in a rounded frame. */
+export const KanbanIcon = (props: Props) =>
+  svg(
+    props,
+    1.7,
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M9 8v8M12 8v4M15 8v6" />
+    </>,
+  )
+
 export const CalendarIcon = (props: Props) =>
   svg(
     props,

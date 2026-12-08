@@ -10,13 +10,11 @@ import {
   NavItem,
   NavMeta,
   Scrim,
-  Segmented,
   Sheet,
   SideNav,
   StatusText,
   TopBar,
   TopBarEnd,
-  TopBarHold,
   TopBarMuted,
   TopBarNote,
   TopBarSpacer,
@@ -32,6 +30,7 @@ import {
   GearIcon,
   InboxIcon,
   InspectorIcon,
+  KanbanIcon,
   MemoryIcon,
   MenuIcon,
   PlusIcon,
@@ -63,6 +62,7 @@ const PLACES: readonly { key: QuietPlace; quiet: string; icon: () => JSX.Element
   { key: "inbox", quiet: "navInbox", icon: () => <InboxIcon size={16} /> },
   { key: "automations", quiet: "navAutomations", icon: () => <CalendarIcon size={16} /> },
   { key: "memory", quiet: "navMemory", icon: () => <MemoryIcon size={16} /> },
+  { key: "kanban", quiet: "navKanban", icon: () => <KanbanIcon size={16} /> },
 ]
 
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
@@ -86,7 +86,7 @@ export function QuietShell(props: {
   nav: QuietAppNav
   /** On the Settings screen: the list of its pages, a column beside the page (a sheet in a narrow window). */
   pages?: QuietPagesNav
-  /** The places beside the sessions (Inbox, Automations, Memory): the one on screen and Inbox's count. */
+  /** The places beside the sessions (Inbox, Automations, Memory, Kanban): the one on screen and Inbox's count. */
   places?: QuietPlaces
   /** Whether the sidebar is folded to its strip, and its buttons. Fixtures leave it open. */
   fold?: QuietFold
@@ -283,16 +283,6 @@ function QuietTopbar(props: {
             </>
           )}
         </Match>
-        <Match when={narrow(props.model, "board")}>
-          {(model) => (
-            <>
-              {/* Where it is on a session: at the end, before the inspector's room, so pressing Kanban leaves it under the pointer. */}
-              <TopBarSpacer />
-              <ModeSegment mode={model().mode} onMode={model().onMode} />
-              <TopBarHold />
-            </>
-          )}
-        </Match>
         <Match when={narrow(props.model, "page")}>
           {(model) => (
             <>
@@ -357,7 +347,6 @@ function QuietTopbar(props: {
                   {m().status}
                 </Show>
               </TopBarStatus>
-              <ModeSegment mode={m().mode} onMode={m().onMode} narrowHide />
               <IconButton
                 quiet="inspectorToggle"
                 label={m().inspector ? language.t("quiet.inspector.close") : language.t("quiet.inspector.open")}
@@ -383,30 +372,6 @@ function QuietTopbar(props: {
         )}
       </Show>
     </TopBar>
-  )
-}
-
-function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void; narrowHide?: boolean }) {
-  const language = useLanguage()
-
-  return (
-    <Segmented
-      quiet="segment"
-      label={language.t("quiet.mode.label")}
-      value={props.mode}
-      narrowHide={props.narrowHide}
-      onChange={(mode) => props.onMode?.(mode)}
-      items={[
-        { value: "chat", label: language.t("quiet.mode.chat") },
-        {
-          value: "kanban",
-          label: language.t("quiet.mode.kanban"),
-          // Without a handler the board is not built yet (a fixture): the choice shows, and says so.
-          unavailable: !props.onMode,
-          title: props.onMode ? undefined : language.t("quiet.mode.kanbanSoon"),
-        },
-      ]}
-    />
   )
 }
 

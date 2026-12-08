@@ -13,7 +13,7 @@
 // Memory above the sessions, which the artboard does not draw, so the row sits three rows lower). The board (08) folds the
 // sidebar to its strip at the artboard's width (its five columns need 1560px beside the open sidebar), so it is measured
 // from `main` too.
-const bar = { topbar: "window", headerTitle: "window", headerStatus: "window", segment: "window", inspectorToggle: "window" }
+const bar = { topbar: "window", headerTitle: "window", headerStatus: "window", inspectorToggle: "window" }
 const modes = (mode, keys) => Object.fromEntries(keys.map((key) => [key, mode]))
 const centred = (keys) => modes("center", keys)
 const spans = (keys) => modes("fill", keys)
@@ -93,7 +93,6 @@ export const screens = {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > div:nth-child(3)",
-      segment: 'header [role="group"]',
       inspectorToggle: "header button[aria-label]",
       sidebar: "nav",
       newSession: "nav > button",
@@ -138,7 +137,6 @@ export const screens = {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > div:nth-child(3)",
-      segment: 'header [role="group"]',
       inspectorToggle: "header button[aria-label]",
       main: "main",
       column: "main > div:nth-child(1)",
@@ -193,7 +191,6 @@ export const screens = {
       topbar: ".qt > header",
       headerTitle: "header > div:nth-child(2)",
       headerStatus: "header > div:nth-child(3)",
-      segment: 'header [role="group"]',
       inspectorToggle: "header button[aria-label]",
       main: "main",
       column: "main > div:nth-child(1)",
@@ -471,7 +468,6 @@ export const screens = {
 const boardCards = [3, 3, 2, 1, 2]
 const boardBoxes = {
   topbar: ".qt > header",
-  segment: 'header [role="group"]',
   intro: ".qt > section",
   projects: 'nav[aria-label="Projects"]',
   newTask: ".qt > section button",
@@ -504,7 +500,6 @@ screens.board = {
   // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
   // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
   kit: {
-    segment: { x: "calc(right(topbar) - var(--qk-s-4) - 36px - var(--qk-s-3) - w(segment))", reason: "#116: Chat/Kanban stands where it is on a session, at the bar's end before the room of the inspector's button (TopBarHold, 36), so pressing Kanban leaves it under the pointer (the artboard 08 centres it)" },
     card30: { h: "calc(artboard + 1.4 * var(--qk-text-body))", reason: "#89: the folded sidebar's strip (68) narrows the five columns, so this card's title takes a second line (--qk-text-body at the card title's 1.4, shell.css)" },
   },
   kitText: [],

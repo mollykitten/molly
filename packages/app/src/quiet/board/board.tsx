@@ -27,7 +27,7 @@ export function QuietBoard(props: { model: BoardModel }) {
     <>
       <section class="qb-intro" data-quiet="intro">
         <Stack gap={1}>
-          <PageTitle>{language.t("quiet.board.title")}</PageTitle>
+          <PageTitle>{language.t("quiet.nav.kanban")}</PageTitle>
           <Text as="div" tone="muted">
             {language.t("quiet.board.working", { count: props.model.working })} ·{" "}
             <Text tone="strong">{language.t("quiet.board.waiting", { count: props.model.waiting })}</Text> ·{" "}

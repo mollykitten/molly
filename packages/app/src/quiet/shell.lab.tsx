@@ -246,7 +246,6 @@ export const SessionWorktree = {
             place: { name: "fix-vpn", branch: "fix/vpn-timeout" },
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: false,
           }}
           nav={worktreeNav}
@@ -302,7 +301,6 @@ export const Session = {
             project: sessionProject,
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: false,
           }}
           nav={sessionNav}
@@ -327,7 +325,6 @@ export const Subsessions = {
             project: sessionProject,
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: false,
           }}
           nav={subsessionsNav}
@@ -351,7 +348,6 @@ export const RepliesMarkdown = {
             project: sessionProject,
             sandbox: true,
             checks: "passed",
-            mode: "chat",
             inspector: false,
           }}
           nav={sessionNav}
@@ -389,7 +385,6 @@ export const RepliesStreaming = {
             project: sessionProject,
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: false,
           }}
           nav={sessionNav}
@@ -436,7 +431,6 @@ export const LiveTurn = {
             project: sessionProject,
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: false,
           }}
           nav={sessionNav}
@@ -460,7 +454,6 @@ export const Inspector = {
             project: sessionProject,
             sandbox: true,
             checks: "passed",
-            mode: "chat",
             inspector: true,
           }}
           nav={sessionNav}
@@ -493,7 +486,6 @@ export const LinkedRepos = {
             project: sessionProject,
             sandbox: true,
             checks: "passed",
-            mode: "chat",
             inspector: true,
             status: (
               <QuietReposChip
@@ -540,7 +532,6 @@ export const LinkedReposControls = {
             project: sessionProject,
             sandbox: true,
             checks: "passed",
-            mode: "chat",
             inspector: true,
             status: (
               <QuietReposChip
@@ -583,7 +574,6 @@ export const Design = {
             project: designProject,
             sandbox: true,
             checks: "none",
-            mode: "chat",
             inspector: true,
           }}
           nav={sessionNav}
@@ -656,7 +646,7 @@ export const RealEditAndTest = {
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame
           screen="session"
-          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", inspector: false }}
           nav={sessionNav}
         >
           <RealMessagesLab document={editThenTestDocument} />
@@ -674,7 +664,7 @@ export const RealSpendCap = {
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame
           screen="session"
-          topbar={{ type: "session", title: "Cap check", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          topbar={{ type: "session", title: "Cap check", project: "opencode", sandbox: false, checks: "none", inspector: false }}
           nav={sessionNav}
         >
           <RealMessagesLab
@@ -739,7 +729,7 @@ const settingsStory = (request: PermissionRequest) => ({
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame
           screen="session"
-          topbar={{ type: "session", title: "Set up the docs server", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          topbar={{ type: "session", title: "Set up the docs server", project: "opencode", sandbox: false, checks: "none", inspector: false }}
           nav={sessionNav}
         >
           <RealMessagesLab document={permissionPendingDocument} permission request={request} />
@@ -759,7 +749,7 @@ export const RealPermission = {
       <LocationProvider directory={LAB_DIRECTORY}>
         <Frame
           screen="session"
-          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", mode: "chat", inspector: false }}
+          topbar={{ type: "session", title: "Update active Session status", project: "opencode", sandbox: false, checks: "none", inspector: false }}
           nav={sessionNav}
         >
           <RealMessagesLab document={permissionPendingDocument} permission />
@@ -771,7 +761,7 @@ export const RealPermission = {
 
 export const Kanban = {
   render: () => (
-    <Frame screen="board" topbar={{ type: "board", mode: "kanban" }} nav={sessionNav}>
+    <Frame screen="board" topbar={{ type: "title", text: "Kanban" }} nav={sessionNav} places={{ active: "kanban", waiting: 0 }}>
       <QuietBoard model={board} />
     </Frame>
   ),

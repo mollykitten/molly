@@ -31,7 +31,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
+import { useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody, selectedQuote, type QuietQuote } from "./body"
 import { useCommand } from "@/shell/commands/command"
 import "./real.css"
@@ -73,7 +73,6 @@ export function QuietSessionPanel(props: {
   const language = useLanguage()
   const server = useServer()
   const tabs = useTabs()
-  const quiet = useQuietLayout()
   const session = props.session
 
   // A counted key picks its singular or plural form by the count: "read 1 file", "read 2 files".
@@ -530,7 +529,6 @@ export function QuietSessionPanel(props: {
       : undefined,
     sandbox: false,
     checks: "none",
-    mode: "chat",
     inspector: props.sideOpen(),
     status: (
       <PluginSlot
@@ -538,7 +536,6 @@ export function QuietSessionPanel(props: {
         input={{ session: props.view(), screen: props.screen, active: true, compact: false }}
       />
     ),
-    onMode: (mode) => mode === "kanban" && quiet?.setBoard(true),
     onInspector: props.toggleSide,
   }))
 

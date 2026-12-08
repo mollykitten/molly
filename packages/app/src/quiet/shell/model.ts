@@ -122,8 +122,11 @@ export type QuietArchiveRow = { key: string; title: string; project: string; arc
 /** The Archive section at the foot of the list: folded, or open with its rows and the note in their place. */
 export type QuietArchive = { open: boolean; rows: readonly QuietArchiveRow[]; note?: "loading" | "empty" | "failed" }
 
-/** The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly learned. */
-export type QuietPlace = "inbox" | "automations" | "memory"
+/**
+ * The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly
+ * learned, and the board of all the work.
+ */
+export type QuietPlace = "inbox" | "automations" | "memory" | "kanban"
 
 /** The places in the sidebar: the one on screen, and how many sessions wait on the person (Inbox's count). */
 /** `waiting`: the sessions that wait on the person; `running`: those at work. The strip counts both on Inbox. */
@@ -247,8 +250,6 @@ export type QuietTopbarModel =
       suffix?: string
       action?: { label: string; onSelect: () => void }
     }
-  /** The board (08): the Chat/Kanban segment alone, centered. */
-  | { type: "board"; mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }
   /** A page of its own: the title, a muted suffix after it, and a note on the right ("Memory · Molly", "Last review 11:58"). */
   | { type: "page"; title: string; suffix: string; note?: string }
   | {
@@ -263,10 +264,8 @@ export type QuietTopbarModel =
       folders?: { count: number; names: string }
       sandbox: boolean
       checks: QuietChecks
-      mode: "chat" | "kanban"
       inspector: boolean
       /** Replaces the built-in sandbox and checks marks, e.g. the plugin slot of the header. */
       status?: JSX.Element
-      onMode?: (mode: "chat" | "kanban") => void
       onInspector?: () => void
     }
