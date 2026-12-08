@@ -138,7 +138,9 @@
 
 /* The sidebar's section is `qk-nav-section*`, never the page's `qk-section*` (kit.css): when they shared names, the sidebar's
    2px gap and 28px head reached every Section of a page, and its ellipsis cut a section's description mid-word. */
+/* The label and the mono count share the text's baseline; the chevron stays centered. */
 .q-root .qk-nav-section-label {
+  align-self: baseline;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -146,6 +148,7 @@
 }
 
 .q-root .qk-nav-section-count {
+  align-self: baseline;
   margin-inline-start: auto;
   padding-inline-end: var(--qk-s-1);
   font-family: var(--qk-font-mono);

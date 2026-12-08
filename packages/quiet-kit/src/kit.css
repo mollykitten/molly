@@ -1107,6 +1107,12 @@
   vertical-align: middle;
 }
 
+/* A small ghost button in a cell (a value that opens a choice) keeps its text on the column's edge under the header: its
+   padding and border hang into the gutter before it, as a sidebar row's hover does. The first column and end cells keep it. */
+.q-root .qk-table td:not(:first-child, [data-end]) > .qk-button[data-variant="ghost"][data-size="sm"]:first-child {
+  margin-inline-start: calc(-10px - 1px);
+}
+
 .q-root .qk-table th[data-end],
 .q-root .qk-table td[data-end] {
   text-align: right;
