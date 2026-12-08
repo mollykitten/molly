@@ -276,3 +276,19 @@ test("Settings → Projects lists the project, saves what its editor holds, and 
   await page.locator('[data-quiet="importFromClaude"]').click()
   await expect(page.getByRole("heading", { name: "Import from Claude Code", level: 1 })).toBeVisible()
 })
+
+test("a project group's menu in the sidebar opens Settings → Projects on that project", async ({ page }) => {
+  const fake = projects()
+  await mockWorkspace(page, { name: "Kit", directory: root, rpc: fake.rpc, sessions: [{ id: "ses_kit", title: "In the kit" }] })
+  await page.goto(sessionHref("ses_kit"))
+  await expectSessionTitle(page, "In the kit")
+
+  // The group's actions show while its heading is pointed at or holds the focus.
+  const group = page.locator('[data-quiet="group"]', { hasText: "Kit" })
+  await group.hover()
+  await group.getByRole("button", { name: "Section actions" }).click()
+  await page.getByRole("menuitem", { name: "Project settings…" }).click()
+
+  await expect(page.locator('[data-quiet="mainFolder"]')).toHaveText(root)
+  await expect(page.locator('[data-quiet="editor"]')).toContainText("Settings of Kit")
+})

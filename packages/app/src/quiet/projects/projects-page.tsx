@@ -5,7 +5,6 @@ import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
 import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 import { createProjectsData } from "./data"
-import { takeRequestedProject } from "./open"
 import { QuietProjects } from "./page"
 
 function Status(props: { failure?: string; retry?: () => void }) {
@@ -28,7 +27,7 @@ function Status(props: { failure?: string; retry?: () => void }) {
 }
 
 function ProjectsBody() {
-  const data = createProjectsData(takeRequestedProject())
+  const data = createProjectsData()
 
   return (
     <Show when={data.ready()} fallback={<Status failure={data.failure()} retry={data.retry} />}>

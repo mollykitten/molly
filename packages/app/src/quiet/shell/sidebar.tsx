@@ -2,6 +2,8 @@ import { Key } from "@solid-primitives/keyed"
 import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { relativeTime } from "@/automations/format"
 import { useLanguage } from "@/runtime/i18n/language"
+import { parseProjectKey } from "../adapter/project-key"
+import { requestProjectSettings } from "../projects/open"
 import {
   Button,
   IconButton,
@@ -85,6 +87,24 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
   const language = useLanguage()
   const side = () => props.actions.sidebar
 
+  // A project's settings, in Settings → Projects. Not for the legacy shared `global` group nor for the group of sessions
+  // whose project is gone; a folder without git has a project of its own and gets the item.
+  const projectSettings = () => {
+    const named = parseProjectKey(props.group.key)
+
+    if (!named || named.projectID === "global" || named.server === "missing") return []
+
+    return [
+      {
+        label: language.t("quiet.projects.place.settings"),
+        onSelect: () => {
+          requestProjectSettings(named.projectID)
+          props.actions.settings("projects")
+        },
+      },
+    ]
+  }
+
   // A section is renamed or removed; a project starts a session in it (what Home's list of projects did before).
   const menu = (actions: QuietSidebarActions) => {
     const label = language.t("quiet.sidebar.section.menu")
@@ -99,7 +119,7 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
       }
 
     if (props.group.kind === "project")
-      return { label, items: [{ label: language.t("quiet.sidebar.project.new"), onSelect: () => props.actions.openProject(props.group.key) }] }
+      return { label, items: [{ label: language.t("quiet.sidebar.project.new"), onSelect: () => props.actions.openProject(props.group.key) }, ...projectSettings()] }
 
     return undefined
   }

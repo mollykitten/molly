@@ -8,11 +8,12 @@ import { openClaudeImportAt } from "../claude-import/open"
 import { readStartFrom, writeStartFrom, type StartFrom } from "../location/last-place"
 import { projectsClient } from "./client"
 import { announceMigration } from "./migration"
+import { clearRequestedProject, requestedProject } from "./open"
 import type { ProjectsActions, ProjectsProps } from "./page"
 import { modelChoices } from "./view"
 
 /** Everything the Projects page shows, read from and written to the server's molly.projects RPC and its project list. */
-export function createProjectsData(open?: string) {
+export function createProjectsData() {
   const language = useLanguage()
   const t = language.t
   const platform = usePlatform()
@@ -112,7 +113,10 @@ export function createProjectsData(open?: string) {
     get canPick() {
       return platform.platform === "desktop"
     },
-    open,
+    get open() {
+      return requestedProject()
+    },
+    onOpened: clearRequestedProject,
     // Only the desktop app knows the Default Project; elsewhere new sessions start in the last place.
     get start() {
       return platform.defaultProjectDirectory ? start : undefined

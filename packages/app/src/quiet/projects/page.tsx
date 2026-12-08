@@ -1,4 +1,4 @@
-import { createSignal, For, Index, Match, Show, Switch as SwitchBlock } from "solid-js"
+import { createEffect, createSignal, For, Index, Match, on, Show, Switch as SwitchBlock } from "solid-js"
 import { MollyProjects } from "@opencode/schema/molly-projects"
 import { useLanguage } from "@/runtime/i18n/language"
 import { WarningIcon } from "@molly/quiet-kit/icons"
@@ -68,8 +68,10 @@ export type ProjectsProps = {
   /** The system's folder dialog exists (the desktop app); without it a path is typed. */
   canPick: boolean
   initial?: Mode
-  /** A project whose editor opens at once ("Project settings…" in the place popover). */
+  /** A project whose editor opens, at once or when it is asked for later ("Project settings…" in the place popover or the sidebar). */
   open?: string
+  /** The editor of `open` has opened: the ask is taken. */
+  onOpened?: () => void
   /** Where a new session starts; absent without the desktop app, which alone knows the Default Project. */
   start?: { value: StartFrom; onChange: (value: StartFrom) => void }
   actions: ProjectsActions
@@ -111,14 +113,7 @@ export function QuietProjects(props: ProjectsProps) {
 
   const rows = () => projectRows(props.list, props.known)
 
-  const opened = (): Mode => {
-    if (props.initial) return props.initial
-    const row = props.open ? rows().find((item) => item.projectID === props.open) : undefined
-
-    return row ? { type: "edit", form: formFromRow(row, props.list.defaults) } : { type: "list" }
-  }
-
-  const [mode, setMode] = createSignal<Mode>(opened())
+  const [mode, setMode] = createSignal<Mode>(props.initial ?? { type: "list" })
   const [busy, setBusy] = createSignal(false)
 
   // One write at a time; the buttons are disabled while it runs. A failure goes to the caller.
@@ -141,6 +136,18 @@ export function QuietProjects(props: ProjectsProps) {
 
     if (row) setMode({ type: "edit", form: formFromRow(row, props.list.defaults) })
   }
+
+  // A project asked for opens its editor, on the page's first view or later (the sidebar's menu while Settings is open).
+  createEffect(
+    on(
+      () => props.open,
+      (projectID) => {
+        if (!projectID) return
+        edit(projectID)
+        props.onOpened?.()
+      },
+    ),
+  )
 
   const editing = () => {
     const current = mode()
