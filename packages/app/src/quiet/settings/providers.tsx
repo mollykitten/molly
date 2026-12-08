@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js"
 import { providerNoteKey } from "@/providers/catalog/order"
 import { useLanguage } from "@/runtime/i18n/language"
-import { Button, Card, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
+import { Button, Card, Confirm, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
 import "./providers.css"
 
@@ -161,6 +161,8 @@ function wayLabel(line: ConnectedLine, account: AccountLine) {
 
 function ConnectedRows(props: { line: ConnectedLine } & ProvidersProps) {
   const t = useLanguage().t
+  // The account whose Disconnect is asking for a confirmation.
+  const [asking, setAsking] = createSignal<string>()
 
   // One row per way a provider is connected; the first carries its name and its models.
   const ways = () => [
@@ -222,20 +224,40 @@ function ConnectedRows(props: { line: ConnectedLine } & ProvidersProps) {
           </Td>
           <Td end>
             <Show when={way.type === "account" ? way : undefined}>
-              {(account) => (
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={!!props.busy}
-                  aria-label={t("quiet.providers.disconnect.label", {
-                    provider: props.line.name,
-                    account: account().label,
-                  })}
-                  onClick={() => void props.actions.disconnect(props.line.id, account().id)}
-                >
-                  {t("quiet.providers.disconnect")}
-                </Button>
-              )}
+              {(account) => {
+                const names = () => ({ provider: props.line.name, account: account().label })
+
+                // A quiet button at rest, like Extensions' Remove; the red answer is in the kit's Confirm, where Cancel has the
+                // focus. A question in the row itself would widen the action column and push the table's other columns.
+                return (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!!props.busy}
+                      aria-label={t("quiet.providers.disconnect.label", names())}
+                      onClick={() => setAsking(account().id)}
+                    >
+                      {t("quiet.providers.disconnect")}
+                    </Button>
+                    <Confirm
+                      open={asking() === account().id}
+                      // named as the row says it ("Claude Code login", "Work key"), not "Claude Agent (Claude Agent)"
+                      title={t("quiet.providers.disconnect.ask", { provider: props.line.name, account: wayLabel(props.line, account()) })}
+                      confirmLabel={t("quiet.providers.disconnect")}
+                      cancelLabel={t("quiet.providers.cancel")}
+                      danger
+                      quiet="providerDisconnect"
+                      confirmQuiet="providerDisconnectConfirm"
+                      onCancel={() => setAsking(undefined)}
+                      onConfirm={() => {
+                        setAsking(undefined)
+                        void props.actions.disconnect(props.line.id, account().id)
+                      }}
+                    />
+                  </>
+                )
+              }}
             </Show>
           </Td>
         </tr>

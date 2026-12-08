@@ -848,6 +848,8 @@ export const dict = {
   "quiet.providers.connect.label": "Connect {{provider}}",
   "quiet.providers.disconnect": "Disconnect",
   "quiet.providers.disconnect.label": "Disconnect {{provider}} ({{account}})",
+  "quiet.providers.disconnect.ask": "Disconnect {{provider}} ({{account}})?",
+  "quiet.providers.cancel": "Cancel",
   "quiet.providers.key.label": "{{provider}} API key",
   "quiet.providers.key.save": "Save key",
   "quiet.providers.key.show": "Show",
