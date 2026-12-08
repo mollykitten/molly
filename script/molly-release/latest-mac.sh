@@ -32,8 +32,10 @@ sha512: $sha512
 releaseDate: '$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'
 EOF
 
-# A literal block scalar: every line indented by two spaces, blank lines left empty, the final newline stripped.
+# A literal block scalar: every line indented by two spaces, blank lines left empty, the final newline stripped. The
+# explicit indentation indicator (2) keeps notes whose first line starts with spaces valid: without it YAML takes the
+# indentation from that line.
 if [ -n "$notes" ] && [ -f "$notes" ]; then
-  echo "releaseNotes: |-" >> "$feed"
+  echo "releaseNotes: |2-" >> "$feed"
   sed -e 's/^/  /' -e 's/^ *$//' "$notes" >> "$feed"
 fi

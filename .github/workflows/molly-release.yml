@@ -102,7 +102,13 @@ jobs:
           else
             version="${INPUT_VERSION:-0.0.0-ci.$RUN_NUMBER}"
           fi
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$ ]]; then
+          # No build metadata (+...): electron-updater's semver comparison ignores it, so 0.4.0+2 would never update
+          # 0.4.0, and the + would end up in the update feed's file names and download URLs.
+          if [[ "$version" == *+* ]]; then
+            echo "::error::'$version' carries build metadata (+...). electron-updater ignores it when comparing versions and it would end up in the release file names; use a version like 0.4.1 or 0.4.1-rc.1"
+            exit 1
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$version' is not a version like 0.1.0 or 0.2.0-rc.1 (a tag must be molly-v<version>)"
             exit 1
           fi
@@ -296,8 +302,9 @@ jobs:
           grep -qx "path: $zip" latest-mac.yml
           cd ..
           # The update feed: electron-updater reads latest-mac.yml and downloads the zip, or only its changed blocks.
-          # Only a signed build carries it. Squirrel.Mac refuses an unsigned update, so an unsigned draft published by
-          # mistake would make every installed app fail its update instead of seeing nothing.
+          # Only a signed build carries it: Squirrel.Mac refuses an unsigned update. Leaving the feed out does not make an
+          # unsigned draft harmless, though: published, it becomes the latest release, and every installed app's update
+          # check then fails (no latest-mac.yml in it) until the next signed release is published.
           keep=("$dmg" "$dmg.sha256")
           [ "$STATE" = signed ] && keep+=("$zip" "$zip.blockmap" latest-mac.yml)
           files=("${keep[@]/#/dmg/}")
@@ -346,5 +353,7 @@ jobs:
               echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` and the update feed (\`$zip\`, its blockmap, \`latest-mac.yml\`). Review it and publish it on GitHub: installed apps update once it is published."
             else
               echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` only. The build is unsigned, so the draft has **no update feed** (no zip, blockmap or \`latest-mac.yml\`): installed apps cannot update from it."
+              echo
+              echo "**Do not publish it.** Published, it becomes the latest release and every installed app's update check fails (no \`latest-mac.yml\`) until the next signed release."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,12 @@
 const LIMIT = 1500
 
-/** Turns the release notes of an update feed (GitHub's are HTML) into plain text for a dialog, at most ~1500 characters. */
+// Only these tags are taken for HTML; any other `<…>` (`a < b`, `<version>`) is text.
+const TAG = /<\/?(?:p|br|li|ul|ol|div|h[1-6]|a|strong|em|b|i|code|pre|span|blockquote|hr|img)(?:\s[^>]*)?\/?>/gi
+
+/**
+ * Turns the release notes of an update feed into plain text for a dialog, at most ~1500 characters. Molly's feed carries
+ * markdown, GitHub's atom feed HTML.
+ */
 export function feedNotesText(
   notes: string | { readonly version: string; readonly note: string | null }[] | null | undefined,
 ) {
@@ -9,9 +15,17 @@ export function feedNotesText(
     : (notes ?? "")
 
   const text = html
-    .replace(/<br\s*\/?>|<\/(p|li|div|ul|ol|h[1-6])>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<[^>]*>/g, "")
+    .replace(/<br\s*\/?>|<\/(p|li|div|ul|ol|h[1-6]|pre|blockquote)>/gi, "\n")
+    .replace(/<li(?:\s[^>]*)?>/gi, "• ")
+    .replace(TAG, "")
+    .replace(/^```.*$/gm, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[ \t]*[-*+][ \t]+/gm, "• ")
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__/g, "$1$2")
+    .replace(/\*(?!\s)([^*\n]+?)(?<!\s)\*/g, "$1")
+    .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/gm, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')

@@ -68,7 +68,10 @@ case "$(uname -m)" in
   x86_64) arch=x64 ;;
   *) die "unsupported CPU: $(uname -m)" ;;
 esac
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$ ]] || die "--version must look like 0.1.0 or 0.2.0-rc.1, got '$version'"
+# No build metadata (+...): semver ignores it when electron-updater compares versions, so 0.4.0+2 would never update
+# 0.4.0, and the + would end up in the file names and download URLs of the update feed.
+[[ "$version" != *+* ]] || die "--version must not carry build metadata (+...): electron-updater ignores it when comparing versions and it would end up in the file names; got '$version'"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || die "--version must look like 0.1.0 or 0.2.0-rc.1, got '$version'"
 [ -n "$out" ] || out="$root/dist/molly-release/$version"
 mkdir -p "$out"
 out="$(cd "$out" && pwd -P)"
