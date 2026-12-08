@@ -1,6 +1,8 @@
 // View models of the Quiet session view (screens 06 and 07). The components render these; the adapter builds them from
 // upstream messages, tools and requests, and the fixture from the mockups' sample content.
 
+import type { PromptAttachment } from "@opencode/client/promise"
+
 export type Tone = "muted" | "accent" | "del"
 
 /** A run of text with an optional tone, e.g. `+6` in the accent color. */
@@ -237,8 +239,18 @@ export type QuietBlock =
   | { type: "waiting"; label: string }
 
 export type QuietTurn =
-  /** `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. */
-  | { type: "user"; id: string; text: string; via?: string; rewind?: { label: string; onSelect: () => void } }
+  /**
+   * `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. `images` are the
+   * images the person attached, shown in the bubble over its text; a message may have images and no text.
+   */
+  | {
+      type: "user"
+      id: string
+      text: string
+      images?: readonly PromptAttachment[]
+      via?: string
+      rewind?: { label: string; onSelect: () => void }
+    }
   | { type: "assistant"; id: string; blocks: readonly QuietBlock[]; stats?: QuietTurnStats }
 
 /**

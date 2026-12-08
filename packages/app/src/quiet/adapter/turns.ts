@@ -1,7 +1,13 @@
 // Pure mapper from upstream session messages to the Quiet conversation view models (screens 06 and 07).
 // No Solid, no i18n runtime: the caller passes `t` and the expanded/toggle state.
 import { Option, Schema } from "effect"
-import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
+import type {
+  PromptAttachment,
+  SessionMessageAssistantTool,
+  SessionMessageInfo,
+  SessionMessageShell,
+} from "@opencode/client/promise"
+import { attached } from "@opencode/session-ui/message-file"
 import { readPromptPresentation } from "@/composer/comment-note"
 import type {
   QuietBlock,
@@ -1053,8 +1059,13 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
       turn = []
       opened = message.time.created
 
-      if (message.text.trim()) {
+      // SAFETY: opted-in reads leave stored files as `media:` refs, a PromptAttachment variant the generated message type does not list.
+      const images = ((message.files ?? []) as PromptAttachment[]).filter((file) => attached(file) && file.mime.startsWith("image/"))
+
+      if (message.text.trim() || images.length > 0) {
         const turn: Extract<QuietTurn, { type: "user" }> = { type: "user", id: message.id, text: userText(message) }
+
+        if (images.length > 0) turn.images = images
 
         // A reply button of the next-step box is sent as the person's message; the bubble says it was a button.
         if (input.buttonMark && isButtonReply(message.metadata)) turn.via = input.buttonMark

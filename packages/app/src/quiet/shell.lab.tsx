@@ -12,6 +12,7 @@ import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
 import { QuietNewSession } from "@/new-session/quiet/screen"
+import { DataProvider } from "@opencode/session-ui/context"
 import { activePermissionRequest, editThenTestDocument, permissionPendingDocument } from "@opencode/session-ui/lab"
 import { quietApproval } from "./adapter/approval"
 import { buildQuietTurns, COUNTED_KEYS, type QuietTurnKey } from "./adapter/turns"
@@ -26,7 +27,7 @@ import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
 import type { QuietNav } from "./shell/model"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
-import { focusTurns, inspector, livePhase, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
+import { focusTurns, imageTurns, inspector, livePhase, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
 import { installMarkdownMedia } from "@/runtime/markdown-media"
 import { markdownStream, markdownStreamTurns, markdownTurns } from "./fixture/markdown"
 import { QuietSessionBody } from "./session/body"
@@ -309,6 +310,34 @@ export const Session = {
         >
           <SessionLab focus={false} />
         </Frame>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// Images the person attached, in their bubbles: one beside the text, two on their own. The app renders the timeline inside
+// session-ui's data provider, which reads stored images; these carry their bytes.
+export const SessionImages = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <DataProvider directory={LAB_DIRECTORY} data={{ session: [], session_status: {}, session_diff: {} }}>
+          <Frame
+            screen="session"
+            topbar={{
+              type: "session",
+              title: sessionTitle,
+              project: sessionProject,
+              sandbox: true,
+              checks: "pending",
+              mode: "chat",
+              inspector: false,
+            }}
+            nav={sessionNav}
+          >
+            <SessionLab focus={false} turns={imageTurns} />
+          </Frame>
+        </DataProvider>
       </LocationProvider>
     </DialogLabRuntime>
   ),

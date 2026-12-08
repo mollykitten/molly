@@ -129,6 +129,25 @@ describe("buildQuietTurns", () => {
     ])
   })
 
+  test("a message's attached images go into its bubble, and an image alone still makes one", () => {
+    const png = { data: "iVBORw0KGgo=", mime: "image/png", source: { type: "inline" as const }, name: "screen.png" } satisfies Part
+    const stored = { uri: "media:abc", mime: "image/jpeg", source: { type: "inline" as const } } satisfies Part
+    const path = { data: "", mime: "text/plain", source: { type: "uri", uri: "file:///repo/notes.txt" }, name: "notes.txt" } satisfies Part
+    const text = { data: "aGk=", mime: "text/plain", source: { type: "inline" }, name: "log.txt" } satisfies Part
+    const mention = { ...png, mention: { start: 0, end: 4 } } satisfies Part
+
+    const turns = build([
+      { ...user("u1", "what is this?"), files: [png, path, text, mention] },
+      { ...user("u2", ""), files: [stored] },
+      { ...user("u3", "   "), files: [path] },
+    ])
+
+    expect(turns).toEqual([
+      { type: "user", id: "u1", text: "what is this?", images: [png] },
+      { type: "user", id: "u2", text: "", images: [stored] },
+    ])
+  })
+
   test("settled reasoning is not drawn, and so are empty turns and non-conversation messages", () => {
     const turns = build([
       { id: "s1", type: "synthetic", text: "x", time: { created: 1 } },

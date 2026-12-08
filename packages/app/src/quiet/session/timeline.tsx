@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
+import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon, WarningIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Bubble,
@@ -46,7 +46,13 @@ import type {
   QuietTurnStats,
   Segment,
 } from "./model"
+import type { PromptAttachment } from "@opencode/client/promise"
+import { createAttachmentMedia } from "@opencode/session-ui/attachment-media"
+import { resolveAttachmentMediaTarget } from "@opencode/session-ui/attachment-media-machine"
+import { useData } from "@opencode/session-ui/context"
 import { createCopyFeedback, writeClipboard } from "@opencode/session-ui/copy"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { ImagePreview } from "@opencode/ui/image-preview"
 import { showToast } from "@/shell/notifications/toast"
 import { turnLive, turnText } from "./copy"
 import { QuietMarkdown } from "./markdown"
@@ -162,9 +168,109 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
         </>
       }
     >
-      {props.turn.text}
+      <Show when={props.turn.images}>
+        {(images) => <UserImages images={images()} text={!!props.turn.text.trim()} />}
+      </Show>
+      <Show when={props.turn.text.trim()}>{props.turn.text}</Show>
     </Bubble>
   )
+}
+
+/** The longest side of a message's only image, in CSS pixels: a larger one shrinks to it, a smaller one keeps its size. */
+const IMAGE_SIDE = 240
+
+/**
+ * The images attached to the person's message, over its text: one in its own proportions, two or more as square tiles of
+ * a grid. Each box has its size before the image loads, so the row does not move when it arrives.
+ */
+function UserImages(props: { images: readonly PromptAttachment[]; text: boolean }) {
+  return (
+    <div
+      class="q-user-images"
+      data-columns={Math.min(props.images.length, 3)}
+      data-text={props.text ? "" : undefined}
+    >
+      <Index each={props.images}>{(file) => <UserImage file={file()} single={props.images.length === 1} />}</Index>
+    </div>
+  )
+}
+
+/**
+ * One attached image: a button that opens it in the image preview. A stored image the host reads shows an empty tile while
+ * it loads, and a warning that reads it again when the read failed.
+ */
+function UserImage(props: { file: PromptAttachment; single: boolean }) {
+  const language = useLanguage()
+  const data = useData()
+  const dialog = useDialog()
+
+  const target = createMemo(() =>
+    resolveAttachmentMediaTarget(props.file, { peekMedia: data.peekMedia, hasReader: !!data.readMedia }),
+  )
+
+  const media = createAttachmentMedia(target)
+  const name = () => props.file.name ?? language.t("ui.message.attachment.alt")
+  const size = () => (props.single ? imageSize(props.file) : undefined)
+
+  return (
+    <Switch
+      fallback={
+        <span
+          class="q-user-image"
+          data-state={media.view().status}
+          style={size()}
+          role="img"
+          aria-label={
+            media.view().status === "failed"
+              ? language.t("ui.fileMedia.state.error", { kind: language.t("ui.fileMedia.kind.image") })
+              : name()
+          }
+        />
+      }
+    >
+      <Match when={media.view().src}>
+        {(src) => (
+          <button
+            type="button"
+            class="q-user-image"
+            style={size()}
+            aria-label={name()}
+            onClick={(event) => {
+              const origin = event.currentTarget
+              dialog.show(() => <ImagePreview src={src()} alt={name()} origin={origin} />)
+            }}
+          >
+            <img src={src()} alt="" draggable={false} />
+          </button>
+        )}
+      </Match>
+      <Match when={media.view().canRetry}>
+        <button
+          type="button"
+          class="q-user-image"
+          data-state="failed"
+          style={size()}
+          aria-label={language.t("quiet.message.imageRetry")}
+          title={language.t("quiet.message.imageRetry")}
+          onClick={() => media.retry()}
+        >
+          <WarningIcon size={16} />
+        </button>
+      </Match>
+    </Switch>
+  )
+}
+
+/** The box of a message's only image: its own proportions within `IMAGE_SIDE`, or a 4:3 box when the size is unknown. */
+function imageSize(file: PromptAttachment) {
+  const width = "width" in file ? file.width : undefined
+  const height = "height" in file ? file.height : undefined
+
+  if (!width || !height) return { width: `${IMAGE_SIDE}px`, height: `${(IMAGE_SIDE * 3) / 4}px` }
+
+  const scale = Math.min(1, IMAGE_SIDE / Math.max(width, height))
+
+  return { width: `${Math.round(width * scale)}px`, height: `${Math.round(height * scale)}px` }
 }
 
 /**
