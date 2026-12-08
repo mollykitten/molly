@@ -847,6 +847,12 @@
   width: 52px;
 }
 
+/* as wide as the bar's IconButton (36, `.qk-icon-button`) */
+.q-root .qk-topbar-hold {
+  flex: none;
+  width: 36px;
+}
+
 /* Narrow windows (the main window is at least 420px wide): the bar tightens, the title takes one line, the parts that can wait go. */
 @media (max-width: 767px) {
   .q-root .qk-topbar {

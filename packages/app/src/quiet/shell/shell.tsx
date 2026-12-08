@@ -16,6 +16,7 @@ import {
   StatusText,
   TopBar,
   TopBarEnd,
+  TopBarHold,
   TopBarMuted,
   TopBarNote,
   TopBarSpacer,
@@ -210,10 +211,11 @@ function QuietTopbar(props: {
   const language = useLanguage()
   const home = () => props.screen === "home"
 
+  // One height on every screen (not the artboard 03's compact 40 on Home): the sidebar under the bar starts at one y, so
+  // "New session" stays where it is when a session opens.
   return (
     <TopBar
       variant={props.model.type}
-      compact={home()}
       roomy={home()}
       mono={home()}
       wrap={props.screen === "settings"}
@@ -264,9 +266,10 @@ function QuietTopbar(props: {
         <Match when={narrow(props.model, "board")}>
           {(model) => (
             <>
+              {/* Where it is on a session: at the end, before the inspector's room, so pressing Kanban leaves it under the pointer. */}
               <TopBarSpacer />
               <ModeSegment mode={model().mode} onMode={model().onMode} />
-              <TopBarSpacer />
+              <TopBarHold />
             </>
           )}
         </Match>

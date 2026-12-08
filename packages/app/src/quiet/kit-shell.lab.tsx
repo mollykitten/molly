@@ -25,6 +25,7 @@ import {
   Text,
   TopBar,
   TopBarEnd,
+  TopBarHold,
   TopBarMuted,
   TopBarNote,
   TopBarSpacer,
@@ -426,7 +427,7 @@ function TopBars() {
           <TopBarWindow emulate />
           <TopBarSpacer />
           {modes()}
-          <TopBarSpacer />
+          <TopBarHold />
         </TopBar>
       </div>
       <div style={frame()}>
