@@ -25,6 +25,7 @@ export const designTurns: readonly QuietTurn[] = [
       { type: "row", label: "design", detail: ["resolve comment 2 ", { text: "· button contrast 4.6:1", tone: "muted" }] },
       { type: "text", segments: ["Comment 1 is still open. Select it in the canvas and send it when you are ready."] },
     ],
+    stats: { outcome: "done", startedAt: 0, endedAt: 23_000, tokens: 960 },
   },
 ]
 

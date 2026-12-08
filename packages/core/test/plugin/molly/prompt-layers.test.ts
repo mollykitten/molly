@@ -7,6 +7,7 @@ import { description as sessionDescriptions } from "@molly/plugin-team/sessions"
 import { CodeModeTool } from "@opencode/core/codemode/tool"
 import { WRAP_UP_DESCRIPTION } from "@opencode/core/plugin/molly/git"
 import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
+import { MollyPromptBlocks } from "@opencode/core/plugin/molly/prompt-blocks"
 import { description as docsDescription } from "@opencode/core/plugin/molly/docs"
 import { MollyHome } from "@opencode/core/plugin/molly/home"
 import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
@@ -19,7 +20,8 @@ import { SAMPLE_USER_INSTRUCTIONS, build, dump, host, systemText } from "./promp
 /**
  * The whole system prompt of Molly's default agent, as a normal provider (OpenRouter) and as the Claude Agent provider
  * receive it, with the user's own instructions written the way a Claude Code user writes them. The snapshots are the
- * texts themselves; the checks below say what must never be in them.
+ * texts themselves (for Claude Agent, the text appended to Claude Code's preset); the checks below say what must never
+ * be in them.
  *
  * `MOLLY_PROMPT_DUMP=<dir> bun run test prompt-layers` writes both prompts with their tool descriptions for reading.
  */
@@ -45,9 +47,9 @@ function own(text: string) {
   return text.slice(0, start) + text.slice(end + "tell the user when it is missing.".length)
 }
 
-function problems(text: string) {
+function problems(text: string, forbidden = FORBIDDEN) {
   const mine = own(text)
-  const found = FORBIDDEN.flatMap((pattern) => {
+  const found = forbidden.flatMap((pattern) => {
     const match = pattern.exec(mine)
     return match ? [`forbidden ${pattern}: …${mine.slice(Math.max(0, match.index - 40), match.index + 40)}…`] : []
   })
@@ -87,12 +89,20 @@ const environment = Effect.gen(function* () {
   return { facts, stable }
 })
 
-function claudePrompt(event: SessionHooks["context"]) {
+/** What Claude Agent appends to Claude Code's preset. */
+function claudeAppend(event: SessionHooks["context"]) {
   const system = ClaudeSystemPrompt.chat([{ role: "system", content: systemText(event) }])
-  if (typeof system !== "object" || Array.isArray(system) || system.type !== "custom")
-    throw new Error("not a custom prompt")
-  return String(system.prompt)
+  if (typeof system !== "object" || Array.isArray(system) || system.type !== "preset") throw new Error("not the preset")
+  expect(system).toMatchObject({ preset: "claude_code", snapshot: false })
+  return String(system.append)
 }
+
+/** On the preset Molly's text may name Claude Code, which is the harness there, but only in the identity block. */
+const FORBIDDEN_ON_PRESET = FORBIDDEN.filter((pattern) => pattern.source !== "Claude Code")
+
+/** A block's text on a base. */
+const blockText = (id: string, base: MollyPromptBlocks.Base) =>
+  MollyPromptBlocks.text(MollyPromptBlocks.BLOCKS.find((item) => item.id === id)!, { base })!
 
 const claudeTools = (event: SessionHooks["context"]) =>
   Object.entries(event.tools).map(
@@ -125,6 +135,8 @@ describe("prompt layers", () => {
       dump("openrouter.txt", [["system", system], ...tools.map(([name, text]) => [`tool ${name}`, text] as const)])
 
       const { stable } = yield* environment
+      // Molly's own base: every block of base.md, in order.
+      expect(system).toStartWith(MollyPromptBlocks.assemble({ base: "molly" }) + "\n\n")
       expect(problems(system)).toEqual([])
       for (const [name, text] of tools) expect(problems(text), name).toEqual([])
       for (const id of TeamRoles.team) expect(system, id).toContain(`- ${id}: `)
@@ -136,7 +148,7 @@ describe("prompt layers", () => {
     }),
   )
 
-  it.effect("the Claude Agent provider gets the same prompt as a custom prompt, and every role under the cut", () =>
+  it.effect("the Claude Agent provider appends only Molly's blocks for the preset, and every role fits under the cut", () =>
     Effect.gen(function* () {
       const agents = yield* host()
       const event = yield* build({
@@ -145,36 +157,69 @@ describe("prompt layers", () => {
         modelID: "claude-sonnet-4-5",
         user: SAMPLE_USER_INSTRUCTIONS,
       })
-      const open = yield* build({
-        agents,
-        providerID: "openrouter",
-        modelID: "anthropic/claude-sonnet-4.5",
-        user: SAMPLE_USER_INSTRUCTIONS,
-      })
-      const prompt = claudePrompt(event)
+      const append = claudeAppend(event)
       const tools = claudeTools(event)
       dump("claude-agent.txt", [
-        ["system (custom prompt; the claude program adds its own one-line Agent SDK identity in front)", prompt],
+        ["system (appended to Claude Code's claude_code preset)", append],
         ...tools.map(([name, text]) => [`tool ${name}`, text] as const),
       ])
 
-      // One identity layer: the very text a normal provider gets, but for the block that names the model.
-      const model = (text: string) => text.replace(/# Your Model\n(- .*\n?)+/, "# Your Model\n")
-      expect(model(prompt)).toBe(model(systemText(open)))
-      expect(prompt).toContain("- Provider ID: claude-agent")
-      expect(prompt).toStartWith("# Who you are\n\nYou are Molly")
-      // The date, the working directory and the platform reach Claude: the claude program adds none of its own.
+      // Molly's blocks for the preset come first, in their fixed order, then the parts every provider gets.
+      expect(append).toStartWith(MollyPromptBlocks.assemble({ base: "claude_code" }) + "\n\n")
+      expect(append).toStartWith("# Working inside Molly\n\nYou work as Molly")
+      for (const id of MollyPromptBlocks.included({ base: "claude_code" }))
+        expect(append, id).toContain(blockText(id, "claude_code"))
+      // A block the preset covers is left out: not even its opening line is there.
+      for (const item of MollyPromptBlocks.BLOCKS.filter((item) => item.claudeCode === "off")) {
+        const opening = blockText(item.id, "molly")
+          .split("\n")
+          .find((line) => line.trim())!
+        expect(append, item.id).not.toContain(opening)
+      }
+      expect(append).toContain("- Provider ID: claude-agent")
+      expect(append).toContain("<user_instructions")
+      for (const id of TeamRoles.team) expect(append, id).toContain(`- ${id}: `)
+      // Claude Code writes the date and the environment itself, so Molly's copies stay out.
       const { facts, stable } = yield* environment
-      for (const [name, fact] of Object.entries(facts)) expect(prompt, name).toContain(fact)
-      expect(stable(prompt)).toContain("<env>\n  Working directory: $WORKDIR\n")
-      expect(problems(prompt)).toEqual([])
+      for (const [name, fact] of Object.entries(facts)) expect(append, name).not.toContain(fact.trim())
+      expect(append).not.toContain("<env>")
+      expect(problems(append, FORBIDDEN_ON_PRESET)).toEqual([])
+      expect(own(append).match(/Claude Code/g)).toHaveLength(1)
       for (const [name, text] of tools) expect(problems(text), name).toEqual([])
       for (const [name] of tools) expect(name).toStartWith("mcp__molly__")
       const subagent = tools.find(([name]) => name === "mcp__molly__subagent")?.[1] ?? ""
       expect(subagent.length).toBeLessThanOrEqual(ToolNames.DESCRIPTION_LIMIT)
       for (const id of TeamRoles.team) expect(subagent, id).toContain(`- ${id}:`)
       expect(subagent).toContain("does not block")
-      expect(stable(prompt)).toMatchSnapshot()
+      expect(stable(append)).toMatchSnapshot()
+    }),
+  )
+
+  // The model optimizers write a whole agent prompt into the first part for a Claude model. On the preset it must not
+  // reach the appended text, also where Molly's prompt does not replace it (a generate branch, or Molly's prompts off).
+  it.effect("on the preset no stock or optimizer base prompt is appended, whatever the request kind", () =>
+    Effect.gen(function* () {
+      const agents = yield* host()
+      const input = { agents, providerID: "claude-agent", modelID: "claude-sonnet-4-5" }
+      expect((yield* build({ ...input, kind: "generate" })).system[0]?.text).toBe("")
+      const compaction = yield* build({ ...input, kind: "compaction" })
+      expect(compaction.system[0]?.text).toBe(MollyPromptPlugin.texts.compaction.trimEnd())
+      const before = process.env.MOLLY_PROMPT
+      process.env.MOLLY_PROMPT = "0"
+      try {
+        expect((yield* build(input)).system[0]?.text).toBe("")
+      } finally {
+        if (before === undefined) delete process.env.MOLLY_PROMPT
+        else process.env.MOLLY_PROMPT = before
+      }
+      // Another provider keeps its base on every kind, as before.
+      const other = yield* build({
+        ...input,
+        providerID: "openrouter",
+        modelID: "anthropic/claude-sonnet-4.5",
+        kind: "generate",
+      })
+      expect(other.system[0]?.text.length).toBeGreaterThan(0)
     }),
   )
 

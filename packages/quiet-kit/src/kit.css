@@ -187,6 +187,12 @@
   color: var(--link-h);
 }
 
+/* An address inside running text: the size of the text around it, and a long one breaks instead of widening the column. */
+.q-root .qk-link[data-inline] {
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
 .q-root .qk-link:disabled,
 .q-root .qk-link[aria-disabled="true"] {
   opacity: 0.5;

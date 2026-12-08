@@ -9,6 +9,7 @@ import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/clau
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
 import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
+import { ClaudeSystemParts } from "@opencode/core/plugin/provider/claude-agent/system-parts"
 import { Credential } from "@opencode/core/credential"
 import { Database } from "@opencode/core/database/database"
 import { Environment } from "@opencode/core/environment/index"
@@ -664,6 +665,12 @@ describe("ClaudeAgentPlugin session hooks", () => {
     return yield* sessions.create({ location: { directory: location.directory } })
   })
 
+  // molly: Claude Agent's system-part hooks are a plugin of their own, registered after the model optimizers.
+  const addSystemParts = Effect.gen(function* () {
+    const host = yield* PluginHost.make(yield* Plugin.Service, ClaudeSystemParts.Plugin.id)
+    yield* ClaudeSystemParts.Plugin.effect(host)
+  })
+
   const addAgents = Effect.gen(function* () {
     const agents = yield* Agent.Service
     yield* agents.transform((editor) => {
@@ -733,21 +740,56 @@ describe("ClaudeAgentPlugin session hooks", () => {
     }),
   )
 
-  // molly: Claude gets the session's whole system text as a custom prompt (language-model/system-prompt.ts), so the
-  // provider's hooks leave the system parts alone, the date and environment included.
-  it.live("leaves the session's system parts to the model on every kind of request", () =>
+  // molly: the session's system parts are appended to Claude Code's preset. The stock base part would clash with it, so it
+  // is emptied (Molly's prompt plugin writes its blocks for the preset there later); an agent's own `system` stays.
+  it.live("empties the stock base part on every kind of request, and keeps an agent's own system", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      yield* addSystemParts
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
       for (const kind of ["context", "generate", "compaction"] as const) {
-        const event = hookEvent(session.id, "reviewer")
-        event.system = [SystemPart.make("MOLLY-PROMPT"), SystemPart.make("DATE"), SystemPart.make("ENVIRONMENT")]
-        const after = yield* hooks.trigger("session", kind, event)
-        expect(after.system.map((part) => part.text)).toEqual(["MOLLY-PROMPT", "DATE", "ENVIRONMENT"])
-        expect(Object.keys(after.options).filter((key) => key.startsWith("claudeCode"))).toEqual([])
+        const stock = hookEvent(session.id, "build")
+        stock.system = [SystemPart.make("STOCK-PROMPT"), SystemPart.make("ROLE")]
+        const built = yield* hooks.trigger("session", kind, stock)
+        expect(built.system.map((part) => part.text)).toEqual(["", "ROLE"])
+        const own = hookEvent(session.id, "reviewer")
+        own.system = [SystemPart.make("You review code."), SystemPart.make("ROLE")]
+        const reviewed = yield* hooks.trigger("session", kind, own)
+        expect(reviewed.system.map((part) => part.text)).toEqual(["You review code.", "ROLE"])
+        expect(Object.keys(reviewed.options).filter((key) => key.startsWith("claudeCode"))).toEqual([])
       }
+    }),
+  )
+
+  it.live("takes out the date and environment Claude Code writes itself, keeping what a plugin added after them", () =>
+    Effect.gen(function* () {
+      yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
+      yield* addSystemParts
+      yield* addAgents
+      const hooks = yield* PluginHooks.Service
+      const event = hookEvent((yield* newSession).id, "reviewer")
+      const instructions = [
+        { key: "core/skill-guidance", text: "SKILLS" },
+        { key: "core/date", text: "DATE" },
+        { key: "core/environment", text: "ENVIRONMENT" },
+        { key: "api/deploy-target", text: "ENTRY" },
+      ]
+      event.system = [
+        SystemPart.make("You review code."),
+        {
+          ...SystemPart.make(instructions.map((item) => item.text).join("\n\n") + "\n\nLINKS-GUIDANCE"),
+          metadata: { experimental: { instructions } },
+        },
+        SystemPart.make("PLUGIN-PART"),
+      ]
+      const context = yield* hooks.trigger("session", "context", event)
+      expect(context.system.map((part) => part.text)).toEqual([
+        "You review code.",
+        "SKILLS\n\nENTRY\n\nLINKS-GUIDANCE",
+        "PLUGIN-PART",
+      ])
     }),
   )
 

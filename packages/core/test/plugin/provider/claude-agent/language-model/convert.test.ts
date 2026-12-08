@@ -65,7 +65,7 @@ describe("Claude conversions", () => {
       },
       { role: "user", content: [{ type: "text", text: "Follow-up" }] },
     ]
-    expect(ClaudeSystemPrompt.utility(prompt)).toBe("Summarize this conversation.\n\nUse one sentence.")
+    expect(ClaudeSystemPrompt.utility(prompt).append).toEndWith("\n\nSummarize this conversation.\n\nUse one sentence.")
     expect(ConvertToClaudeMessage.content(prompt)).toEqual([
       { type: "text", text: "<user>" },
       { type: "text", text: "First question" },

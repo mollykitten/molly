@@ -1,18 +1,17 @@
-import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js"
+import { Show, onCleanup, onMount, type JSX } from "solid-js"
 import {
   Button,
   ComposerFrame,
   createMessageRoving,
   ProgressHairline,
   SelectionToolbar,
-  TurnStatus,
-  thousands,
+  TurnAnnounce,
   watchIconSwap,
 } from "@molly/quiet-kit"
 import { QuoteIcon } from "@molly/quiet-kit/icons"
 import { useLanguage } from "@/runtime/i18n/language"
-import { QuietTimeline, Seconds } from "./timeline"
-import type { QuietTurn, QuietTurnStatus } from "./model"
+import { QuietTimeline } from "./timeline"
+import type { QuietTurn } from "./model"
 import "../composer.css"
 import "./session.css"
 
@@ -55,8 +54,11 @@ export function selectedQuote() {
  */
 export function QuietSessionBody(props: {
   turns: readonly QuietTurn[]
-  /** The line over the composer: what the turn does now, or that it is done. None before the first turn. */
-  status?: QuietTurnStatus
+  /**
+   * The phase of the turn a screen reader hears (working, writing the reply, how it ended); nothing of it is on screen. What the
+   * turn does is in the conversation, its seconds and tokens under the reply. None before the first turn.
+   */
+  phase?: string
   /** The agent works: the composer's top edge runs. */
   working?: boolean
   composer: JSX.Element
@@ -69,8 +71,6 @@ export function QuietSessionBody(props: {
    * composer to quote into in a sub-session, and a shell command takes no quotes).
    */
   quote?: QuietQuote
-  /** The composer takes a shell command: there Escape leaves that mode and stops no turn, so the line does not offer it. */
-  shell?: () => boolean
 }) {
   const language = useLanguage()
   let card!: HTMLDivElement
@@ -78,31 +78,10 @@ export function QuietSessionBody(props: {
   let column: HTMLDivElement | undefined
   // The messages are one stop of Tab, and the arrows move between them.
   createMessageRoving(() => column)
-  const [escStops, setEscStops] = createSignal(false)
 
   onMount(() => {
     // Send turns into Stop when a turn starts, and back when it ends; the kit plays the swap of its icon.
     onCleanup(watchIconSwap(card, '[data-action="composer-submit"]', "send"))
-
-    // Escape stops the turn only from the composer's field with no list of suggestions open (the `prompt.stop` command of the
-    // composer): the line over it names the key only then.
-    const sync = () => {
-      const editor = card.querySelector('[data-component="composer-editor"]')
-      setEscStops(!!editor?.contains(document.activeElement) && !card.querySelector('[data-component="composer-suggestions"]'))
-    }
-
-    const observer = new MutationObserver(sync)
-    observer.observe(card, { subtree: true, childList: true })
-    // Focus leaves before the next element takes it: read where it went once it has.
-    const later = () => queueMicrotask(sync)
-    document.addEventListener("focusin", sync)
-    document.addEventListener("focusout", later)
-    sync()
-    onCleanup(() => {
-      observer.disconnect()
-      document.removeEventListener("focusin", sync)
-      document.removeEventListener("focusout", later)
-    })
 
     // Fixtures only: the chip the fidelity suite measures (a Design comment attached to the draft).
     card.querySelector('[data-slot="composer-attachments-scroll"] > .group')?.setAttribute("data-quiet", "attachment")
@@ -148,24 +127,7 @@ export function QuietSessionBody(props: {
         )}
       </Show>
       <div class="q-composer-wrap" data-quiet="composerWrap">
-        <Show when={props.status}>
-          {(status) => (
-            <TurnStatus
-              quiet="turnStatus"
-              live={status().live}
-              action={status().action}
-              announce={status().phase}
-              meta={[
-                ...(status().progress ? [<span>{status().progress}</span>] : []),
-                <Seconds from={status().startedAt} to={status().endedAt} />,
-                <span title={language.t("quiet.status.tokens")}>
-                  {language.t("quiet.status.written", { count: thousands(status().tokens, language.intl()) })}
-                </span>,
-              ]}
-              stop={escStops() && !props.shell?.() ? { key: "Esc", label: language.t("quiet.status.stop") } : undefined}
-            />
-          )}
-        </Show>
+        <TurnAnnounce quiet="turnPhase" phase={props.phase} />
         <ComposerFrame quiet="composerFrame" live={props.working ?? false}>
           <div class="q-session-composer" data-quiet="composer" ref={card}>
             <ProgressHairline quiet="composerEdge" inset="card" active={props.working ?? false} />

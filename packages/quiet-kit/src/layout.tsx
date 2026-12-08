@@ -1,5 +1,6 @@
 import { Match } from "effect"
-import { splitProps, type JSX } from "solid-js"
+import { createMemo, Index, Show, splitProps, type JSX } from "solid-js"
+import { linkRuns } from "./links"
 
 // Layout and text primitives. A screen spaces things with these (`gap` is a step of the space scale, 1 to 6: 4 8 12 16 24 32),
 // never with a pixel value of its own.
@@ -97,6 +98,39 @@ export function VisuallyHidden(props: { children?: JSX.Element }) {
 /** Mono text, the face of paths, ids, commands and numbers. */
 export function Mono(props: Omit<TextProps, "mono">) {
   return <Text {...props} mono />
+}
+
+/**
+ * Text as it came (a server's error, a log line) with each web address in it as a link. `onOpen` opens the address the way
+ * the app opens pages outside it; without it the link opens a new window.
+ */
+export function LinkedText(props: { text: string; onOpen?: (href: string) => void }) {
+  const runs = createMemo(() => linkRuns(props.text))
+
+  return (
+    <Index each={runs()}>
+      {(run) => (
+        <Show when={run().href} fallback={run().text}>
+          {(href) => (
+            <a
+              class="qk-link"
+              data-inline=""
+              href={href()}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => {
+                if (!props.onOpen) return
+                event.preventDefault()
+                props.onOpen(href())
+              }}
+            >
+              {run().text}
+            </a>
+          )}
+        </Show>
+      )}
+    </Index>
+  )
 }
 
 /**

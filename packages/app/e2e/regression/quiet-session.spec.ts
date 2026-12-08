@@ -125,12 +125,14 @@ test("folds the tool calls of a reply into a summary by kind; a step opens to it
   await expect(rows).toHaveCount(0)
 })
 
-test("after the turn the line over the composer says it is done", async ({ page }) => {
+test("nothing of the turn sits over the composer: its numbers are under the reply, a screen reader hears how it ended", async ({ page }) => {
   await open(page)
 
-  const status = page.locator('[data-quiet="turnStatus"]')
-  await expect(status).toContainText("Done")
-  await expect(status.locator("kbd")).toHaveCount(0)
+  await expect(page.locator('[data-quiet="turnPhase"]')).toHaveText("Done")
+  await expect(page.locator('[data-quiet="composerWrap"] > :not([data-quiet="composerFrame"], [data-quiet="turnPhase"])')).toHaveCount(0)
+  const stats = page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')
+  await expect(stats).toHaveText(/^\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  await expect(stats).not.toContainText("Done")
 })
 
 test.describe("approval card", () => {

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import {
   assistantMessage,
   completedAssistantInfo,
+  executionFailed,
   messageUpdated,
   partDelta,
   partUpdated,
@@ -13,7 +14,8 @@ import {
 } from "../utils/timeline"
 
 // The live turn in Quiet, driven by the server's events: the step in progress on its own line, the steps done folded into a
-// summary that opens, a test run's last lines and its count, the line over the composer, and the end of the turn.
+// summary that opens, a test run's last lines and its count, the turn's numbers under its reply, and the end of the turn: done,
+// or failed with the reason in a card. Nothing of the turn sits over the composer.
 
 const command = "bun test test/vpn"
 
@@ -53,20 +55,18 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await expect(tail).toContainText("survives 20 network switches")
   await expect(tail).toContainText("2")
 
-  // Over the composer: what the turn does now, and the key that stops it; the composer's edge runs.
-  const turn = page.locator('[data-quiet="turnStatus"]')
-  await expect(turn).toContainText(`Running ${command}`)
-  // A screen reader hears the phase alone: the step and its count change every moment and are only shown.
-  await expect(turn.getByRole("status")).toHaveText("Working")
-  // Escape stops the turn from the composer's field, and the line names the key only while it does.
-  await page.locator('[data-component="composer-editor"]').click()
-  await expect(turn.locator("kbd")).toHaveText("Esc")
-  // In shell mode Escape leaves the mode and stops nothing, so the line does not name the key; back to a message, it does.
-  await page.locator('[data-component="composer-editor"]').pressSequentially("!")
-  await expect(page.locator('[data-component="composer-scroll"]')).toContainText("Enter shell command")
-  await expect(turn.locator("kbd")).toHaveCount(0)
-  await page.keyboard.press("Backspace")
-  await expect(turn.locator("kbd")).toHaveText("Esc")
+  // Nothing over the composer: what the turn does is the live line in the conversation, and its seconds and tokens count
+  // under the reply being written, in the row the last reply keeps in sight.
+  await expect(page.locator('[data-quiet="composerWrap"] > :not([data-quiet="composerFrame"], [data-quiet="turnPhase"])')).toHaveCount(0)
+  const stats = page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')
+  await expect(stats).toBeInViewport()
+  await expect(stats).toHaveText(/^\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  // A screen reader hears the phase alone, from a live region with nothing on screen: the step and its count change every
+  // moment and are only shown.
+  const phase = page.locator('[data-quiet="turnPhase"]')
+  await expect(phase).toHaveAttribute("role", "status")
+  await expect(phase).toHaveText("Working")
+  await expect(phase).toHaveClass(/qk-visually-hidden/)
   await expect(page.locator('[data-quiet="composerEdge"]')).toHaveAttribute("data-active", "")
   // With nothing written, the send button is Stop while the turn runs.
   const submit = page.locator('[data-action="composer-submit"]')
@@ -75,7 +75,6 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   // The summary opens the list: a check on each step done, the step in progress with its spinner and its tail.
   await summary.click()
   await expect(summary).toHaveAttribute("aria-expanded", "true")
-  await expect(turn.locator("kbd")).toHaveCount(0)
   const rows = page.locator('[data-quiet="toolRow"]')
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(2)).toHaveAttribute("data-status", "running")
@@ -103,9 +102,13 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
 
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
   await timeline.send(status("idle"))
-  await expect(turn).toContainText("Done")
-  await expect(turn.getByRole("status")).toHaveText("Done")
-  await expect(turn.locator("kbd")).toHaveCount(0)
+  // The turn is over: a screen reader hears how it ended, and the numbers stay under the reply, beside the copy button.
+  await expect(phase).toHaveText("Done")
+  await expect(stats).toBeInViewport()
+  await expect(stats).toHaveText(/^\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  // The tokens are words for a screen reader, not an arrow.
+  await expect(stats).toContainText("tokens written")
+  await expect(page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyCopy"]')).toBeVisible()
   await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
   await expect(summary).toContainText(/Done in \d+ s/)
   // Stop gave its place back to Send, and the icon came in anew.
@@ -113,15 +116,86 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
   await expect(submit).toHaveAttribute("data-swap", "")
 })
 
+test("a turn that failed before it wrote anything shows the reason in a card, its numbers in sight without a hover", async ({ page }) => {
+  const failed = assistantMessage([], { completed: false })
+  const timeline = await setupTimeline(page, { messages: [userMessage(), failed] })
+
+  await expect(page.locator('[data-quiet="turnPhase"]')).toHaveText("Working")
+  await timeline.send(
+    messageUpdated({ ...completedAssistantInfo(failed), error: { type: "provider.rate-limit", message: "Rate limited" } }),
+  )
+  await timeline.send(status("idle"))
+
+  await expect(page.locator('[data-quiet="turnPhase"]')).toHaveText("Failed")
+  const reply = page.locator('[data-quiet="assistant"]').last()
+  // In place of a reply: what went wrong in a few words, then the provider's own text.
+  const card = reply.locator('[data-quiet="turnError"]')
+  await expect(card).toContainText("The provider's limit is reached")
+  await expect(card).toContainText("Rate limited")
+  await expect(reply).toHaveAttribute("data-held", "")
+  const stats = reply.locator('[data-quiet="replyStats"]')
+  await expect(stats).toHaveText(/^Failed\s*·\s*\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  // In sight with the pointer elsewhere: the row's opacity is full.
+  await page.mouse.move(0, 0)
+  expect(await reply.locator('[data-quiet="replyActions"]').evaluate((row) => getComputedStyle(row).opacity)).toBe("1")
+  // There is nothing to copy.
+  await expect(reply.locator('[data-quiet="replyCopy"]')).toHaveCount(0)
+})
+
+// What the server wrote when a provider refused a turn before any step: no reply, only the idle marker with the error.
+const refused =
+  "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."
+
+test("a turn the provider refused shows its text as it came, with the address as a link", async ({ page }) => {
+  const timeline = await setupTimeline(page, { messages: [userMessage()] })
+
+  await timeline.send(status("busy"))
+  await timeline.send(executionFailed({ type: "provider.invalid-request", message: refused }))
+
+  const card = page.locator('[data-quiet="turnError"]')
+  await expect(card).toContainText("The provider refused the request")
+  await expect(card).toContainText(refused)
+  // The address in the text is a link to its page, as written.
+  const link = card.getByRole("link", { name: "claude.ai/settings/usage" })
+  await expect(link).toHaveAttribute("href", "https://claude.ai/settings/usage")
+  // No response body came with it: nothing to unfold.
+  await expect(card.locator(".qk-collapse")).toHaveCount(0)
+  await expect(page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')).toHaveText(/^Failed\s*·\s*\d+ s/)
+})
+
+test("the card of a refused turn is still there when the session opens again, the whole answer folded under it", async ({ page }) => {
+  const body = JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Third-party apps now draw from your extra usage" } })
+
+  // The session as the server stores it: the person's message, then the idle marker that carries the failure.
+  const idle = {
+    id: "msg_timeline_idle",
+    type: "idle" as const,
+    outcome: "failed" as const,
+    error: { type: "provider.invalid-request", message: refused, response: { body } },
+    time: { created: 1700000001500 },
+  }
+
+  await setupTimeline(page, { sessionMessages: [userMessage(), idle] })
+
+  const card = page.locator('[data-quiet="turnError"]')
+  await expect(card).toContainText(refused)
+  const more = card.getByRole("button", { name: "Full response" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await more.click()
+  await expect(more).toHaveAttribute("aria-expanded", "true")
+  await expect(card.locator('[data-quiet="turnErrorDetail"]')).toContainText("invalid_request_error")
+})
+
 test("a turn that just started thinks, and the composer says it can take more", async ({ page }) => {
   await setupTimeline(page, { messages: [userMessage(), assistantMessage([], { completed: false })] })
 
   await expect(page.locator('[data-quiet="liveLine"]')).toContainText("Thinking")
-  await expect(page.locator('[data-quiet="turnStatus"]')).toContainText("Thinking")
+  // The seconds count from the person's message under the turn that thinks about it.
+  await expect(page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')).toHaveText(/^\d+ s/)
   await expect(page.locator('[data-quiet="composer"]')).toContainText("Molly is working. You can keep writing")
 })
 
-test("the composer's edge breathes while a turn runs, takes a stronger line on focus, and the line over it is one type", async ({
+test("the composer's edge breathes while a turn runs, takes a stronger line on focus, and the turn's numbers are one type", async ({
   page,
 }) => {
   const assistant = assistantMessage([read], { completed: false })
@@ -129,24 +203,21 @@ test("the composer's edge breathes while a turn runs, takes a stronger line on f
 
   const frame = page.locator('[data-quiet="composerFrame"]')
   const card = frame.locator('[data-component="composer"]')
-  const turn = page.locator('[data-quiet="turnStatus"]')
+  const numbers = page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')
 
   // While the turn runs, the card's edge breathes with the kit's animation.
   await expect(frame).toHaveAttribute("data-live", "")
   expect(await card.evaluate((element) => getComputedStyle(element).animationName)).toBe("qk-breath")
 
-  // The whole line is the interface type: the numbers keep one width, and only code, paths and commands are mono.
-  const fonts = await turn.evaluate((line) =>
-    [...line.querySelectorAll(".qk-turn-action, .qk-turn-meta")].map((part) => getComputedStyle(part).fontFamily),
-  )
+  // The numbers are the interface type and keep one width, so the seconds that tick do not shake the row.
+  const fonts = await numbers.evaluate((row) => [...row.querySelectorAll(".qk-reply-meta")].map((part) => getComputedStyle(part).fontFamily))
 
   expect(new Set(fonts).size).toBe(1)
-  expect(await turn.locator(".qk-turn-meta").first().evaluate((meta) => getComputedStyle(meta).fontVariantNumeric)).toBe(
-    "tabular-nums",
-  )
+  expect(await numbers.locator(".qk-reply-meta").first().evaluate((meta) => getComputedStyle(meta).fontVariantNumeric)).toBe("tabular-nums")
 
-  // The tokens read in thousands, as the mockup has them ("↓ 0.3k").
-  await expect(turn.locator(".qk-turn-meta").last()).toHaveText(/^↓ \d+(\.\d)?k$/)
+  // The tokens read in thousands, as the mockup has them ("↓ 0.3k"); a screen reader hears them as words instead.
+  await expect(numbers.locator(".qk-reply-meta").last().locator('[aria-hidden="true"]')).toHaveText(/^↓ \d+(\.\d)?k$/)
+  await expect(numbers.locator(".qk-reply-meta").last().locator(".qk-visually-hidden")).toHaveText(/^\d+(\.\d)?k tokens written$/)
 
   // The turn ends: the edge stands still.
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))

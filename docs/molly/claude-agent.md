@@ -25,22 +25,49 @@ one account only, and the UI says where the usage goes.
 
 ### What Claude sees (Molly's prompts)
 
-Claude gets the same system prompt as every other model in Molly: the session's system parts after every prompt hook
-(`base.md` or the agent's own `system`, the role text, the date and environment, the instruction files and the skill
-listing), joined the way every provider joins them. It goes to the SDK as a custom prompt
-(`{ type: "custom", prompt, snapshot: false }`, `language-model/system-prompt.ts`) in place of Claude Code's
-`claude_code` preset, so the model reads one identity, Molly's, and one set of tool rules, Molly's.
+A chat runs on Claude Code's own `claude_code` preset, and Molly's text is appended to it
+(`{ type: "preset", preset: "claude_code", snapshot: false, append }`, `language-model/system-prompt.ts`).
 
-- The `claude` program still puts its own one-line Agent SDK identity in front of any custom prompt. That line is
-  built into the program (it is among the strings of the `claude` binary) and Molly does not change it. The
-  subscription accepts a custom prompt: the `utility.jsonl` recording is a live subscription run with one.
+Why the preset: from 0.3.0, which sent Molly's whole prompt as a custom prompt in place of the preset, the first turn
+on a subscription failed with a 400 saying third-party apps draw from extra usage, not the plan. The last turn that
+worked was on a build that still used the preset, with the same `claude` (2.1.334). So the custom prompt is the likely
+reason the subscription counted Molly as a third-party app. This is an inference from those two runs; it has not been
+checked with a live request since the change back.
+
+Molly's base prompt is a list of blocks (`plugin/molly/prompt-blocks.ts`, texts in `prompts/base.md` and
+`prompts/claude-code.md`). Each block has an id and a rule per base:
+
+- Molly's own base (every other provider) gets every block of `base.md`, in order. The text is the same as before the
+  split.
+- On the preset, a block the preset already covers in its own words is left out: tone and answer length, how to take
+  on a task and when to ask, writing and checking code, generic git rules, care before risky actions, tool habits,
+  prompt injection, honesty, long sessions. What only Molly knows stays: the engine's names, where Molly's settings
+  live, answers from Molly Docs, privacy, approval cards and the sandbox, Molly's tagged messages, helpers, the
+  `wrap_up` card. A few blocks get their own text there instead of contradicting the preset: the identity (you work as
+  Molly in the Molly app, on the Claude Code harness), where replies are shown (Molly's chat window), which tools
+  stand in for the built-in ones (Molly's `mcp__molly__*`, since the session offers none of Claude Code's), when to
+  open `update_plan`, the `wrap_up` route with Molly's rule on credits, the guards, and what belongs in notes that
+  persist. `prompt-blocks.ts` says for each block why it is in or out. "Covered" was judged against what the preset
+  is about, not against the exact text it renders with this session's options (no built-in tools), so a block tied
+  to tools is kept or rewritten rather than dropped.
+- The order is fixed by the list, so the same input always gives the same text and the prompt cache keeps working.
+
+After Molly's blocks come the parts every provider gets: the model block, the skill listing, the user's own
+instructions, project instruction files, MCP and reference instructions, and the role text. Claude Code writes the date
+and the environment itself, so Molly's copies (`core/date`, `core/environment`) are taken out
+(`provider/claude-agent/system-parts.ts`). That plugin also empties the stock base part, which the model optimizers fill
+for Claude models; it is registered after them and before Molly's prompt plugin, which then writes its blocks there.
+An agent with its own `system` keeps it, appended in the same place.
+
 - `snapshot: false` rebuilds the prompt on every request, so an edited instruction file reaches a resumed chat.
 - A compaction or generate branch sends its chat's prompt when this process has seen the chat, so the branch reuses
-  the chat's prompt cache; its task arrives as user input. Titles and other standalone tasks send their own system text.
+  the chat's prompt cache; its task arrives as user input. Titles and other standalone tasks run on the preset too, with
+  a line that frames the request as a one-shot text task and then their own system text appended, so no request from
+  Molly sends a custom prompt in place of the preset.
 - Claude sees Molly's tools as `mcp__molly__*` (an in-process MCP server named `molly`). Claude Code cuts every MCP tool
   description at 2048 characters, so the `subagent` description is reordered for Claude: what it does, then one short
   line per role, then how it runs, then the rest (`tools/names.ts`).
-- `MOLLY_PROMPT=0` gives the stock base prompt back here too; it still reaches Claude as a custom prompt.
+- `MOLLY_PROMPT=0` leaves the preset with the instructions appended and no Molly blocks.
 
 All of it is Molly's own text, written fresh, not trimmed from any vendor prompt.
 
@@ -195,14 +222,14 @@ provider's own storage.
 ## Verification
 
 Unit tests (packages/core): `bun run test test/plugin/provider/claude-agent test/plugin/molly/prompt.test.ts
-test/plugin/molly/prompt-layers.test.ts`. `prompt-layers.test.ts` snapshots the whole system prompt Claude and
-OpenRouter get, and `MOLLY_PROMPT_DUMP=<dir>` writes it out with the tool descriptions for reading.
+test/plugin/molly/prompt-blocks.test.ts test/plugin/molly/prompt-layers.test.ts`. `prompt-layers.test.ts` snapshots the
+whole system prompt OpenRouter gets and the text Claude Agent appends to the preset, and `MOLLY_PROMPT_DUMP=<dir>` writes
+them out with the tool descriptions for reading.
 Typecheck: `bun typecheck` in `packages/core` and `packages/app`.
 
 Live runs, 2026-12-03, from source on the maintainer's own signed-in `claude` (2.1.334), in private data directories,
-each approved in chat. Both ran before Claude got Molly's prompt as a custom prompt: the first appended the whole
-`base.md` to Claude Code's preset, the second appended a short overlay (since removed). The custom-prompt variant has
-not had a live run yet.
+each approved in chat. Both ran on Claude Code's preset: the first appended the whole `base.md`, the second a short
+overlay (since replaced by the blocks above). The block variant has not had a live run yet.
 
 1. `opencode auth login claude-agent --method claude-login` only recorded the choice. No token was asked for or shown.
 2. With a server running, the provider listed 13 models from the real login (`claude-agent/haiku`, `sonnet`, `opus`,

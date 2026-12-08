@@ -47,7 +47,8 @@ for (const theme of ["light", "dark"]) {
 
     if (!column) return undefined
 
-    const kids = [...column.children].filter((el) => el.getBoundingClientRect().height > 0)
+    // The reply's own row (copy, the turn's numbers) hangs under it, out of the flow (position: absolute): not a block.
+    const kids = [...column.children].filter((el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).position !== "absolute")
     const rects = kids.map((el) => el.getBoundingClientRect())
 
     return {

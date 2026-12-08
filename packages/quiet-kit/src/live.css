@@ -426,62 +426,6 @@
   }
 }
 
-/* ---- the status line over the composer ---- */
-
-.q-root .qk-turn-status {
-  display: flex;
-  align-items: center;
-  gap: var(--qk-s-2);
-  height: var(--qk-status-line);
-  min-width: 0;
-  /* The plate reaches one feather past the text on each side, so the fade never touches a letter. */
-  margin-inline: calc(-1 * var(--qk-s-5));
-  padding-inline: calc(var(--qk-s-5) + var(--qk-s-1) + var(--qk-step-gap));
-  color: var(--ph);
-  font-size: var(--qk-text-caption);
-  /* The live background (the stage's ambient canvas) runs behind the column; small muted text over it turns
-   * into noise. A page-colored plate with feathered edges keeps the line readable and is invisible on a plain page. */
-  background: var(--bg);
-  mask-image:
-    linear-gradient(to right, transparent, #000 var(--qk-s-5), #000 calc(100% - var(--qk-s-5)), transparent),
-    linear-gradient(to bottom, transparent, #000 var(--qk-s-2));
-  mask-composite: intersect;
-}
-
-.q-root .qk-turn-action {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.q-root .qk-turn-dot {
-  flex: none;
-}
-
-.q-root .qk-turn-meta {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.q-root .qk-turn-stop {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: calc(var(--qk-s-1) + var(--qk-step-gap));
-  margin-inline-start: auto;
-}
-
-.q-root .qk-kbd {
-  padding-inline: var(--qk-s-1);
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: var(--qk-radius-sm);
-  color: var(--muted);
-  font-family: var(--qk-font-mono);
-  font-size: var(--qk-text-kbd);
-}
-
 /* ---- a button that changes its job in place (`watchIconSwap`): the new icon comes in, the button stays ---- */
 
 .q-root [data-swap] svg {

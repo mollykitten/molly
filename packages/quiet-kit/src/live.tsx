@@ -7,8 +7,8 @@ import "./live.css"
 
 // The live turn: what the agent does right now and what it has done. A spinner and a shimmering verb on the step in progress
 // (LiveLine), the steps done folded into one line that opens into the list (Steps, StepRow), the last lines of a long command
-// with a test run's progress (TailBox), the bar that runs along the composer's edge (ProgressHairline) and the status line over
-// the composer (TurnStatus), the seconds of a step (Elapsed) and the Send/Stop swap (watchIconSwap). Every disclosure stands
+// with a test run's progress (TailBox), the bar that runs along the composer's edge (ProgressHairline), the phase of the turn
+// for a screen reader (TurnAnnounce), the seconds of a step (Elapsed) and the Send/Stop swap (watchIconSwap). Every disclosure stands
 // on the kit's Disclosure; the summary is its Collapsible. Looks in `live.css`, motion tokens in `tokens.css`; under reduced
 // motion nothing moves and the shimmer is plain text.
 
@@ -308,47 +308,14 @@ export function watchIconSwap(root: HTMLElement, selector: string, quiet?: strin
 }
 
 /**
- * The line over the composer: what the agent does now (shimmering while `live`), then `meta` (a test run's count, the turn's
- * seconds, its tokens) in the same type with figures of one width, so a count that ticks does not shake the line, and, while live, the key that stops it (`stop`: pass it only while that key does stop the turn).
- * After the turn it says how it ended and keeps the turn's numbers.
- *
- * A screen reader hears `announce` alone, from a live region of its own: the phase of the turn (working, writing the reply, done),
- * which changes seldom. The action, its count and the seconds change every moment, so they are shown and not announced.
+ * The phase of the turn for a screen reader, from a live region of its own, with nothing on screen: working, writing the reply,
+ * then how it ended ("Done", "Failed"). It changes seldom, so it is told; what the turn does at each moment is in the
+ * conversation, and its seconds and tokens are under the reply.
  */
-export function TurnStatus(props: {
-  live: boolean
-  action: JSX.Element
-  announce?: string
-  meta?: readonly JSX.Element[]
-  stop?: { key: string; label: JSX.Element }
-  quiet?: string
-}) {
+export function TurnAnnounce(props: { phase?: string; quiet?: string }) {
   return (
-    <div class="qk-turn-status" data-live={props.live ? "" : undefined} data-quiet={props.quiet}>
-      <span class="qk-visually-hidden" role="status">
-        {props.announce}
-      </span>
-      <span class="qk-turn-action">
-        <Shimmer active={props.live}>{props.action}</Shimmer>
-      </span>
-      <For each={props.meta ?? []}>
-        {(item) => (
-          <>
-            <span class="qk-turn-dot" aria-hidden="true">
-              ·
-            </span>
-            <span class="qk-turn-meta">{item}</span>
-          </>
-        )}
-      </For>
-      <Show when={props.live && props.stop}>
-        {(stop) => (
-          <span class="qk-turn-stop">
-            <kbd class="qk-kbd">{stop().key}</kbd>
-            {stop().label}
-          </span>
-        )}
-      </Show>
-    </div>
+    <span class="qk-visually-hidden" role="status" data-quiet={props.quiet}>
+      {props.phase}
+    </span>
   )
 }
