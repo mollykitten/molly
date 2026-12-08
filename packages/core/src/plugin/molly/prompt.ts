@@ -2,12 +2,13 @@ export * as MollyPromptPlugin from "./prompt.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
+import { Provider } from "@opencode/schema/provider"
 import { Effect } from "effect"
 import { Agent } from "../../agent.js"
 import { SessionSystemPrompt } from "../../session/system-prompt.js"
 import { PROMPT_EXPLORE, PROMPT_SUMMARY, PROMPT_TITLE } from "../agent.js"
+import { MollyPromptBlocks } from "./prompt-blocks.js"
 
-import BASE from "./prompts/base.md" with { type: "text" }
 import COMPACTION from "./prompts/compaction.md" with { type: "text" }
 import TOOLS from "./prompts/tools.md" with { type: "text" }
 
@@ -22,13 +23,23 @@ import TOOLS from "./prompts/tools.md" with { type: "text" }
  * - `tools.md` replaces the description of every tool that has a `## <tool name>` section.
  * - `compaction.md` replaces the compaction prompt.
  *
- * Every provider gets the same text, the Claude Agent provider too (as a custom prompt in place of Claude Code's own).
+ * `base.md` is a list of blocks (`prompt-blocks.ts`). Every provider gets all of them, except Claude Agent: there the base is
+ * Claude Code's `claude_code` preset, and only the blocks the preset does not cover are appended to it.
  *
  * `MOLLY_PROMPT=0` switches the whole plugin off and gives the stock prompts back, without a rebuild.
  */
 
-/** The three texts as compiled in, for tests and for anything that wants to show them. */
-export const texts = { base: BASE, tools: TOOLS, compaction: COMPACTION } as const
+/** The three texts as compiled in, for tests and for anything that wants to show them (`base` is Molly's own base). */
+export const texts = {
+  base: MollyPromptBlocks.assemble({ base: "molly" }),
+  tools: TOOLS,
+  compaction: COMPACTION,
+} as const
+
+/** Which base a request's prompt is built on: Claude Code's preset for the Claude Agent provider, Molly's own otherwise. */
+export function base(providerID: string): MollyPromptBlocks.Base {
+  return providerID === Provider.ID.claudeAgent ? "claude_code" : "molly"
+}
 
 /** The switch the user's earlier plugin had, kept with the same name and value. */
 export const enabled = (env: Record<string, string | undefined>) => env.MOLLY_PROMPT !== "0"
@@ -90,8 +101,10 @@ export const Plugin = define({
             // An agent that cannot be read keeps its prompt: replacing it could drop what the user wrote.
             Effect.orElseSucceed(() => true),
           )
-          if (!own)
-            event.system[0] = { ...system, text: SessionSystemPrompt.render(BASE.trimEnd(), Object.keys(event.tools)) }
+          if (!own) {
+            const text = MollyPromptBlocks.assemble({ base: base(event.model.providerID) })
+            event.system[0] = { ...system, text: SessionSystemPrompt.render(text, Object.keys(event.tools)) }
+          }
         }
         applyToolDescriptions(event.tools)
       }).pipe(Effect.catch(() => Effect.void)),

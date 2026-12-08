@@ -52,7 +52,8 @@ export class Model implements LanguageModelV3 {
     // Branches offer the chat's tools and system prompt so Claude reuses the chat's prompt cache.
     const offered = primary || branch ? tools : []
     const convert = ConvertClaudeStream.make(offered)
-    // molly: every request sends Molly's own system text; a branch reuses its chat's for the prompt cache.
+    // molly: a chat runs on Claude Code's preset with the session's text appended, and a branch reuses its chat's prompt
+    // for the cache. Titles are standalone tasks, so their own system text replaces Claude Code's.
     const system = primary
       ? ClaudeSystemPrompt.chat(options.prompt, session)
       : branch

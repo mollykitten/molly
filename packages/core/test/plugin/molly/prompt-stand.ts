@@ -14,6 +14,7 @@ import { IdentityPlugin } from "@opencode/core/plugin/identity"
 import { MollyDocsPlugin } from "@opencode/core/plugin/molly/docs"
 import { MollyHome } from "@opencode/core/plugin/molly/home"
 import { MollyPromptPlugin } from "@opencode/core/plugin/molly/prompt"
+import { ClaudeSystemParts } from "@opencode/core/plugin/provider/claude-agent/system-parts"
 import { OptimizePlugin } from "@opencode/core/plugin/optimize"
 import { PlanPlugin } from "@opencode/core/plugin/plan"
 import { SkillPlugin } from "@opencode/core/plugin/skill"
@@ -53,13 +54,15 @@ export const host = (config?: (editor: Edit) => void) =>
     const pluginHost = yield* PluginHost.make(plugins, "test")
     const start = (plugin: { readonly effect: (ctx: typeof pluginHost) => Effect.Effect<unknown, unknown, unknown> }) =>
       plugin.effect(pluginHost) as Effect.Effect<unknown, never, never>
-    // The order of `plugin/internal.ts`.
+    // The order of `plugin/internal.ts`. Of the Claude Agent provider only its system-part hooks, which run before the
+    // model optimizers and Molly's prompt like the rest of the provider plugins.
     yield* Effect.forEach(
       [
         AgentPlugin.Plugin,
         PlanPlugin.Plugin,
         SkillPlugin.Plugin,
         MollyDocsPlugin.Plugin,
+        { effect: ClaudeSystemParts.register },
         ...OptimizePlugin.Plugins,
         MollyPromptPlugin.Plugin,
         IdentityPlugin.Plugin,
@@ -98,21 +101,34 @@ export const build = (input: {
     const info = yield* input.agents.get(Agent.ID.make(input.agent ?? "molly"))
     if (!info) return yield* Effect.die(new Error(`no agent ${input.agent}`))
     // The date and the environment (core/date, core/environment) and the agent's own text, as a session reads them.
-    const text = (list: Instructions.List) => readInitial(list).pipe(Effect.map((initial) => initial.text))
-    const builtins = yield* text(yield* (yield* InstructionBuiltIns.Service).load())
-    const agent = yield* text(AgentInstructions.make(info))
+    const rendered = (list: Instructions.List) =>
+      readInitial(list).pipe(Effect.map((initial) => Instructions.renderInitial(list, initial.values)))
+    const builtins = yield* rendered(yield* (yield* InstructionBuiltIns.Service).load())
+    const agent = yield* rendered(AgentInstructions.make(info))
     const user =
       input.user === undefined
         ? ""
         : InstructionDiscovery.render([{ path: MollyHome.instructions(), content: input.user }])
+    // The order of `session/context.ts`: skills, the user's instructions file, date and environment, then the agent. The
+    // part carries its sources by key, as a session's does.
+    const sources = [
+      { key: "test/skills", text: yield* skillListing },
+      { key: "test/user-instructions", text: user },
+      ...builtins,
+      ...agent,
+    ]
+      .map((source) => ({ key: String(source.key), text: source.text }))
+      .filter((source) => source.text.length > 0)
     const event: SessionHooks["context"] = {
       sessionID: Session.ID.make("ses_molly_prompt_layers"),
       agent: info.id,
       model: Model.Ref.make({ providerID: Provider.ID.make(input.providerID), id: Model.ID.make(input.modelID) }),
       system: [
         SystemPart.make(info.system ?? SessionSystemPrompt.make(TOOLS)),
-        // The order of `session/context.ts`: skills, the user's instructions file, date and environment, then the agent.
-        SystemPart.make([yield* skillListing, user, builtins, agent].filter(Boolean).join("\n\n")),
+        {
+          ...SystemPart.make(sources.map((source) => source.text).join("\n\n")),
+          metadata: { experimental: { instructions: sources } },
+        },
       ].filter((part) => part.text.length > 0),
       messages: [],
       tools: Object.fromEntries(

@@ -226,9 +226,9 @@ describe("Claude sessions", () => {
     }),
   )
 
-  // molly: Claude reads Molly's own prompt, so a changed prompt (an edited instruction file, another agent) has to reach
-  // it: the process restarts with the new text and resumes the same Claude session.
-  it.effect("a changed system prompt restarts the process with the new text and resumes the chat", () =>
+  // molly: Molly's text is appended to Claude Code's preset, so a changed text (an edited instruction file, another agent)
+  // has to reach Claude: the process restarts with the new text and resumes the same Claude session.
+  it.effect("a changed system prompt restarts the process with the new appended text and resumes the chat", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([
         FakeClaude.expectStartup(),
@@ -248,8 +248,9 @@ describe("Claude sessions", () => {
       expect(claude.runs[1]!.args).toContain(`--resume=${id}`)
       const init = (run: (typeof claude.runs)[number]) =>
         run.received.find((message) => message.request?.subtype === "initialize").request
-      expect(init(claude.runs[0]!).systemPrompt).toEqual(["You are a concise test assistant."])
-      expect(init(claude.runs[1]!).systemPrompt).toEqual(["A changed Molly prompt"])
+      expect(init(claude.runs[0]!).systemPrompt).toBeUndefined()
+      expect(init(claude.runs[0]!).appendSystemPrompt).toBe("You are a concise test assistant.")
+      expect(init(claude.runs[1]!).appendSystemPrompt).toBe("A changed Molly prompt")
       yield* test.registry.close()
       claude.check()
     }),
@@ -445,10 +446,11 @@ describe("Claude sessions", () => {
       const branch = claude.runs[1]!.received.find((message) => message.request?.subtype === "initialize").request
       expect(chat.sdkMcpServers).toEqual(["molly"])
       expect(branch.sdkMcpServers).toEqual(chat.sdkMcpServers)
-      // molly: the session's own system text, as a custom prompt; no Claude Code preset, nothing appended.
-      expect(chat.systemPrompt).toEqual(["You are a concise test assistant."])
-      expect(chat.appendSystemPrompt).toBeUndefined()
-      expect(branch.systemPrompt).toEqual(chat.systemPrompt)
+      // molly: Claude Code's preset (no custom prompt) with the chat's system text appended, the same on the branch.
+      expect(chat.systemPrompt).toBeUndefined()
+      expect(chat.appendSystemPrompt).toBe("You are a concise test assistant.")
+      expect(branch.systemPrompt).toBeUndefined()
+      expect(branch.appendSystemPrompt).toBe(chat.appendSystemPrompt)
       // The reply ends at the tool call, and the throwaway process and fork are cleaned up.
       expect(parts.filter((part) => part.type === "tool-call")).toHaveLength(2)
       yield* Effect.promise(() => claude.runs[1]!.closed)

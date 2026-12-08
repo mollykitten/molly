@@ -8,9 +8,23 @@ const prompt = (...system: string[]): LanguageModelV3Prompt => [
 ]
 
 describe("Claude system prompt", () => {
-  test("a chat sends the session's own system text as a custom prompt, not Claude Code's preset", () => {
-    const system = ClaudeSystemPrompt.chat(prompt("MOLLY-PROMPT", "INSTRUCTIONS"), "ses_a")
-    expect(system).toEqual({ type: "custom", prompt: "MOLLY-PROMPT\n\nINSTRUCTIONS", snapshot: false })
+  // molly: a custom prompt in place of the preset got the subscription to bill Molly's chats as a third-party app.
+  test("a chat runs on Claude Code's preset with the session's system text appended", () => {
+    const system = ClaudeSystemPrompt.chat(prompt("MOLLY-BLOCKS", "INSTRUCTIONS"), "ses_a")
+    expect(system).toEqual({
+      type: "preset",
+      preset: "claude_code",
+      snapshot: false,
+      append: "MOLLY-BLOCKS\n\nINSTRUCTIONS",
+    })
+  })
+
+  test("a chat with no system text of its own gets the bare preset", () => {
+    expect(ClaudeSystemPrompt.chat(prompt(), "ses_empty")).toEqual({
+      type: "preset",
+      preset: "claude_code",
+      snapshot: false,
+    })
   })
 
   test("a branch sends its chat's prompt so the prompt cache matches", () => {
@@ -18,11 +32,12 @@ describe("Claude system prompt", () => {
     expect(ClaudeSystemPrompt.branch(prompt("COMPACTION"), "ses_b")).toEqual(chat)
   })
 
-  test("a branch of a chat this process has not seen sends its own text", () => {
+  test("a branch of a chat this process has not seen sends the preset with its own text", () => {
     expect(ClaudeSystemPrompt.branch(prompt("OWN"), "ses_unseen")).toEqual({
-      type: "custom",
-      prompt: "OWN",
+      type: "preset",
+      preset: "claude_code",
       snapshot: false,
+      append: "OWN",
     })
   })
 
