@@ -18,8 +18,8 @@ import {
   TextField,
 } from "@molly/quiet-kit"
 import { MoreIcon } from "@molly/quiet-kit/icons"
-import type { QuietNav, QuietNavActions, QuietNavGroup, QuietSearch, QuietSidebarActions } from "./model"
-import { SessionBranch, SessionRow } from "./sessions"
+import type { QuietArchive, QuietNav, QuietNavActions, QuietNavGroup, QuietSearch, QuietSidebarActions } from "./model"
+import { ArchivedRow, SessionBranch, SessionRow } from "./sessions"
 
 type Groups = Extract<QuietNav, { type: "groups" }>
 
@@ -142,6 +142,47 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
   )
 }
 
+/**
+ * The Archive section at the foot of the list, folded by default. Open, it lists every server's archived sessions, newest
+ * archived first; a row opens its session, and its menu brings it back to its project.
+ */
+function ArchiveSection(props: { archive: QuietArchive; actions: QuietNavActions }) {
+  const language = useLanguage()
+
+  return (
+    // The outer scope: when the last row leaves, the focus goes to the section's heading, not the page.
+    <div style={{ display: "contents" }} data-focus-scope="">
+      <NavSection
+        quiet="archive"
+        title={language.t("quiet.sidebar.archive.title")}
+        expanded={props.archive.open}
+        onToggle={() => props.actions.sidebar?.toggleArchive()}
+        listLabel={language.t("quiet.sidebar.archive.list")}
+      >
+        <Switch>
+          <Match when={props.archive.note === "loading"}>
+            <NavNote>{language.t("quiet.sidebar.archive.loading")}</NavNote>
+          </Match>
+          <Match when={props.archive.note === "failed"}>
+            <NavNote tone="warn">{language.t("quiet.sidebar.archive.failed")}</NavNote>
+          </Match>
+          <Match when={props.archive.note === "empty"}>
+            <NavNote>{language.t("quiet.sidebar.archive.empty")}</NavNote>
+          </Match>
+          <Match when={true}>
+            {/* A row that is unarchived leaves; the focus goes to the next one. */}
+            <div style={{ display: "contents" }} data-focus-scope="">
+              <Key each={props.archive.rows} by={(row) => row.key}>
+                {(row) => <ArchivedRow row={row()} actions={props.actions} />}
+              </Key>
+            </div>
+          </Match>
+        </Switch>
+      </NavSection>
+    </div>
+  )
+}
+
 /** What a search found, or why it found nothing. The rows open the session at the message the words were found in. */
 function SearchPanel(props: { search: QuietSearch; actions: QuietNavActions }) {
   const language = useLanguage()
@@ -169,22 +210,28 @@ function SearchPanel(props: { search: QuietSearch; actions: QuietNavActions }) {
             </NavNote>
           </Show>
           <NavResults label={language.t("quiet.sidebar.search.results")} onExit={() => field?.focus()}>
-            <For each={props.search.results}>
+            {/* Keyed by session, so a hit that is unarchived updates in place and keeps the focus. */}
+            <Key each={props.search.results} by={(row) => row.key}>
               {(row) => (
                 <SearchResult
                   quiet="searchResult"
-                  title={row.title}
-                  titleRanges={row.titleRanges}
-                  snippet={row.snippet}
-                  snippetRanges={row.snippetRanges}
-                  dim={row.archived}
-                  meta={[row.project, relativeTime(row.time, language), row.archived ? language.t("quiet.sidebar.search.archived") : undefined]
+                  title={row().title}
+                  titleRanges={row().titleRanges}
+                  snippet={row().snippet}
+                  snippetRanges={row().snippetRanges}
+                  dim={row().archived}
+                  meta={[row().project, relativeTime(row().time, language), row().archived ? language.t("quiet.sidebar.search.archived") : undefined]
                     .filter(Boolean)
                     .join(" · ")}
-                  onClick={() => props.actions.sidebar?.openResult(row)}
+                  action={
+                    row().archived && props.actions.sidebar
+                      ? { label: language.t("quiet.sidebar.row.unarchive"), onClick: () => props.actions.sidebar?.unarchive(row().key) }
+                      : undefined
+                  }
+                  onClick={() => props.actions.sidebar?.openResult(row())}
                 />
               )}
-            </For>
+            </Key>
           </NavResults>
           <Show when={props.search.truncated}>
             <NavNote>{language.t("quiet.sidebar.search.truncated", { count: props.search.results.length })}</NavNote>
@@ -291,6 +338,7 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
             <For each={props.nav.groups}>
               {(group) => <GroupBlock group={group} nav={props.nav} actions={props.actions} renaming={renaming()} onRename={setRenaming} />}
             </For>
+            <Show when={props.nav.archive}>{(archive) => <ArchiveSection archive={archive()} actions={props.actions} />}</Show>
           </NavScroll>
         }
       >

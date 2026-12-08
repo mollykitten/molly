@@ -357,9 +357,49 @@
   cursor: pointer;
 }
 
-.q-root .qk-result:hover {
+.q-root .qk-result:hover,
+.q-root .qk-result-item[data-action]:is(:hover, :focus-within) > .qk-result {
   background: var(--sel);
   color: var(--text);
+}
+
+/* A hit with an action: the row and, over the end of its last line, the action (on hover and on focus, like a row's dots). */
+.q-root .qk-result-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.q-root .qk-result-actions {
+  position: absolute;
+  inset-inline-end: var(--qk-s-3);
+  inset-block-end: var(--qk-s-2);
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--qk-s-2);
+  background: var(--sel);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms var(--qk-ease);
+}
+
+.q-root .qk-result-item:is(:hover, :focus-within) .qk-result-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .q-root .qk-result-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-root .qk-result-actions {
+    transition: none;
+  }
 }
 
 .q-root .qk-result:active {

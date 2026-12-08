@@ -34,7 +34,8 @@ export const Before = { render: () => <Screen legacy /> }
 /** 62 sessions: pins on top, two sections (one folded), then each project with its first eight rows. */
 export const Many = { render: () => <Screen /> }
 
-/** A search over titles and transcripts: the words are marked in the title and in the line they were found in. */
+/** A search over titles and transcripts: the words are marked in the title and in the line they were found in. An archived hit
+ * is quieter and offers "Unarchive" on hover and focus. */
 export const Search = { render: () => <Screen query="walrus" /> }
 
 /** A search that finds nothing. */
@@ -48,6 +49,9 @@ export const SearchOff = { render: () => <Screen query="walrus" searchStatus="of
 
 /** Select mode: boxes where the dots were, and the bar of what the chosen sessions can do. */
 export const Selecting = { render: () => <Screen selecting selected={["s0", "s4", "s8"]} /> }
+
+/** The Archive section open under the projects: muted rows, newest archived first, each one's menu brings it back. */
+export const Archive = { render: () => <Screen archiveOpen /> }
 
 /** Every project folded, the Later section folded: the whole list is a screenful of headings. */
 export const Folded = {

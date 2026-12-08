@@ -111,6 +111,12 @@ export type QuietSearch = {
 
 export type QuietSection = { key: string; name: string; server: string }
 
+/** An archived session in the Archive section: its row key (server and id), its project's name and when it was archived. */
+export type QuietArchiveRow = { key: string; title: string; project: string; archived: number }
+
+/** The Archive section at the foot of the list: folded, or open with its rows and the note in their place. */
+export type QuietArchive = { open: boolean; rows: readonly QuietArchiveRow[]; note?: "loading" | "empty" | "failed" }
+
 /** The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly learned. */
 export type QuietPlace = "inbox" | "automations" | "memory"
 
@@ -150,6 +156,8 @@ export type QuietNav =
        * (the bar then offers "Unpin"); `server` is the one server they are all on, whose sections the bar can move them to.
        */
       selecting?: { count: number; pinned: boolean; server?: string }
+      /** The archived sessions, under the groups; absent where nothing can be unarchived. */
+      archive?: QuietArchive
     }
   | {
       type: "settings"
@@ -183,6 +191,10 @@ export type QuietSidebarActions = {
   /** Puts a session in a section, or in none. */
   move: (key: string, section: string | undefined) => void
   archive: (key: string) => void
+  /** Brings an archived session back (a search result's or an Archive row's key): it returns to its project. */
+  unarchive: (key: string) => void
+  /** Folds or unfolds the Archive section. */
+  toggleArchive: () => void
   createSection: (name: string) => void
   renameSection: (key: string, name: string) => void
   removeSection: (key: string) => void

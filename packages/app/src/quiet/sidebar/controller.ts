@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router"
 import { Option, Schema } from "effect"
-import { createMemo, createRoot, createSignal, onCleanup, type JSX } from "solid-js"
+import { useQueryClient } from "@tanstack/solid-query"
+import { createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type JSX } from "solid-js"
 import { displayName } from "@opencode/ui/project-avatar"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -11,8 +12,9 @@ import { tabHref, useTabs } from "@/shell/tabs/tabs"
 import type { InboxEntry, SessionInbox } from "@/shell/titlebar/inbox-model"
 import { offerWorktreesFor } from "../location/cleanup"
 import type { QuietAppNav, QuietNavGroup, QuietSearchRow, QuietSessionRow, QuietSidebarActions } from "../shell/model"
+import { archiveView, initialArchive, transitionArchive, type ArchiveEffect, type ArchiveEvent, type ArchiveRow } from "./archive-machine"
 import { arrange, type ArrangedGroup, type ArrangeEntry, type ServerFacts } from "./arrange"
-import { isSessionNotFoundError } from "@/runtime/server/errors"
+import { formatServerError, isSessionNotFoundError } from "@/runtime/server/errors"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import { createSessionLookup } from "./lookup"
 import { createSidebarSearch } from "./search"
@@ -42,6 +44,34 @@ const saveFolded = (keys: ReadonlySet<string>) => {
     // Not kept; the fold still works for this window.
   }
 }
+
+const ARCHIVE_OPEN_KEY = "quiet.nav.archive.open"
+
+/** Archived sessions the Archive section asks each server for, and lists at most. */
+const ARCHIVE_LIMIT = 50
+
+/** A server that does not answer within this leaves the Archive section with what the others said, or with its error. */
+const ARCHIVE_TIMEOUT_MS = 15_000
+
+// Whether the Archive section is open, kept across reloads; folded by default and when storage is missing.
+const loadArchiveOpen = () => {
+  try {
+    return localStorage.getItem(ARCHIVE_OPEN_KEY) === "true"
+  } catch {
+    return false
+  }
+}
+
+const saveArchiveOpen = (open: boolean) => {
+  try {
+    localStorage.setItem(ARCHIVE_OPEN_KEY, String(open))
+  } catch {
+    // Not kept; the fold still works for this window.
+  }
+}
+
+/** The caches of the session lists a change of archive moves a session between, read again after an unarchive. */
+const SESSION_LISTS = ["home-sessions", "inbox-sessions", "inbox-archived-sessions"] as const
 
 /** A row's key is `server NUL session id`, the inbox entry's own. */
 const split = (key: string) => {
@@ -76,6 +106,7 @@ export function createSidebarController(input: {
   const navigate = useNavigate()
   const tabs = useTabs()
   const dialog = useDialog()
+  const queryClient = useQueryClient()
 
   // ---- each server's sidebar file ---------------------------------------------------------------------------------
 
@@ -418,7 +449,114 @@ export function createSidebarController(input: {
 
     if (count > 0) showToast({ title: language.plural("quiet.sidebar.archived", count) })
 
+    if (archived.length > 0) dispatchArchive({ type: "refresh" })
+
     if (archived.length > 0) await offerWorktrees(archived)
+  }
+
+  // ---- the Archive section, unarchive ----------------------------------------------------------------------------
+
+  const firstArchive = initialArchive(loadArchiveOpen())
+  const [archiveState, setArchiveState] = createSignal(firstArchive.state)
+  let archiveAbort: AbortController | undefined
+
+  onCleanup(() => archiveAbort?.abort())
+
+  const dispatchArchive = (event: ArchiveEvent) =>
+    untrack(() => {
+      const step = transitionArchive(archiveState(), event)
+
+      if (step.state !== archiveState()) setArchiveState(step.state)
+
+      step.effects.forEach(runArchive)
+    })
+
+  const archiveRowOf = (server: string, session: { id: string; title?: string; location: { directory: string }; time: { updated: number; archived?: number } }): ArchiveRow => ({
+    key: `${server}\0${session.id}`,
+    title: session.title || language.t("command.session.new"),
+    project: projectName(server, session.location.directory),
+    archived: session.time.archived ?? session.time.updated,
+  })
+
+  // Every server's newest archived root sessions, newest archived first. A server that fails leaves the others' rows; only
+  // when none answered does the section say it could not load.
+  function runArchive(effect: ArchiveEffect) {
+    archiveAbort?.abort()
+
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(ARCHIVE_TIMEOUT_MS)])
+
+    const list = untrack(sidebars).flatMap(({ server }) => {
+      const ctx = global.serverCtx(ServerConnection.Key.make(server))
+
+      return ctx ? [{ server, ctx }] : []
+    })
+
+    archiveAbort = controller
+
+    void Promise.allSettled(
+      list.map(({ server, ctx }) =>
+        ctx.sdk.api.session
+          .list({ parentID: null, archived: true, limit: ARCHIVE_LIMIT }, { signal })
+          .then((response) => response.data.map((session) => archiveRowOf(server, session))),
+      ),
+    ).then((results) => {
+      const answered = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
+
+      if (list.length > 0 && answered.length === 0) return dispatchArchive({ type: "failed", attempt: effect.attempt })
+
+      dispatchArchive({
+        type: "loaded",
+        attempt: effect.attempt,
+        rows: answered
+          .flat()
+          .toSorted((a, b) => b.archived - a.archived)
+          .slice(0, ARCHIVE_LIMIT),
+      })
+    })
+  }
+
+  firstArchive.effects.forEach(runArchive)
+
+  // A server that joins or reconnects has archived sessions of its own: an open section asks again.
+  const serverKeys = createMemo(() => sidebars().map((item) => item.server).join("\n"))
+
+  createEffect(on(serverKeys, () => dispatchArchive({ type: "refresh" }), { defer: true }))
+
+  const archiveSection = createMemo(() => archiveView(archiveState()))
+
+  /**
+   * Brings an archived session back. Its project's list, the archive and the search read it again; a pin or a section older
+   * than the index asks for it again. A failure says why, and nothing moves.
+   */
+  const unarchive = async (key: string) => {
+    const { server, sessionID } = split(key)
+    const conn = servers.visible.find((item) => ServerConnection.key(item) === server)
+    const ctx = global.serverCtx(ServerConnection.Key.make(server))
+
+    if (!conn || !ctx) return void showToast({ title: language.t("common.requestFailed") })
+
+    const done = await ctx.sdk.api.session.update({ sessionID, archived: false }).then(
+      () => true,
+      (cause: unknown) => {
+        showToast({ title: formatServerError(cause, language.t, language.t("common.requestFailed")) })
+
+        return false
+      },
+    )
+
+    if (!done) return
+
+    showToast({ title: language.t("quiet.sidebar.unarchived") })
+
+    for (const queryKey of SESSION_LISTS) void queryClient.invalidateQueries({ queryKey: [queryKey, conn], exact: true })
+
+    // An older session outside the index has no snapshot in the window: load it, so it comes back before the event does.
+    void ctx.data.session.sync(sessionID).catch(() => undefined)
+    lookup.unarchived(key)
+    search.unarchived(key)
+    dispatchArchive({ type: "removed", key })
+    dispatchArchive({ type: "refresh" })
   }
 
   // ---- select mode -----------------------------------------------------------------------------------------------
@@ -542,6 +680,13 @@ export function createSidebarController(input: {
 
       if (entry) void archive([entry])
     },
+    unarchive: (key) => void unarchive(key),
+    toggleArchive: () => {
+      const open = !archiveSection().open
+
+      saveArchiveOpen(open)
+      dispatchArchive({ type: open ? "opened" : "closed" })
+    },
     createSection: (name) => {
       const server = input.currentServer() ?? sidebars()[0]?.server
       const sidebar = server ? sidebarOf(server) : undefined
@@ -588,6 +733,7 @@ export function createSidebarController(input: {
     search: search.state(),
     sections: sections(),
     selecting: selection(),
+    archive: archiveSection(),
   }))
 
   return { nav, actions, open }
