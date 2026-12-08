@@ -278,6 +278,7 @@ describe("ShellScan lexical provenance", () => {
           resource: "echo \"$(printf '%s' 2)\" a\\\nb",
           words: ["echo", "$(printf '%s' 2)", "ab"],
           rawWords: ["echo", "\"$(printf '%s' 2)\"", "a\\\nb"],
+          expands: true,
         },
         { resource: "printf '%s' 2", words: ["printf", "%s", "2"], rawWords: ["printf", "'%s'", "2"] },
         { resource: "pwd", words: ["pwd"], rawWords: ["pwd"] },

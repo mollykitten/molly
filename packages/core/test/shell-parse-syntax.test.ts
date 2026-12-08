@@ -3,7 +3,31 @@ import { Effect } from "effect"
 import { ShellParse } from "../src/shell/parse.js"
 import { Wildcard } from "../src/util/wildcard.js"
 
+// "Always" saves each command's patterns, and the next run must pass every resource of the command, its source text and
+// its parsed words alike, or the card comes back each time.
+function expectSaved(item: ShellParse.Result["commands"][number]) {
+  const saved = item.wordsSave === undefined ? [item.save] : [item.save, item.wordsSave]
+  for (const resource of item.words === undefined ? [item.resource] : [item.resource, item.words])
+    expect(
+      saved.some((pattern) => Wildcard.match(resource, pattern)),
+      `${resource}: ${saved.join(", ")}`,
+    ).toBe(true)
+}
+
 describe("native shell syntax compatibility", () => {
+  test.each([
+    ["bash", 'g""it status'],
+    ["bash", 'npm "run" test'],
+    ["bash", "rg x \"--pre=sh\" src"],
+    ["pwsh", "git\tstatus"],
+    ["pwsh", '[IO.File]::Delete("C:\\victim")'],
+    ["pwsh", "$proc.Kill()"],
+  ])("Always keeps working for the source text and the parsed words: %s %s", async (shell, command) => {
+    const scanned = await Effect.runPromise(ShellParse.scan(command, shell, "/workspace"))
+    expect(scanned.commands.length).toBeGreaterThan(0)
+    for (const item of scanned.commands) expectSaved(item)
+  })
+
   test("PowerShell invocation approvals include the operator instead of saving an ineffective prefix", async () => {
     const command = "& $Command value"
     expect(await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))).toEqual({
@@ -23,7 +47,7 @@ describe("native shell syntax compatibility", () => {
     "Where-Object { Write-Output value }",
   ])("PowerShell scriptblock callers preserve permission resources and usable approvals: %s", async (command) => {
     const native = await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))
-    for (const item of native.commands) expect(Wildcard.match(item.resource, item.save), item.resource).toBe(true)
+    for (const item of native.commands) expectSaved(item)
   })
 
   for (const shell of ["bash", "zsh"]) {
@@ -142,8 +166,8 @@ describe("native shell syntax compatibility", () => {
       ),
     ).toEqual({
       commands: [
-        { resource: 'echo "${(P)f}"', save: "echo *", words: "echo ${(P)f}" },
-        { resource: "ls -d src/**/target(N/) *.ts(.OL[1,3])", save: "ls *" },
+        { resource: 'echo "${(P)f}"', save: "echo *", words: "echo ${(P)f}", wordsSave: "echo *", expands: "echo" },
+        { resource: "ls -d src/**/target(N/) *.ts(.OL[1,3])", save: "ls *", expands: "ls" },
         { resource: "nohup sleep 1", save: "nohup *" },
         { resource: "echo started", save: "echo *" },
       ],
@@ -196,6 +220,6 @@ describe("native shell syntax compatibility", () => {
     "git st`atus",
   ])("PowerShell extracts commands without rejecting ordinary syntax: %s", async (command) => {
     const scanned = await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))
-    for (const item of scanned.commands) expect(Wildcard.match(item.resource, item.save), item.resource).toBe(true)
+    for (const item of scanned.commands) expectSaved(item)
   })
 })

@@ -135,8 +135,46 @@ describe("ShellParse", () => {
     )
     expect(result.commands).toEqual([
       { resource: "Get-ChildItem", save: "Get-ChildItem *" },
-      { resource: "Write-Output 'done'", save: "Write-Output *", words: "Write-Output done" },
+      { resource: "Write-Output 'done'", save: "Write-Output *" },
     ])
+  })
+
+  test("names the commands whose arguments expand as they run, not literal text that only looks like it", async () => {
+    const expands = async (command: string) =>
+      (await Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace"))).commands.map(
+        (item) => `${item.resource} => ${item.expands ?? "-"}`,
+      )
+    for (const command of [
+      'rg y "$x"',
+      "rg y $x",
+      "rg y ${x}",
+      "rg y $(basename /x)",
+      "rg y `echo x`",
+      "rg y $((1 + 1))",
+      "rg x {--pre=sh,.}",
+      "rg x {1..3}",
+      "rg x *",
+      "rg x ?a",
+      "rg x [ab]",
+      "rg x a{b,c}",
+    ])
+      expect(await expands(command)).toContainEqual(`${command} => rg`)
+    for (const command of [
+      "rg -n '$foo' src",
+      'rg -n "\\$foo" src',
+      'rg -n "\\${x}" src',
+      "rg -n '{a,b}' src",
+      'rg -n "{a,b}" src',
+      "rg -n '*' src",
+      "rg -n \\* src",
+      "rg -n foo src/*.ts",
+      "rg -n {} src",
+      "x=$y rg foo",
+      "rg foo > $f",
+    ])
+      expect(await expands(command)).toContainEqual(`${command} => -`)
+    // The substitution's own command stands on its own: `wc` gets the expansion, `rg` inside it does not.
+    expect(await expands("wc -l $(rg --files src)")).toEqual(["wc -l $(rg --files src) => wc", "rg --files src => -"])
   })
 
   test("does not permission directory changes separately", async () => {
@@ -203,10 +241,10 @@ describe("ShellParse", () => {
       )
       expect(dynamicCd.directories).toEqual([".[.]"])
       expect(dynamicCd.commands).toEqual([
-        { resource: "cd {..,x}", save: "cd *" },
+        { resource: "cd {..,x}", save: "cd *", expands: "cd" },
         { resource: "cd .[.]", save: "cd *" },
         { resource: "cd .?", save: "cd *" },
-        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]" },
+        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]", wordsSave: "cd *" },
       ])
 
       const nobodyHome = await Effect.runPromise(ShellParse.scan("cd ~nobody", "/bin/bash", "/workspace"))
@@ -234,12 +272,8 @@ describe("ShellParse", () => {
     )
     expect(methods).toEqual({
       commands: [
-        {
-          resource: '[IO.File]::Delete("C:\\victim")',
-          save: "[IO.File]::Delete(*",
-          words: '[IO.File]::Delete ("C:\\victim")',
-        },
-        { resource: "$proc.Kill()", save: "$proc.Kill(*", words: "$proc.Kill ()" },
+        { resource: '[IO.File]::Delete("C:\\victim")', save: "[IO.File]::Delete(*" },
+        { resource: "$proc.Kill()", save: "$proc.Kill(*" },
         { resource: '"x" >> ~/.bashrc', save: '"x" *' },
       ],
       directories: [],

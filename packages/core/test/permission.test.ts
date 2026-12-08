@@ -17,6 +17,7 @@ import { Session } from "@opencode/core/session"
 import { SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
 import { ShellParse } from "@opencode/core/shell/parse"
+import { ShellPermissions } from "@opencode/core/shell/permissions"
 import { Tool } from "@opencode/core/tool"
 import { Wildcard } from "@opencode/core/util/wildcard"
 import { eq } from "drizzle-orm"
@@ -1240,6 +1241,30 @@ describe("shell scanner permission impact", () => {
           if (result.effect === "ask") yield* service.reply({ requestID: result.id, reply: "once" })
           expect(yield* service.list()).toEqual([])
         }
+      }),
+    )
+  }
+
+  // Quotes, tabs and escapes make the parsed words a resource of their own; "Always" saves a pattern for them too, so
+  // the same command passes next time instead of asking again for its words.
+  for (const command of ['npm "run" test', 'g""it status', "rg x \"src\""]) {
+    it.live(`always allow covers the parsed words of ${command}`, () =>
+      Effect.gen(function* () {
+        yield* setup()
+        const service = yield* Permission.Service
+        const parsed = yield* ShellParse.scan(command, "bash", "/project")
+        const request = () =>
+          assertion({
+            action: "shell",
+            resources: ShellPermissions.resources(parsed.commands),
+            save: ShellPermissions.saved(parsed.commands),
+          })
+        expect(ShellPermissions.resources(parsed.commands)).toHaveLength(2)
+        const first = yield* service.ask(request())
+        expect(first.effect).toBe("ask")
+        yield* service.reply({ requestID: first.id, reply: "always" })
+        expect(yield* service.list()).toEqual([])
+        expect((yield* service.ask(request())).effect).toBe("allow")
       }),
     )
   }

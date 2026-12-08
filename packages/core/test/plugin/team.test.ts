@@ -142,8 +142,9 @@ const harness = Effect.fnUntraced(function* (
     ...(brainPermissions ? { permissions: brainPermissions } : {}),
   })
   const tools = Context.get(services, Tool.Service)
+  const permission = Context.get(services, Permission.Service)
   const agent = (id: string) => agents.find((item) => item.id === id)
-  return { agents, agent, sessions, llm, rpc, brain, tools }
+  return { agents, agent, sessions, llm, rpc, brain, tools, permission, location }
 })
 
 // What the shell tool submits: the parsed commands of the line, each as its own resources, settled together (deny > ask > allow).
@@ -157,6 +158,32 @@ const shell = (id: string, agents: readonly Agent.Info[], command: string) =>
       ),
     ),
   )
+
+// The same request through the permission service, so the plugins' evaluate hooks have their say as well: what the
+// shell tool asks with, its resources and its `metadata.expands`. Never waits for the user: an ask comes back as "ask".
+const judged = (
+  h: { readonly permission: Permission.Interface; readonly sessions: Session.Interface; readonly location: Location.Ref },
+  id: string,
+  command: string,
+) =>
+  Effect.gen(function* () {
+    const parsed = yield* Effect.promise(() => Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace")))
+    const session = yield* h.sessions.create({ location: h.location, agent: Agent.ID.make(id) })
+    const expands = ShellPermissions.expansions(parsed.commands)
+    const input = {
+      sessionID: session.id,
+      agent: Agent.ID.make(id),
+      action: "shell",
+      resources: ShellPermissions.resources(parsed.commands),
+      ...(expands.length > 0 ? { metadata: { expands } } : {}),
+    }
+    const denied = yield* h.permission.assertNotDenied(input).pipe(
+      Effect.as(false),
+      Effect.catchTag("Permission.BlockedError", () => Effect.succeed(true)),
+    )
+    if (denied) return "deny"
+    return (yield* h.permission.allows(input)) ? "allow" : "ask"
+  })
 
 const evaluate = (id: string, agents: readonly Agent.Info[], action: string, resource: string) =>
   Permission.evaluate(action, resource, agents.find((item) => item.id === id)?.permissions ?? []).effect
@@ -307,6 +334,40 @@ describe("built-in team", () => {
           expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:allow`)
         }
       }
+    }),
+  )
+
+  e2e.live("read-only roles cannot pass an expansion to rg, find or git, where it could turn into a flag", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          "find . {-delete,}",
+          "rg x {--pre=sh,.}",
+          'x=--pre=sh; rg y "$x"',
+          "rg y $x",
+          "rg y $(basename /--pre=sh)",
+          "rg y `echo x`",
+          "rg x *",
+          "git log $x",
+        ]) {
+          expect(`${id}:${command}:${yield* judged(h, id, command)}`).toBe(`${id}:${command}:deny`)
+        }
+        // Text that only looks like an expansion stays literal, and an expansion passed to another reader is fine.
+        for (const command of [
+          "rg -n '$foo' src",
+          'rg -n "\\${x}" src',
+          "rg -n '{a,b}' src",
+          "rg -n foo src/*.ts",
+          "wc -l $(rg --files src)",
+          "git log --oneline -5",
+        ]) {
+          expect(`${id}:${command}:${yield* judged(h, id, command)}`).toBe(`${id}:${command}:allow`)
+        }
+      }
+      // Other agents keep their own rules: the expansion alone refuses nothing for them.
+      for (const command of ['rg y "$x"', "rg x *"])
+        expect(`implementer:${command}:${yield* judged(h, "implementer", command)}`).not.toBe(`implementer:${command}:deny`)
     }),
   )
 

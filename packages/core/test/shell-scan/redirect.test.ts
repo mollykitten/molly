@@ -114,8 +114,10 @@ describe("Bash redirect resource oracle", () => {
       resource: 'git >"$(printf output)" status',
       save: "git *",
       words: "git status",
+      wordsSave: "git *",
     })
     expect(Wildcard.match(parsed.commands[1]!.resource, parsed.commands[1]!.save)).toBe(true)
+    expect(Wildcard.match(parsed.commands[1]!.words!, parsed.commands[1]!.wordsSave!)).toBe(true)
   })
 
   test("retains trailing redirect span after a continuation on pipeline RHS", async () => {

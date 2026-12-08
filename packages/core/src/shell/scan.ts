@@ -24,6 +24,9 @@ type Command = {
   redirectWordCount?: number
   // Exclusive prefix end relative to resource for commandless or group redirects.
   redirectPrefixEnd?: number
+  // An argument (not the command name) changes when the shell runs it: a parameter, command or arithmetic expansion,
+  // a brace expansion, or a glob at its start, any of which can turn into a word such as `--pre=sh`.
+  expands?: true
 }
 
 // Opaque describes a parsing limitation, not a permission decision.
@@ -196,6 +199,8 @@ type BashState = {
   commandStart: number | undefined
   redirectWordCount: number | undefined
   redirectPrefixEnd: number | undefined
+  // An argument of the current command expands when it runs (see Command.expands).
+  expands: boolean
   // The redirect whose target is being read: where it starts (its descriptor included), its operator and descriptor.
   redirectStart: number
   redirectOperator: string
@@ -299,6 +304,12 @@ function finishBashWord(state: BashState) {
   if (!state.redirectTarget && !repeatHeader) {
     if (!state.assignmentWord && state.commandWordIndex < 0) state.commandWordIndex = state.words.length
     state.commandStart ??= state.wordStart
+    if (
+      state.commandWordIndex >= 0 &&
+      state.commandWordIndex < state.words.length &&
+      (state.word !== state.literal || bashExpandsWord(state.input.slice(state.wordStart, state.wordEnd)))
+    )
+      state.expands = true
     state.words.push(state.word)
     // Unquoted trailing continuations are ignored syntax, not part of the raw token.
     state.rawWords.push(state.input.slice(state.wordStart, state.wordEnd))
@@ -318,6 +329,43 @@ function finishBashWord(state: BashState) {
   state.wordStarted = false
   state.assignmentWord = false
   state.assignmentHeadUnsafe = false
+}
+
+// Whether a word's source text, with its expansions already told apart by its cooked and literal text, expands
+// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character at its start, where
+// a matching file name such as `--pre=sh` would become a flag. A glob later in the word (`src/*.ts`) keeps its start.
+function bashExpandsWord(raw: string) {
+  if ("*?[".includes(raw[0] ?? " ")) return true
+  let quote: "'" | '"' | undefined
+  const braces: boolean[] = []
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index]
+    if (quote === "'") {
+      if (char === "'") quote = undefined
+      continue
+    }
+    if (char === "\\") {
+      index++
+      continue
+    }
+    if (quote === '"') {
+      if (char === '"') quote = undefined
+      continue
+    }
+    if (char === "'" || char === '"') {
+      quote = char
+      continue
+    }
+    if (char === "$" && raw[index + 1] === "'") {
+      quote = "'"
+      index++
+      continue
+    }
+    if (char === "{") braces.push(false)
+    if (braces.length > 0 && (char === "," || (char === "." && raw[index + 1] === "."))) braces[braces.length - 1] = true
+    if (char === "}" && braces.pop()) return true
+  }
+  return false
 }
 
 // A redirect that writes no file: output thrown away to `/dev/null`, or stdout and stderr copied onto each other (`2>&1`).
@@ -427,6 +475,7 @@ function finishBashCommand(state: BashState, boundary = false, newline = false) 
       ...(state.redirectWordCount !== undefined && state.redirectWordCount < state.words.length
         ? { redirectWordCount: state.redirectWordCount - name }
         : {}),
+      ...(state.expands ? { expands: true as const } : {}),
     }
     state.commands.push(command)
     const builtin = bashBuiltinIndex(state)
@@ -513,6 +562,7 @@ function finishBashCommand(state: BashState, boundary = false, newline = false) 
   state.hasFileRedirect = false
   state.redirectWordCount = undefined
   state.redirectPrefixEnd = undefined
+  state.expands = false
   state.quietRedirects = []
   state.ampersandRedirectWords = undefined
   state.compoundEnd = false
@@ -548,6 +598,7 @@ function scanBash(
     commandStart: undefined,
     redirectWordCount: undefined,
     redirectPrefixEnd: undefined,
+    expands: false,
     redirectStart: start,
     redirectOperator: "",
     redirectFd: undefined,

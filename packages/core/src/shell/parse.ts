@@ -16,8 +16,9 @@ const POWERSHELL_STACK_FLAG_RE = /^-(?:stack(?:name|nam|na|n)?|st):?$/i
 
 export type Result = {
   // `words`: the parsed words joined by one space, without quotes or escapes, when the resource does not show them
-  // so. An expansion keeps its `$` source text.
-  commands: Array<{ resource: string; save: string; words?: string }>
+  // so. An expansion keeps its `$` source text. `wordsSave` is then the pattern "Always" saves for them, beside `save`.
+  // `expands`: the command's parsed name, when an argument expands as it runs (`$x`, `$(…)`, `{a,b}`, a leading glob).
+  commands: Array<{ resource: string; save: string; words?: string; wordsSave?: string; expands?: string }>
   directories: string[]
 }
 
@@ -171,7 +172,7 @@ export function scan(
         const head = item.resource.slice(0, item.redirectPrefixEnd)
         const next = item.resource[item.redirectPrefixEnd]
         const separator = next === "\t" || next === "\n" ? next : " "
-        output.commands.push({ resource: item.resource, save: `${head}${separator}*`, ...parsedWords(item) })
+        output.commands.push({ resource: item.resource, save: `${head}${separator}*` })
         continue
       }
       const words =
@@ -234,10 +235,20 @@ export function scan(
                 const separator = /^\s+(?:`(?:\r\n|\r|\n)\s*)?/.exec(item.resource.slice(boundary))?.[0]
                 return `${item.resource.slice(0, boundary)}${separator ?? " "}*`
               })()
+      // PowerShell joins its words differently (`Get-Item(…)` would gain a space before `(`) and the role guards that
+      // read the parsed words are written for POSIX shells, so a PowerShell command keeps its source text alone.
+      const parsed = powershell ? undefined : parsedWords(item)
+      // The words' pattern takes the same prefix as the source's. A quoted `*` or `?` in it would turn into a wildcard
+      // and approve more than the command, so then only the source's pattern is saved and the card comes back.
+      const spoken = prefix(
+        item.redirectWordCount === undefined ? item.words : item.words.slice(0, item.redirectWordCount),
+      ).join(" ")
       output.commands.push({
         resource: item.resource,
         save,
-        ...parsedWords(item),
+        ...(parsed === undefined ? {} : { words: parsed }),
+        ...(parsed === undefined || /[*?]/.test(spoken) ? {} : { wordsSave: `${spoken} *` }),
+        ...(item.expands ? { expands: item.words[0] } : {}),
       })
     }
     return output
@@ -248,7 +259,7 @@ export function scan(
 // When the words already stand in the source as written, only around them (an assignment, a redirect), nothing is hidden.
 function parsedWords(item: { resource: string; words: string[] }) {
   const words = item.words.join(" ")
-  return item.words.length > 0 && !item.resource.includes(words) ? { words } : {}
+  return item.words.length > 0 && !item.resource.includes(words) ? words : undefined
 }
 
 function unwrapDirectoryCommand(rawWords: string[], parts: Part[], powershell: boolean) {
