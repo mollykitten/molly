@@ -176,11 +176,10 @@ function Everything() {
           <Stream />
         </div>
       </Section>
-      <Section title="Over the composer" description="Live with the stop key, then done with the turn's numbers; the composer's edge breathing while a turn runs, and idle.">
+      <Section title="Over the composer" description="Live with the stop key; once the turn is over the line leaves, and its numbers go under the reply (see Transcript). The composer's edge breathing while a turn runs, and idle.">
         <div style={column}>
           <Stack gap={3}>
             <TurnStatus live action="Running bun test" announce="Working" meta={["148/214", "12 s", "↓ 1.4k"]} stop={{ key: "Esc", label: "stop" }} />
-            <TurnStatus live={false} action="Done" announce="Done" meta={["41 s", "↓ 1.8k"]} />
             <div style={box}>
               <ProgressHairline active />
             </div>

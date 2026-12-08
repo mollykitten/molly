@@ -107,6 +107,7 @@ export const focusTurns: readonly QuietTurn[] = [
       { type: "text", segments: ["Still to do: check on the emulator. Start an arm64 build?"] },
       { type: "waiting", label: "Waiting for your reply" },
     ],
+    stats: { outcome: "done", startedAt: 0, endedAt: 41_000, tokens: 1840 },
   },
 ]
 
@@ -174,8 +175,11 @@ export const inspector: QuietInspectorModel = {
 
 // --- the live turn --------------------------------------------------------------------------------------------------------
 
-/** A turn of the live-turn story, one moment of it: thinking, a step running, the steps open, a test run's tail, done. */
-export type LivePhase = "thinking" | "step" | "open" | "tail" | "done"
+/**
+ * A turn of the live-turn story, one moment of it: thinking, a step running, the steps open, a test run's tail, done, and a turn
+ * that failed before it wrote anything (the provider refused it).
+ */
+export type LivePhase = "thinking" | "step" | "open" | "tail" | "done" | "failed"
 
 const doneSteps: readonly QuietStep[] = [
   { id: "l1", kind: "read", verb: "Reading", target: "lib/vpn/tunnel_controller.dart", status: "done" },
@@ -189,6 +193,18 @@ const summary = "Read 2 files · 1 search · 1 edit · 1 command"
 
 export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => void = () => {}): readonly QuietTurn[] {
   const user: QuietTurn = { type: "user", id: "lu1", text: "The app crashes when the network changes. Find the race and fix it." }
+
+  if (phase === "failed") {
+    return [
+      user,
+      {
+        type: "assistant",
+        id: "la1",
+        blocks: [],
+        stats: { outcome: "failed", label: "Failed", startedAt, endedAt: startedAt + 5_000, tokens: 0 },
+      },
+    ]
+  }
 
   if (phase === "thinking") {
     return [
@@ -257,11 +273,16 @@ export function liveTurns(phase: LivePhase, startedAt: number, toggle: () => voi
           },
         ]
 
+  if (phase === "done")
+    return [user, { type: "assistant", id: "la1", blocks, stats: { outcome: "done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 } }]
+
   return [user, { type: "assistant", id: "la1", blocks }]
 }
 
 export function liveStatus(phase: LivePhase, startedAt: number): QuietTurnStatus {
   if (phase === "done") return { live: false, action: "Done", phase: "Done", startedAt, endedAt: startedAt + 41_000, tokens: 1840 }
+
+  if (phase === "failed") return { live: false, action: "Failed", phase: "Failed", startedAt, endedAt: startedAt + 5_000, tokens: 0 }
 
   if (phase === "thinking") return { live: true, action: "Thinking", phase: "Working", startedAt, tokens: 120 }
 

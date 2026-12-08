@@ -50,13 +50,10 @@ export type QuietThinking = { label: string; reasoning?: string; open: boolean; 
 export type QuietLive = { type: "step"; step: QuietStep } | { type: "thinking"; thinking: QuietThinking }
 
 /**
- * The line over the composer while a turn runs and after it: what is being done (`action`), whether the turn still runs, when it
- * started and ended (the view counts the seconds), and the tokens it wrote.
- */
-/**
  * The line over the composer. `action` is what the turn does now ("Running bun test"), `progress` its count while a test run
  * goes ("12/214"), `phase` what a screen reader is told: it changes only when the turn starts working, starts writing the reply
- * or ends ("Working", "Writing the reply", "Done").
+ * or ends ("Working", "Writing the reply", "Done"). Once the turn is over (`live` false) only the phase is told; the line is not
+ * shown, and the numbers are under the reply (`QuietTurnStats`).
  */
 export type QuietTurnStatus = {
   live: boolean
@@ -253,7 +250,20 @@ export type QuietBlock =
 export type QuietTurn =
   /** `via` says the message was a button of the next-step box, not typed: the bubble carries that mark. */
   | { type: "user"; id: string; text: string; via?: string; rewind?: { label: string; onSelect: () => void } }
-  | { type: "assistant"; id: string; blocks: readonly QuietBlock[] }
+  | { type: "assistant"; id: string; blocks: readonly QuietBlock[]; stats?: QuietTurnStats }
+
+/**
+ * The numbers of a finished turn, under its last reply: how it ended, when it started (the person's message) and ended, and the
+ * tokens it wrote. The line over the composer showed them while the turn ran.
+ */
+export type QuietTurnStats = {
+  outcome: "done" | "stopped" | "failed"
+  /** "Failed", "Stopped": said before the numbers. A turn that is done says nothing: the numbers are enough. */
+  label?: string
+  startedAt: number
+  endedAt: number
+  tokens: number
+}
 
 export type QuietComposerFooter = {
   /** "build ▾" and "opus 5.5 ▾". */

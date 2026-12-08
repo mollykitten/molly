@@ -3,7 +3,16 @@
 import { Option, Schema } from "effect"
 import type { SessionMessageAssistantTool, SessionMessageInfo, SessionMessageShell } from "@opencode/client/promise"
 import { readPromptPresentation } from "@/composer/comment-note"
-import type { QuietBlock, QuietDiffLine, QuietStep, QuietStepKind, QuietThinking, QuietTurn, QuietTurnStatus } from "../session/model"
+import type {
+  QuietBlock,
+  QuietDiffLine,
+  QuietStep,
+  QuietStepKind,
+  QuietThinking,
+  QuietTurn,
+  QuietTurnStats,
+  QuietTurnStatus,
+} from "../session/model"
 import { HIDDEN_TOOLS } from "../git/view"
 import { followProgress, markedTail, testFraction, testProgress, type FollowedProgress, type TestProgress } from "./progress"
 
@@ -892,27 +901,34 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
 
   // The assistant messages of one turn, gathered until something else of the conversation comes.
   let run: Assistant[] = []
+  // Every assistant message of the turn so far, across the notes that split it into runs: its numbers count them all.
+  let turn: Assistant[] = []
 
   const flush = () => {
     if (!run.length) return
     const live = run.some((message) => message === writing)
-    const start = opened ?? run[0].time.created
+    const start = opened ?? turn[0]?.time.created ?? run[0].time.created
     const finish = !live && run.some((message) => ends.has(message)) ? { start } : undefined
     const blocks = assistantBlocks(run, input, live, finish)
+    const stats = finish ? turnStats(turn, start, input) : undefined
 
-    if (blocks.length) turns.push({ type: "assistant", id: run[0].id, blocks })
+    // A turn that failed or was stopped before it wrote anything still gets its reply: the only place that says so.
+    if (blocks.length || (stats && stats.outcome !== "done"))
+      turns.push(stats ? { type: "assistant", id: run[0].id, blocks, stats } : { type: "assistant", id: run[0].id, blocks })
     run = []
   }
 
   for (const message of input.messages) {
     if (message.type === "assistant") {
       run.push(message)
+      turn.push(message)
 
       continue
     }
 
     if (message.type === "user") {
       flush()
+      turn = []
       opened = message.time.created
 
       if (message.text.trim()) {
@@ -962,6 +978,7 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
       }
     } else if (message.type === "shell") {
       flush()
+      turn = []
       opened = undefined
       const output = message.output?.output.replace(ANSI, "").trim()
 
@@ -1001,9 +1018,37 @@ function partTokens(part: Assistant["content"][number]) {
 }
 
 /**
- * The line over the composer: what the last turn does now, or that it is done (or stopped), with when it started and ended and
- * the tokens it wrote. Nothing before the first turn. A running step reads as its row does ("Running bun test · 12/214").
+ * The line over the composer: what the last turn does now, with when it started and the tokens it wrote; once it is over, how it
+ * ended, for a screen reader to hear. Nothing before the first turn. A running step reads as its row does ("Running bun test · 12/214").
  */
+/** The tokens the messages of a turn wrote: what the provider counted, or an estimate while a message has no count yet. */
+function turnTokens(turn: readonly Assistant[]) {
+  return turn.reduce(
+    (sum, message) =>
+      sum +
+      (message.tokens
+        ? message.tokens.output + message.tokens.reasoning
+        : message.content.reduce((total, part) => total + partTokens(part), 0)),
+    0,
+  )
+}
+
+/** When the last message of a turn ended. */
+const turnEnd = (turn: readonly Assistant[]) => Math.max(...turn.map((message) => message.time.completed ?? message.time.created))
+
+/**
+ * The numbers of a finished turn, for its last reply: how it ended (named only when it failed or was stopped), its start and end,
+ * its tokens. Counted as the line over the composer counted them while the turn ran, so the two agree.
+ */
+function turnStats(turn: readonly Assistant[], startedAt: number, input: QuietTurnsInput): QuietTurnStats {
+  const outcome = outcomeOf(turn.at(-1))
+  const stats: QuietTurnStats = { outcome, startedAt, endedAt: turnEnd(turn), tokens: turnTokens(turn) }
+
+  if (outcome !== "done") stats.label = input.t(OUTCOME_STATUS[outcome])
+
+  return stats
+}
+
 export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undefined {
   const messages = input.messages
   const start = messages.findLastIndex((message) => message.type === "user")
@@ -1012,20 +1057,13 @@ export function buildTurnStatus(input: QuietTurnsInput): QuietTurnStatus | undef
 
   if (opened === undefined || (!input.working && turn.length === 0)) return undefined
 
-  const tokens = turn.reduce(
-    (sum, message) =>
-      sum +
-      (message.tokens
-        ? message.tokens.output + message.tokens.reasoning
-        : message.content.reduce((total, part) => total + partTokens(part), 0)),
-    0,
-  )
+  const tokens = turnTokens(turn)
 
+  // Over: the line is not shown, only its phase is told (how the turn ended); the numbers are under the reply.
   if (!input.working) {
-    const ended = Math.max(...turn.map((message) => message.time.completed ?? message.time.created))
     const outcome = input.t(OUTCOME_STATUS[outcomeOf(turn.at(-1))])
 
-    return { live: false, action: outcome, phase: outcome, startedAt: opened, endedAt: ended, tokens }
+    return { live: false, action: outcome, phase: outcome, startedAt: opened, endedAt: turnEnd(turn), tokens }
   }
 
   const parts = turn.flatMap((message) => message.content)

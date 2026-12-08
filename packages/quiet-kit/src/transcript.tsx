@@ -459,24 +459,33 @@ export function Bubble(props: {
 /**
  * The model's reply: its blocks one under another, and under the last one the reply's own buttons (copy it). They sit in the
  * gap before the next turn, so they move nothing, and show while the pointer is over the reply or the focus is inside it;
- * `pinned` keeps them there (the last reply of the conversation). `label` names the reply for a screen reader ("Molly's
+ * `pinned` keeps them there (the last reply of the conversation). `stats` follow the buttons in the same row, one type with
+ * figures of one width and a dot between them: how the turn ended, its seconds and tokens. They are text in the row, so a
+ * screen reader reads them with the reply, whether the row is in sight or not. `held` keeps the row in sight too, on any
+ * reply: a turn that failed or was stopped says so without a hover. `label` names the reply for a screen reader ("Molly's
  * reply") and makes it one of the column's messages (`createMessageRoving`); `onCopy` lets ⌘C on the focused reply copy it
  * whole. The root also carries `q-assistant`, the class the fidelity checks read.
  */
 export function Reply(props: {
   children: JSX.Element
   actions?: JSX.Element
+  stats?: readonly JSX.Element[]
   pinned?: boolean
+  held?: boolean
   label?: string
   onCopy?: () => void
   quiet?: string
   actionsQuiet?: string
+  statsQuiet?: string
 }) {
+  const row = () => !!props.actions || !!props.stats?.length
+
   return (
     <div
       class="qk-reply q-assistant"
       data-quiet={props.quiet}
       data-pinned={props.pinned ? "" : undefined}
+      data-held={props.held ? "" : undefined}
       role={props.label ? "article" : undefined}
       aria-label={props.label}
       data-qk-message={props.label ? "" : undefined}
@@ -484,9 +493,25 @@ export function Reply(props: {
       onKeyDown={copyKey(() => props.onCopy)}
     >
       {props.children}
-      <Show when={props.actions}>
+      <Show when={row()}>
         <div class="qk-reply-actions qk-message-actions" data-quiet={props.actionsQuiet}>
           {props.actions}
+          <Show when={props.stats?.length}>
+            <span class="qk-reply-stats" data-quiet={props.statsQuiet}>
+              <For each={props.stats ?? []}>
+                {(item, index) => (
+                  <>
+                    <Show when={index() > 0}>
+                      <span class="qk-turn-dot" aria-hidden="true">
+                        ·
+                      </span>
+                    </Show>
+                    <span class="qk-turn-meta">{item}</span>
+                  </>
+                )}
+              </For>
+            </span>
+          </Show>
         </div>
       </Show>
     </div>

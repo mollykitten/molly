@@ -428,12 +428,15 @@
 
 /* ---- the status line over the composer ---- */
 
-.q-root .qk-turn-status {
+/* Only while the turn runs: after it the line keeps just its live region (visually hidden), and takes no room. */
+.q-root .qk-turn-status[data-live] {
   display: flex;
   align-items: center;
   gap: var(--qk-s-2);
   height: var(--qk-status-line);
   min-width: 0;
+  /* Room between the text and the composer's top edge, so the line reads as its own and not as the card's label. */
+  margin-bottom: var(--qk-s-2);
   /* The plate reaches one feather past the text on each side, so the fade never touches a letter. */
   margin-inline: calc(-1 * var(--qk-s-5));
   padding-inline: calc(var(--qk-s-5) + var(--qk-s-1) + var(--qk-step-gap));

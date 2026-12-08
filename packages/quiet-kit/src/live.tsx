@@ -310,10 +310,11 @@ export function watchIconSwap(root: HTMLElement, selector: string, quiet?: strin
 /**
  * The line over the composer: what the agent does now (shimmering while `live`), then `meta` (a test run's count, the turn's
  * seconds, its tokens) in the same type with figures of one width, so a count that ticks does not shake the line, and, while live, the key that stops it (`stop`: pass it only while that key does stop the turn).
- * After the turn it says how it ended and keeps the turn's numbers.
+ * Once the turn is over the line leaves the composer: its numbers go under the reply (`Reply`'s `stats`).
  *
  * A screen reader hears `announce` alone, from a live region of its own: the phase of the turn (working, writing the reply, done),
- * which changes seldom. The action, its count and the seconds change every moment, so they are shown and not announced.
+ * which changes seldom. The action, its count and the seconds change every moment, so they are shown and not announced. The
+ * region stays after the turn, so how it ended ("Done", "Failed") is still heard.
  */
 export function TurnStatus(props: {
   live: boolean
@@ -328,26 +329,28 @@ export function TurnStatus(props: {
       <span class="qk-visually-hidden" role="status">
         {props.announce}
       </span>
-      <span class="qk-turn-action">
-        <Shimmer active={props.live}>{props.action}</Shimmer>
-      </span>
-      <For each={props.meta ?? []}>
-        {(item) => (
-          <>
-            <span class="qk-turn-dot" aria-hidden="true">
-              ·
+      <Show when={props.live}>
+        <span class="qk-turn-action">
+          <Shimmer active>{props.action}</Shimmer>
+        </span>
+        <For each={props.meta ?? []}>
+          {(item) => (
+            <>
+              <span class="qk-turn-dot" aria-hidden="true">
+                ·
+              </span>
+              <span class="qk-turn-meta">{item}</span>
+            </>
+          )}
+        </For>
+        <Show when={props.stop}>
+          {(stop) => (
+            <span class="qk-turn-stop">
+              <kbd class="qk-kbd">{stop().key}</kbd>
+              {stop().label}
             </span>
-            <span class="qk-turn-meta">{item}</span>
-          </>
-        )}
-      </For>
-      <Show when={props.live && props.stop}>
-        {(stop) => (
-          <span class="qk-turn-stop">
-            <kbd class="qk-kbd">{stop().key}</kbd>
-            {stop().label}
-          </span>
-        )}
+          )}
+        </Show>
       </Show>
     </div>
   )

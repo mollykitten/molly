@@ -6,12 +6,11 @@ import {
   ProgressHairline,
   SelectionToolbar,
   TurnStatus,
-  thousands,
   watchIconSwap,
 } from "@molly/quiet-kit"
 import { QuoteIcon } from "@molly/quiet-kit/icons"
 import { useLanguage } from "@/runtime/i18n/language"
-import { QuietTimeline, Seconds } from "./timeline"
+import { QuietTimeline, Seconds, TokensWritten } from "./timeline"
 import type { QuietTurn, QuietTurnStatus } from "./model"
 import "../composer.css"
 import "./session.css"
@@ -55,7 +54,10 @@ export function selectedQuote() {
  */
 export function QuietSessionBody(props: {
   turns: readonly QuietTurn[]
-  /** The line over the composer: what the turn does now, or that it is done. None before the first turn. */
+  /**
+   * The line over the composer: what the turn does now. Shown only while it runs; after it, a screen reader still hears how it
+   * ended, and the numbers are under the reply. None before the first turn.
+   */
   status?: QuietTurnStatus
   /** The agent works: the composer's top edge runs. */
   working?: boolean
@@ -158,9 +160,7 @@ export function QuietSessionBody(props: {
               meta={[
                 ...(status().progress ? [<span>{status().progress}</span>] : []),
                 <Seconds from={status().startedAt} to={status().endedAt} />,
-                <span title={language.t("quiet.status.tokens")}>
-                  {language.t("quiet.status.written", { count: thousands(status().tokens, language.intl()) })}
-                </span>,
+                <TokensWritten tokens={status().tokens} />,
               ]}
               stop={escStops() && !props.shell?.() ? { key: "Esc", label: language.t("quiet.status.stop") } : undefined}
             />

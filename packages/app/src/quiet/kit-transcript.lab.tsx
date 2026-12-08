@@ -112,12 +112,32 @@ function CopyQuoteStory() {
         <Bubble quiet="userBubble" actionsQuiet="userBubbleActions" label="Your message" onCopy={ask.copy} actions={copy(ask)}>
           Why does the tunnel crash on a network switch?
         </Bubble>
-        <Reply quiet="assistant" actionsQuiet="replyActions" label="Molly's reply" onCopy={first.copy} actions={copy(first)}>
+        <Reply
+          quiet="assistant"
+          actionsQuiet="replyActions"
+          label="Molly's reply"
+          onCopy={first.copy}
+          actions={copy(first)}
+          stats={["9 s", "↓ 0.6k"]}
+        >
           <Prose>
-            <p>The old core was still open when the new one started. Hover this reply for its button.</p>
+            <p>The old core was still open when the new one started. Hover this reply for its button and the turn's numbers.</p>
           </Prose>
         </Reply>
-        <Reply quiet="assistant" actionsQuiet="replyActions" pinned label="Molly's reply" onCopy={last.copy} actions={copy(last)}>
+        <Reply quiet="assistant" actionsQuiet="replyActions" held label="Molly's reply" stats={["Failed", "5 s", "↓ 0k"]}>
+          <Prose>
+            <p>A turn that failed keeps its line in sight: nothing else in the conversation says so.</p>
+          </Prose>
+        </Reply>
+        <Reply
+          quiet="assistant"
+          actionsQuiet="replyActions"
+          pinned
+          label="Molly's reply"
+          onCopy={last.copy}
+          actions={copy(last)}
+          stats={["41 s", "↓ 1.8k"]}
+        >
           <Prose>
             <p>The controller now waits for the old core to close before it starts the new one. Select a few words here.</p>
           </Prose>

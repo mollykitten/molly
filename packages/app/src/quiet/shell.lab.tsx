@@ -402,7 +402,7 @@ export const RepliesStreaming = {
 }
 
 // The live turn, one moment at a time. The page reads `window.__quietLive`: set it to a phase ("thinking", "step", "open",
-// "tail", "done") to show that moment; the screenshots of the live turn step through them.
+// "tail", "done", "failed") to show that moment; the screenshots of the live turn step through them.
 function LiveLab() {
   const language = useLanguage()
   const composer = useLabComposer(language.t("quiet.session.working"))
@@ -418,7 +418,7 @@ function LiveLab() {
     <QuietSessionBody
       turns={liveTurns(shown(), startedAt, () => setOpen(!open()))}
       status={liveStatus(shown(), startedAt)}
-      working={phase() !== "done"}
+      working={phase() !== "done" && phase() !== "failed"}
       composer={<Composer model={composer} />}
     />
   )

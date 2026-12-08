@@ -117,6 +117,7 @@ describe("buildQuietTurns", () => {
         type: "assistant",
         id: "a1",
         blocks: [md("a1:0", "Wait for `onClosed` first, then ``start``.")],
+        stats: { outcome: "done", startedAt: 1000, endedAt: 1000, tokens: 11 },
       },
     ])
   })
@@ -129,7 +130,9 @@ describe("buildQuietTurns", () => {
       assistant("a1", [reasoning("hmm"), text("Done.")]),
     ])
 
-    expect(turns).toEqual([{ type: "assistant", id: "a0", blocks: [md("a1:1", "Done.")] }])
+    expect(turns).toEqual([
+      { type: "assistant", id: "a0", blocks: [md("a1:1", "Done.")], stats: { outcome: "done", startedAt: 1000, endedAt: 1000, tokens: 4 } },
+    ])
   })
 
   const three = assistant("a1", [
@@ -566,6 +569,59 @@ describe("the live turn", () => {
   test("a command with no output yet has no tail", () => {
     const group = actionsOf(blocksOf(build([assistant("a1", [running("t1", "bash", { command: "sleep 5" })])], { working: true })))
     expect(group.live?.type === "step" ? group.live.step.tail : "none").toBeUndefined()
+  })
+})
+
+describe("the numbers of a finished turn", () => {
+  const tokens = { input: 10, output: 900, reasoning: 100, cache: { read: 0, write: 0 } }
+
+  test("once the turn is over its last reply carries how long it took and its tokens, and the line over the composer is not shown", () => {
+    const messages = [user("u1", "fix it"), { ...assistant("a1", [text("Fixed.")], { created: 2000, completed: 9000 }), tokens }]
+    const turns = build(messages)
+
+    expect(turns.at(-1)).toMatchObject({ type: "assistant", stats: { outcome: "done", startedAt: 1000, endedAt: 9000, tokens: 1000 } })
+    // A turn that is done names no outcome: the numbers are enough.
+    expect(turns.at(-1)?.type === "assistant" && turns.at(-1)).not.toHaveProperty("stats.label")
+    expect(buildTurnStatus({ messages: messages as SessionMessageInfo[], expanded: new Set(), onToggle: () => {}, working: false, t })?.live).toBe(false)
+  })
+
+  test("a turn still running has no numbers under its reply: they are over the composer", () => {
+    const turns = build([user("u1", "fix it"), assistant("a1", [text("Looking")])], { working: true })
+
+    expect(turns.at(-1)).not.toHaveProperty("stats")
+  })
+
+  test("the numbers count every message of the turn, across a note that splits it, and sit on its last reply", () => {
+    const note = { id: "n1", type: "synthetic", text: "x", description: "Auto allowed `ls`", metadata: { source: "molly.permission", decision: "allow" }, time: { created: 3000 } }
+    const turns = build([
+      user("u1", "fix it"),
+      { ...assistant("a1", [text("First.")], { created: 2000, completed: 2500 }), tokens },
+      note,
+      { ...assistant("a2", [text("Second.")], { created: 4000, completed: 6000 }), tokens },
+    ])
+    const replies = turns.filter((turn) => turn.type === "assistant")
+
+    expect(replies.map((turn) => turn.type === "assistant" && !!turn.stats)).toEqual([false, false, true])
+    expect(replies.at(-1)).toMatchObject({ stats: { startedAt: 1000, endedAt: 6000, tokens: 2000 } })
+  })
+
+  test("a turn that failed before it wrote anything still has a reply, which says it failed", () => {
+    const failed = { ...assistant("a1", [], { created: 2000, completed: 6000 }), error: { type: "provider.rate-limit", message: "Rate limited" } }
+    const turns = build([user("u1", "fix it"), failed])
+
+    expect(turns).toEqual([
+      { type: "user", id: "u1", text: "fix it" },
+      { type: "assistant", id: "a1", blocks: [], stats: { outcome: "failed", label: "Failed", startedAt: 1000, endedAt: 6000, tokens: 0 } },
+    ])
+  })
+
+  test("a turn the person stopped says so with its text; an empty turn that is done is not drawn", () => {
+    const stopped = { ...assistant("a1", [text("Half")], { created: 2000, completed: 3000 }), error: { type: "aborted", message: "Aborted" } }
+
+    expect(build([user("u1", "fix it"), stopped]).at(-1)).toMatchObject({ stats: { outcome: "stopped", label: "Stopped" } })
+    expect(build([user("u1", "fix it"), assistant("a1", [], { created: 2000, completed: 3000 })])).toEqual([
+      { type: "user", id: "u1", text: "fix it" },
+    ])
   })
 })
 

@@ -103,14 +103,47 @@ test("a turn shows its step in progress, folds the steps done, follows a test ru
 
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
   await timeline.send(status("idle"))
-  await expect(turn).toContainText("Done")
+  // The turn is over: the line leaves the composer, and a screen reader still hears how it ended.
   await expect(turn.getByRole("status")).toHaveText("Done")
-  await expect(turn.locator("kbd")).toHaveCount(0)
+  await expect(turn.locator(".qk-turn-action")).toHaveCount(0)
+  await expect(turn).not.toBeVisible()
+  // Its numbers are under the reply, beside the copy button, in the row the last reply keeps in sight.
+  const stats = page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyStats"]')
+  await expect(stats).toBeVisible()
+  await expect(stats).toHaveText(/^\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  // The tokens are words for a screen reader, not an arrow.
+  await expect(stats).toContainText("tokens written")
+  await expect(page.locator('[data-quiet="assistant"]').last().locator('[data-quiet="replyCopy"]')).toBeVisible()
   await expect(page.locator('[data-quiet="composerEdge"]')).not.toHaveAttribute("data-active", "")
   await expect(summary).toContainText(/Done in \d+ s/)
   // Stop gave its place back to Send, and the icon came in anew.
   await expect(submit).toHaveAttribute("aria-label", "Send")
   await expect(submit).toHaveAttribute("data-swap", "")
+})
+
+test("a turn that failed before it wrote anything says so under the person's message, without a hover", async ({ page }) => {
+  const failed = assistantMessage([], { completed: false })
+  const timeline = await setupTimeline(page, { messages: [userMessage(), failed] })
+
+  await expect(page.locator('[data-quiet="turnStatus"] .qk-turn-action')).toHaveCount(1)
+  await timeline.send(
+    messageUpdated({ ...completedAssistantInfo(failed), error: { type: "provider.rate-limit", message: "Rate limited" } }),
+  )
+  await timeline.send(status("idle"))
+
+  // Nothing over the composer, and the reply's row is in sight on its own: no error card in the conversation says it failed.
+  const turn = page.locator('[data-quiet="turnStatus"]')
+  await expect(turn.getByRole("status")).toHaveText("Failed")
+  await expect(turn.locator(".qk-turn-action")).toHaveCount(0)
+  const reply = page.locator('[data-quiet="assistant"]').last()
+  await expect(reply).toHaveAttribute("data-held", "")
+  const stats = reply.locator('[data-quiet="replyStats"]')
+  await expect(stats).toHaveText(/^Failed\s*·\s*\d+ s\s*·\s*↓ \d+(\.\d)?k/)
+  // In sight with the pointer elsewhere: the row's opacity is full.
+  await page.mouse.move(0, 0)
+  expect(await reply.locator('[data-quiet="replyActions"]').evaluate((row) => getComputedStyle(row).opacity)).toBe("1")
+  // There is nothing to copy.
+  await expect(reply.locator('[data-quiet="replyCopy"]')).toHaveCount(0)
 })
 
 test("a turn that just started thinks, and the composer says it can take more", async ({ page }) => {
@@ -145,8 +178,9 @@ test("the composer's edge breathes while a turn runs, takes a stronger line on f
     "tabular-nums",
   )
 
-  // The tokens read in thousands, as the mockup has them ("↓ 0.3k").
-  await expect(turn.locator(".qk-turn-meta").last()).toHaveText(/^↓ \d+(\.\d)?k$/)
+  // The tokens read in thousands, as the mockup has them ("↓ 0.3k"); a screen reader hears them as words instead.
+  await expect(turn.locator(".qk-turn-meta").last().locator('[aria-hidden="true"]')).toHaveText(/^↓ \d+(\.\d)?k$/)
+  await expect(turn.locator(".qk-turn-meta").last().locator(".qk-visually-hidden")).toHaveText(/^\d+(\.\d)?k tokens written$/)
 
   // The turn ends: the edge stands still.
   await timeline.send(messageUpdated(completedAssistantInfo(assistant)))
