@@ -3470,7 +3470,7 @@ export const dict = {
   "quiet.message.selection": "Выделенный текст",
   "quiet.message.reply": "Ответ Molly",
   "quiet.message.yours": "Ваше сообщение",
-  "quiet.message.imageRetry": "Загрузить картинку ещё раз",
+  "quiet.message.imageRetry": "Загрузить изображение ещё раз",
   "quiet.settings.nav.usage": "Использование",
   "quiet.usage.title": "Использование",
   "quiet.usage.description": "Сколько осталось в окне подписки, сколько потрачено по API-ключам и во что обошлась каждая сессия.",

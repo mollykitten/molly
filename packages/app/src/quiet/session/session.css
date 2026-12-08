@@ -94,6 +94,10 @@
   object-fit: cover;
 }
 
+.q-user-image[data-unsized] img {
+  object-fit: contain;
+}
+
 .q-code {
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-small);

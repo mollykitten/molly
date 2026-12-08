@@ -47,6 +47,7 @@ import type {
   Segment,
 } from "./model"
 import type { PromptAttachment } from "@opencode/client/promise"
+import { getFilename } from "@opencode/util/path"
 import { createAttachmentMedia } from "@opencode/session-ui/attachment-media"
 import { resolveAttachmentMediaTarget } from "@opencode/session-ui/attachment-media-machine"
 import { useData } from "@opencode/session-ui/context"
@@ -157,7 +158,9 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
       onCopy={copy.copy}
       actions={
         <>
-          <MessageCopy copy={copy} quiet="userCopy" size={28} />
+          <Show when={turnText(props.turn).trim()}>
+            <MessageCopy copy={copy} quiet="userCopy" size={28} />
+          </Show>
           <Show when={props.turn.rewind}>
             {(rewind) => (
               <IconButton quiet="rewindButton" size={28} label={rewind().label} title={rewind().label} onClick={() => rewind().onSelect()}>
@@ -209,8 +212,11 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
   )
 
   const media = createAttachmentMedia(target)
-  const name = () => props.file.name ?? language.t("ui.message.attachment.alt")
+  // The composer names an image by its full path when it has one: show only the file name.
+  const name = () => (props.file.name ? getFilename(props.file.name) : language.t("ui.message.attachment.alt"))
   const size = () => (props.single ? imageSize(props.file) : undefined)
+  // A single image of unknown size sits in a 4:3 box: it fits inside instead of being cut.
+  const unsized = () => (props.single && !("width" in props.file && props.file.width) ? "" : undefined)
 
   return (
     <Switch
@@ -220,12 +226,17 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
           data-state={media.view().status}
           style={size()}
           role="img"
+          aria-busy={media.view().status === "loading" ? "true" : undefined}
           aria-label={
             media.view().status === "failed"
               ? language.t("ui.fileMedia.state.error", { kind: language.t("ui.fileMedia.kind.image") })
               : name()
           }
-        />
+        >
+          <Show when={media.view().status === "failed"}>
+            <WarningIcon size={16} />
+          </Show>
+        </span>
       }
     >
       <Match when={media.view().src}>
@@ -234,6 +245,7 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
             type="button"
             class="q-user-image"
             style={size()}
+            data-unsized={unsized()}
             aria-label={name()}
             onClick={(event) => {
               const origin = event.currentTarget
