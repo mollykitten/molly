@@ -6,6 +6,7 @@
   padding: var(--qk-s-3) var(--qk-board-x) var(--qk-s-6);
   gap: calc(var(--qk-s-5) + var(--qk-s-1));
   overflow-y: auto;
+  container: qa-main / inline-size;
 }
 
 .q-root[data-screen="automations"] .q-main > * {
@@ -30,7 +31,17 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: baseline;
+  row-gap: var(--qk-s-1);
   padding: var(--qk-s-3) 0;
+}
+
+/* A page too narrow for the three columns (a narrow window, the inbox beside the list): one column, the name, then the
+ * state, then the actions, so the name is never squeezed to nothing. 600 holds the state's 220, the actions and a name of
+ * about 200. */
+@container qa-main (max-width: 600px) {
+  .q-root .qk-list:has(> .qa-row) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .q-root .qa-row-title {
