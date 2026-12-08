@@ -1,6 +1,7 @@
 import { Match } from "effect"
 import { createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic, Portal } from "solid-js/web"
+import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "./icons"
 import { Button } from "./controls"
 import { Mascot } from "./mascot"
@@ -223,11 +224,27 @@ export function SideNav(
      */
     over?: boolean
     onClose?: () => void
+    /** `app` only: the open sidebar's width (px), in place of the artboard's. */
+    navWidth?: number
+    /**
+     * `app` only: the handle on the open sidebar's edge. A drag reports each width (`onResize`) and its end (`onResizeEnd`); the
+     * arrow keys step it (Shift: a larger step), Home and End go to `min` and `max`; a double click goes back to the default.
+     */
+    resize?: {
+      label: string
+      min: number
+      max: number
+      onResize: (width: number) => void
+      onResizeEnd: () => void
+      onReset: () => void
+    }
     id?: string
     class?: string
     children: JSX.Element
   },
 ) {
+  // Set by the handle while a drag is under way: the width follows the pointer instead of easing after it.
+  const [resizing, setResizing] = createSignal(false)
   let slot: HTMLDivElement | undefined
   let nav: HTMLElement | undefined
   let opener: Element | null = null
@@ -313,10 +330,89 @@ export function SideNav(
         data-folded={props.folded ? "" : undefined}
         data-over={lying() ? "" : undefined}
         data-still={props.still ? "" : undefined}
+        data-resizing={resizing() ? "" : undefined}
+        style={props.navWidth === undefined ? undefined : { "--qk-nav-width-session": `${props.navWidth}px` }}
       >
         {element()}
+        {/* Only the open sidebar: the strip keeps its width, and the sidebar laid over the page is there for a moment. */}
+        <Show when={!props.folded && props.resize}>
+          {(resize) => (
+            <NavResize
+              {...resize()}
+              width={props.navWidth ?? resize().min}
+              onDraggingChange={(dragging) => {
+                setResizing(dragging)
+                if (!dragging) resize().onResizeEnd()
+              }}
+            />
+          )}
+        </Show>
       </div>
     </Show>
+  )
+}
+
+/** How far an arrow key moves the sidebar's edge (px), and with Shift. */
+const NAV_STEP = 8
+
+const NAV_STEP_LARGE = 32
+
+/** The open sidebar's edge: dragged, or focused and moved with the arrow keys, as a vertical separator with a value. */
+function NavResize(props: {
+  label: string
+  width: number
+  min: number
+  max: number
+  onResize: (width: number) => void
+  onResizeEnd: () => void
+  onReset: () => void
+  onDraggingChange: (dragging: boolean) => void
+}) {
+  const clamp = (width: number) => Math.min(props.max, Math.max(props.min, width))
+
+  const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
+    const step = event.shiftKey ? NAV_STEP_LARGE : NAV_STEP
+    // The sidebar is at the inline start: in a right-to-left layout its edge grows to the left.
+    const grow = getComputedStyle(event.currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight"
+    const shrink = grow === "ArrowRight" ? "ArrowLeft" : "ArrowRight"
+    const next =
+      event.key === grow
+        ? clamp(props.width + step)
+        : event.key === shrink
+          ? clamp(props.width - step)
+          : event.key === "Home"
+            ? props.min
+            : event.key === "End"
+              ? props.max
+              : undefined
+
+    if (next === undefined) return
+    event.preventDefault()
+    if (next === props.width) return
+    props.onResize(next)
+    props.onResizeEnd()
+  }
+
+  return (
+    <ResizeHandle
+      class="qk-nav-resize"
+      direction="horizontal"
+      edge="end"
+      size={props.width}
+      min={props.min}
+      max={props.max}
+      onResize={props.onResize}
+      onDraggingChange={props.onDraggingChange}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={props.label}
+      aria-valuenow={props.width}
+      aria-valuemin={props.min}
+      aria-valuemax={props.max}
+      onKeyDown={onKeyDown}
+      onDblClick={() => props.onReset()}
+    />
   )
 }
 

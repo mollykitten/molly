@@ -44,6 +44,7 @@ import {
   type QuietAppNav,
   type QuietFold,
   type QuietNavActions,
+  type QuietNavWidth,
   type QuietPagesNav,
   type QuietPlace,
   type QuietPlaces,
@@ -52,6 +53,7 @@ import {
   type QuietTopbarModel,
 } from "./model"
 import { QuietSessionList } from "./sidebar"
+import { createSidebarWidth, NAV_WIDTH } from "./width"
 import "./tokens.css"
 import "./shell.css"
 import "../git/git.css"
@@ -88,6 +90,8 @@ export function QuietShell(props: {
   places?: QuietPlaces
   /** Whether the sidebar is folded to its strip, and its buttons. Fixtures leave it open. */
   fold?: QuietFold
+  /** The open sidebar's width and its handle. Fixtures get a width of their own, never read or kept. */
+  navWidth?: QuietNavWidth
   actions?: QuietNavActions
   /** The live background layer (the `stage.background` plugin slot); fixtures draw none. */
   background?: JSX.Element
@@ -111,6 +115,18 @@ export function QuietShell(props: {
   // The one sidebar folds to its strip in a narrow window and opens over the page; the list of Settings pages becomes a sheet.
   const navSheet = () => compact() && !!props.pages
   const fold = () => props.fold ?? openFold
+
+  // The Lab's stories drag the handle too, on a width that lives as long as the story.
+  const ownWidth = createSidebarWidth({ keep: false })
+
+  const navWidth = (): QuietNavWidth =>
+    props.navWidth ?? {
+      width: ownWidth.width(),
+      onResize: ownWidth.resize,
+      onResizeEnd: ownWidth.commit,
+      onReset: ownWidth.reset,
+    }
+
   // The session's inspector has its own toggle in its top bar; the other pages' aside gets one from the shell.
   const asideSheet = () => compact() && !!props.aside && props.screen !== "session" && props.screen !== "focus"
   const navShown = () => navSheet() && navOpen()
@@ -166,7 +182,14 @@ export function QuietShell(props: {
         }}
       />
       <div class="q-body">
-        <AppSidebar nav={props.nav} places={props.places} fold={fold()} settings={props.screen === "settings"} actions={actions()} />
+        <AppSidebar
+          nav={props.nav}
+          places={props.places}
+          fold={fold()}
+          navWidth={navWidth()}
+          settings={props.screen === "settings"}
+          actions={actions()}
+        />
         {/* Settings lists its pages in a column of the page area, beside the page; a narrow window puts the list in a sheet,
             which holds the page behind it inert, takes focus, closes on Escape and hands focus back to its toggle. The page
             itself is never moved: it publishes the list, and a page rebuilt by its own list would take the list away again. */}
@@ -420,7 +443,14 @@ function SettingsPages(props: { nav: QuietPagesNav; actions: QuietNavActions }) 
  * the fold and Settings. Folded, it is a strip of the same rows' icons with their names on hover; the sessions leave it, and
  * Inbox counts on its icon those that wait on the person or are at work.
  */
-function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: QuietFold; settings: boolean; actions: QuietNavActions }) {
+function AppSidebar(props: {
+  nav: QuietAppNav
+  places?: QuietPlaces
+  fold: QuietFold
+  navWidth: QuietNavWidth
+  settings: boolean
+  actions: QuietNavActions
+}) {
   const language = useLanguage()
   // The names show beside the icons only while the strip is what is seen.
   const strip = () => props.fold.folded && !props.fold.over
@@ -448,6 +478,15 @@ function AppSidebar(props: { nav: QuietAppNav; places?: QuietPlaces; fold: Quiet
       over={props.fold.over}
       still={props.fold.still}
       onClose={() => props.fold.onClose()}
+      navWidth={props.navWidth.width}
+      resize={{
+        label: language.t("quiet.nav.resize"),
+        min: NAV_WIDTH.min,
+        max: NAV_WIDTH.max,
+        onResize: (width) => props.navWidth.onResize(width),
+        onResizeEnd: () => props.navWidth.onResizeEnd(),
+        onReset: () => props.navWidth.onReset(),
+      }}
     >
       <NavGroup quiet="start">
         <NavItem

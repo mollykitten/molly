@@ -21,6 +21,7 @@ import { QuietUsageAlerts } from "../usage/alerts-host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import { createSidebarFold } from "./fold"
+import { createSidebarWidth } from "./width"
 import type { QuietPagesNav, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
 
@@ -110,6 +111,8 @@ export function QuietMain(props: { children: JSX.Element }) {
     need: () => (boardOpen() ? "board" : screen() === "focus" || !!pages() || !!page.aside() ? "beside" : "page"),
   })
 
+  const navWidth = createSidebarWidth()
+
   command.register("quiet-sidebar", () => [
     {
       ...sidebarFoldCommand,
@@ -163,6 +166,12 @@ export function QuietMain(props: { children: JSX.Element }) {
             still: fold.still(),
             onToggle: () => fold.toggle("pointer"),
             onClose: fold.close,
+          }}
+          navWidth={{
+            width: navWidth.width(),
+            onResize: navWidth.resize,
+            onResizeEnd: navWidth.commit,
+            onReset: navWidth.reset,
           }}
           actions={nav.actions(openSettings)}
           draggable={windowDragEnabled(platform)}

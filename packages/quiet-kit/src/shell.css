@@ -145,7 +145,34 @@
   }
 }
 
+/* The open sidebar's edge: a 6px band over the border that the pointer drags, a hairline on hover and while it is dragged. */
+.q-root .qk-nav-resize {
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.q-root .qk-nav-resize::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(50% - 1px);
+  width: 2px;
+}
+
+.q-root .qk-nav-resize:hover::after,
+.q-root .qk-nav-resize[data-dragging]::after {
+  background: var(--line);
+}
+
+/* Flush against the page's edge, so the ring is inset; it shows and goes at once, like every ring of the kit. */
+.q-root .qk-nav-resize:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
+
 /* A change from the keyboard is at once: only the fold's own easing is dropped, the rows keep their hover and press. */
+.q-root .qk-nav-slot[data-resizing],
 .q-root .qk-nav-slot[data-still],
 .q-root .qk-nav-slot[data-still] > .qk-sidenav,
 .q-root .qk-nav-slot[data-still] .qk-nav-text,

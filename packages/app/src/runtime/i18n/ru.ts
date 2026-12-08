@@ -488,6 +488,7 @@ export const dict = {
   "quiet.nav.automations": "Автоматизации",
   "quiet.nav.memory": "Память",
   "quiet.nav.fold": "Свернуть панель",
+  "quiet.nav.resize": "Изменить ширину панели",
   "quiet.nav.unfold": "Развернуть панель",
   "quiet.nav.foldCommand": "Свернуть или развернуть панель",
   "quiet.sidebar.project.new": "Новая сессия здесь",

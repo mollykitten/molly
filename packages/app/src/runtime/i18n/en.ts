@@ -803,6 +803,7 @@ export const dict = {
   "quiet.nav.automations": "Automations",
   "quiet.nav.memory": "Memory",
   "quiet.nav.fold": "Fold sidebar",
+  "quiet.nav.resize": "Resize sidebar",
   "quiet.nav.unfold": "Open sidebar",
   "quiet.nav.foldCommand": "Fold or open the sidebar",
   "quiet.sidebar.project.new": "New session here",

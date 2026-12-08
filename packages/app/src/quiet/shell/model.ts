@@ -126,6 +126,17 @@ export type QuietFold = { folded: boolean; over: boolean; still: boolean; onTogg
 
 export const openFold: QuietFold = { folded: false, over: false, still: false, onToggle() {}, onClose() {} }
 
+/**
+ * The open sidebar's width (px) and its handle: `onResize` on every move of a drag and on each key, `onResizeEnd` when the
+ * width is settled (kept), `onReset` back to the default.
+ */
+export type QuietNavWidth = {
+  width: number
+  onResize: (width: number) => void
+  onResizeEnd: () => void
+  onReset: () => void
+}
+
 export type QuietNav =
   | {
       type: "groups"
