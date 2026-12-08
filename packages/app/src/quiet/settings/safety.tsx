@@ -171,7 +171,7 @@ export function QuietSafety(props: SafetyProps) {
                   <Td>
                     <Mono tone="strong">{item.agents.length === 1 ? item.agents[0] : t(`quiet.safety.class.${item.class}`)}</Mono>
                   </Td>
-                  <Td>
+                  <Td flush>
                     <ClassMode
                       label={t(`quiet.safety.class.${item.class}`)}
                       value={item.mode}

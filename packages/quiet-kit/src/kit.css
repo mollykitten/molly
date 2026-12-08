@@ -169,8 +169,18 @@
   font: inherit;
   font-size: var(--qk-text-small);
   color: var(--link);
-  text-decoration: underline;
+  text-decoration: none;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: var(--qk-underline-offset);
   cursor: pointer;
+}
+
+/* A text action in the link color is marked by that color and its place (a row of actions, a notice's action, a cell); the
+   underline comes on hover and focus. A muted one, and one inside a sentence (`inline`), keep a soft underline at rest
+   (controls.css): there the color alone is not enough. */
+.q-root .qk-link:is(:hover, :focus-visible) {
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
 }
 
 .q-root .qk-link:hover {
@@ -1111,6 +1121,13 @@
 .q-root .qk-table[data-density="roomy"] td {
   padding-block: 9px;
   vertical-align: middle;
+}
+
+/* A `flush` cell's small ghost button (a value that opens a choice) keeps its text on the column's edge under the header: its
+   padding (10) and border (1) hang into the gutter before it, as a sidebar row's hover does (Safety's mode, Models' caps).
+   Only where a screen asks for it: any other ghost button in a table keeps its place. */
+.q-root .qk-table td[data-flush]:not(:first-child, [data-end]) > .qk-button[data-variant="ghost"][data-size="sm"]:first-child {
+  margin-inline-start: calc(-10px - 1px);
 }
 
 .q-root .qk-table th[data-end],

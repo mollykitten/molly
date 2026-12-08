@@ -134,15 +134,16 @@ export function LinkedText(props: { text: string; onOpen?: (href: string) => voi
 }
 
 /**
- * An inline action that reads as a link (a retry, a "show more"); a real button underneath. `plain` drops the underline for
- * a row of actions beside a line of text (Run now, Open), where the position says it is an action. `clip` cuts a long label with an
- * ellipsis inside a narrow parent.
+ * An inline action that reads as a link (a retry, a "show more"); a real button underneath. In the link color, its color and
+ * its place say it is an action, and it underlines on hover and focus. `tone="muted"` is nearly the text's color, so it keeps
+ * a soft underline at rest; so does `inline`, for one inside a sentence ("Could not load. Retry"), as the links of a reply do.
+ * `clip` cuts a long label with an ellipsis inside a narrow parent.
  */
-export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; plain?: boolean; clip?: boolean }) {
-  const [own, rest] = splitProps(props, ["tone", "plain", "clip", "quiet", "class", "children", "type"])
+export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; inline?: boolean; clip?: boolean }) {
+  const [own, rest] = splitProps(props, ["tone", "inline", "clip", "quiet", "class", "children", "type"])
 
   return (
-    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-plain={own.plain ? "" : undefined} data-clip={own.clip ? "" : undefined} data-quiet={own.quiet}>
+    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-inline={own.inline ? "" : undefined} data-clip={own.clip ? "" : undefined} data-quiet={own.quiet}>
       {own.children}
     </button>
   )

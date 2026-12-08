@@ -615,7 +615,7 @@ function CapRow(props: {
   return (
     <tr data-cap={line().scope}>
       <Td>{window()}</Td>
-      <Td>
+      <Td flush>
         <CapCell
           label={t("quiet.models.caps.editYours", { window: window() })}
           layer="global"
@@ -625,7 +625,7 @@ function CapRow(props: {
           onSave={(amount) => props.onSave("global", amount)}
         />
       </Td>
-      <Td>
+      <Td flush>
         <Show when={props.hasProject} fallback={<Text size="small" tone="muted">{t("quiet.models.caps.noProject")}</Text>}>
           <CapCell
             label={t("quiet.models.caps.editProject", { window: window() })}

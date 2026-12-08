@@ -94,6 +94,7 @@
   --qk-chip-max: 260px; /* a chip's label, longest first: the place, the branch, the repository */
   --qk-chip-max-mid: 180px;
   --qk-chip-max-sm: 150px;
+  --qk-status-column: 220px; /* the state column of a list (an automation's state and the line under it), artboard 14 */
   --qk-cell-max: 220px; /* a table cell that cuts its text */
   --qk-list-max: 220px; /* a list that scrolls in place */
   --qk-key-min: 72px; /* a key cap */

@@ -66,7 +66,7 @@ function Card(props: { file: (typeof files)[number]; folded?: boolean; ask?: boo
       actions={
         <>
           <Show when={props.blocks}>
-            <LinkButton plain>2 changes</LinkButton>
+            <LinkButton>2 changes</LinkButton>
           </Show>
           <IconButton size={28} label="Open in editor">
             <OpenIcon />
@@ -98,7 +98,7 @@ function Card(props: { file: (typeof files)[number]; folded?: boolean; ask?: boo
             index={0}
             label="Line 3"
             counts={<DiffCounts additions={1} deletions={1} hideZero />}
-            actions={<LinkButton plain>Revert change</LinkButton>}
+            actions={<LinkButton>Revert change</LinkButton>}
           />
           <ChangeBlock index={1}>
             <ChangeAsk

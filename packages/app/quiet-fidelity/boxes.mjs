@@ -45,7 +45,9 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
-      mascot: { y: "calc(artboard - 13px / 2)", w: "calc(38 * 6.6px)", h: "calc(23 * 13px)", reason: "#51: the kit's Mascot, one block of 38 x 23 cells of 6.6 x 13 (mascot.css, the cat's own metrics; the artboard trims each row's trailing space and the blank last row), 13 taller and centred with the page, so half of it is above" },
+      topbar: { h: "var(--qk-topbar)", reason: "#116: one top bar height on every screen, so the sidebar under it starts at one y on Home and in a session (the artboard 03 draws a compact bar of 40, 06 one of 48)" },
+      main: { y: "var(--qk-topbar)", h: "calc(artboard - (var(--qk-topbar) - var(--qk-topbar-compact)))", reason: "#116: under the taller top bar (see topbar)" },
+      mascot: { w: "calc(38 * 6.6px)", h: "calc(23 * 13px)", reason: "#51: the kit's Mascot, one block of 38 x 23 cells of 6.6 x 13 (mascot.css, the cat's own metrics; the artboard trims each row's trailing space and the blank last row); #116: its y is the artboard's again under the taller top bar (main is 8 shorter, the page is centred in it)" },
       heading: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
       composer: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
       textarea: { y: "calc(artboard + 13px / 2)", reason: "#51: under the Mascot, which is 13 taller (see mascot)" },
@@ -502,6 +504,7 @@ screens.board = {
   // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
   // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
   kit: {
+    segment: { x: "calc(right(topbar) - var(--qk-s-4) - 36px - var(--qk-s-3) - w(segment))", reason: "#116: Chat/Kanban stands where it is on a session, at the bar's end before the room of the inspector's button (TopBarHold, 36), so pressing Kanban leaves it under the pointer (the artboard 08 centres it)" },
     card30: { h: "calc(artboard + 1.4 * var(--qk-text-body))", reason: "#89: the folded sidebar's strip (68) narrows the five columns, so this card's title takes a second line (--qk-text-body at the card title's 1.4, shell.css)" },
   },
   kitText: [],

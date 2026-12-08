@@ -117,11 +117,6 @@
   align-items: start;
 }
 
-/* a muted action in a record keeps its underline: in a row of links the underline says it is an action */
-.q-root :is(.qk-record-actions, .qk-event) .qk-link[data-tone="muted"] {
-  text-decoration: underline;
-}
-
 /* ---- aside panel ---- */
 
 .q-root .qk-aside {

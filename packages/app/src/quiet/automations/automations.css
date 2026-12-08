@@ -6,6 +6,7 @@
   padding: var(--qk-s-3) var(--qk-board-x) var(--qk-s-6);
   gap: calc(var(--qk-s-5) + var(--qk-s-1));
   overflow-y: auto;
+  container: qa-main / inline-size;
 }
 
 .q-root[data-screen="automations"] .q-main > * {
@@ -16,31 +17,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* the list of automations: a name, its state, its actions, on one line while they fit */
+/* the list of automations: the name, its state and its actions in three columns every row shares (a subgrid), so each state
+ * starts on one x whatever the actions beside it */
 
-.qa-row {
-  display: flex;
-  flex-wrap: wrap;
+.q-root .qk-list:has(> .qa-row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--qk-status-column)) auto;
+  column-gap: var(--qk-s-5);
+}
+
+.q-root .qa-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: var(--qk-s-1) var(--qk-s-5);
+  row-gap: var(--qk-s-1);
   padding: var(--qk-s-3) 0;
 }
 
-.q-root .qa-row-name {
-  flex: 1 1 280px;
+/* A page too narrow for the three columns (a narrow window, the inbox beside the list): one column, the name, then the
+ * state, then the actions, so the name is never squeezed to nothing. 600 holds the state's 220, the actions and a name of
+ * about 200. */
+@container qa-main (max-width: 600px) {
+  .q-root .qk-list:has(> .qa-row) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .q-root .qa-row-title {
   font-size: var(--qk-text-heading);
   font-weight: 500;
-}
-
-.q-root .qa-row-status {
-  flex: 0 1 220px;
-}
-
-.q-root .qa-row-actions {
-  flex: 0 0 auto;
 }
 
 /* a run is a card of the board; the artboard's glyph sits on a line a little taller than the title (28 for its 20) */

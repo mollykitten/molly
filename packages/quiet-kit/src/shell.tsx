@@ -756,6 +756,14 @@ export function TopBarSpacer() {
   return <span class="qk-topbar-spacer" aria-hidden="true" />
 }
 
+/**
+ * The room of the bar's end button (an IconButton of 36) on a screen that has none, so what sits before it keeps the x it has
+ * on the screens that do: the Chat/Kanban switch stands in one place on a session and on the board.
+ */
+export function TopBarHold() {
+  return <span class="qk-topbar-hold" aria-hidden="true" />
+}
+
 /** The end of a bar that has nothing there: as wide as the window's start, so the title stays centred. */
 export function TopBarEnd() {
   return <span class="qk-topbar-end" aria-hidden="true" />

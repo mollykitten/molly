@@ -80,13 +80,14 @@
   color: var(--del);
 }
 
-.q-root .qk-link[data-tone="muted"] {
-  color: var(--muted);
-  text-decoration: none;
+/* A muted action is nearly the color of the text beside it, and a touch screen has no hover: it keeps the soft underline at
+   rest, so it has a mark besides its color (WCAG 1.4.1). So does one inside a sentence (`inline`). */
+.q-root .qk-link:is([data-tone="muted"], [data-inline]) {
+  text-decoration-line: underline;
 }
 
-.q-root .qk-link[data-plain] {
-  text-decoration: none;
+.q-root .qk-link[data-tone="muted"] {
+  color: var(--muted);
 }
 
 .q-root .qk-link[data-clip] {

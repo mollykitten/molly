@@ -50,12 +50,15 @@ export function QuietAutomations(props: { model: AutomationsModel; status: Autom
   const failure = () =>
     props.status.type === "error" || props.status.type === "ready" ? props.status.failure : undefined
 
+  // With no automations and no runs the counts read "0 active, 0 paused" and the board is empty: the empty state says it once.
+  const any = () => props.model.rows.length > 0 || props.model.columns.some((column) => column.count > 0)
+
   return (
     <>
       <Stack gap={2} quiet="heading">
         <PageTitle>{language.t("quiet.automations.title")}</PageTitle>
         {/* Counts of a list that is not there would read as zeros. */}
-        <Show when={props.status.type === "ready"}>
+        <Show when={props.status.type === "ready" && any()}>
           <Text as="div" tone="muted">
             {language.t("quiet.automations.summary", { active: props.model.active, paused: props.model.paused })}
             <Show when={props.model.next}>
@@ -106,19 +109,21 @@ export function QuietAutomations(props: { model: AutomationsModel; status: Autom
           </List>
         </Show>
 
-        <Stack gap={4} quiet="runs">
-          <Stack gap={1}>
-            <Text as="div" size="heading" role="heading" aria-level={2}>
-              {language.t("quiet.automations.board.title")}
-            </Text>
-            <Text as="div" size="small" tone="muted">
-              {language.t("quiet.automations.board.hint")}
-            </Text>
+        <Show when={any()}>
+          <Stack gap={4} quiet="runs">
+            <Stack gap={1}>
+              <Text as="div" size="heading" role="heading" aria-level={2}>
+                {language.t("quiet.automations.board.title")}
+              </Text>
+              <Text as="div" size="small" tone="muted">
+                {language.t("quiet.automations.board.hint")}
+              </Text>
+            </Stack>
+            <KanbanBoard variant="wrap" quiet="runColumns">
+              <For each={props.model.columns}>{(column, index) => <RunColumn column={column} index={index()} />}</For>
+            </KanbanBoard>
           </Stack>
-          <KanbanBoard variant="wrap" quiet="runColumns">
-            <For each={props.model.columns}>{(column, index) => <RunColumn column={column} index={index()} />}</For>
-          </KanbanBoard>
-        </Stack>
+        </Show>
       </Show>
     </>
   )
@@ -194,7 +199,7 @@ function Row(props: { row: AutomationRow; index: number }) {
       <Inline gap={4} class="qa-row-actions">
         <For each={props.row.actions}>
           {(action) => (
-            <LinkButton plain tone={action.muted ? "muted" : undefined} onClick={() => action.onSelect()}>
+            <LinkButton tone={action.muted ? "muted" : undefined} onClick={() => action.onSelect()}>
               {action.label}
             </LinkButton>
           )}
@@ -302,7 +307,7 @@ export function QuietInbox(props: { model: InboxModel; onOpenInbox?: () => void 
             </Show>
             <Show when={props.onOpenInbox}>
               {(open) => (
-                <LinkButton plain quiet="inboxOpenScreen" onClick={() => open()()}>
+                <LinkButton quiet="inboxOpenScreen" onClick={() => open()()}>
                   {language.t("quiet.inbox.openScreen")}
                 </LinkButton>
               )}
@@ -338,7 +343,7 @@ function InboxItem(props: { item: InboxEntry; index: number }) {
       <Inline gap={4}>
         <Show when={props.item.open}>
           {(open) => (
-            <LinkButton plain onClick={() => open()()}>
+            <LinkButton onClick={() => open()()}>
               {language.t("quiet.inbox.open")}
             </LinkButton>
           )}

@@ -118,6 +118,23 @@ for (const theme of ["light", "dark"]) {
 
   expect(search.step >= 6, `${theme} sidebar search: a step before the first section (${search.step?.toFixed(1)})`)
 
+  // ---- the top bar across screens ----
+  // One bar height, so the sidebar starts at one y on Home and in a session; Chat/Kanban at one x on a session and the board.
+  const bar = async (id) => {
+    await open(id)
+    return page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+      return { bar: rect('[data-quiet="topbar"]')?.height, nav: rect(".qk-sidenav")?.top, segment: rect('header [data-quiet="segment"]')?.right }
+    })
+  }
+  const home = await bar("quiet-shell--home")
+  const session = await bar("quiet-shell--session")
+  const board = await bar("quiet-shell--kanban")
+
+  expect(near(home.bar, session.bar), `${theme} top bar: one height on Home and in a session (${home.bar}, ${session.bar})`)
+  expect(home.nav !== undefined && near(home.nav, session.nav), `${theme} top bar: the sidebar starts at one y (${home.nav}, ${session.nav})`)
+  expect(board.segment !== undefined && near(board.segment, session.segment), `${theme} top bar: Chat/Kanban at one x on a session and the board (${session.segment?.toFixed(1)}, ${board.segment?.toFixed(1)})`)
+
   // ---- popovers ----
   await open("quiet-kit-places--place")
   await page.locator('[data-action="prompt-worktree"]').click()

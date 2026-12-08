@@ -163,7 +163,7 @@ export function QuietChangeCard(props: {
       actions={
         <>
           <Show when={blocks().length > 0}>
-            <LinkButton plain aria-expanded={listing()} quiet="changesBlocks" onClick={() => setListing(!listing())}>
+            <LinkButton aria-expanded={listing()} quiet="changesBlocks" onClick={() => setListing(!listing())}>
               {props.strings.blocksSummary(blocks().length)}
             </LinkButton>
           </Show>
@@ -220,7 +220,7 @@ export function QuietChangeCard(props: {
                     label={block.label}
                     counts={<DiffCounts additions={block.additions} deletions={block.deletions} hideZero />}
                     actions={
-                      <LinkButton plain disabled={busy()} onClick={() => setBlockAsking(block.index)}>
+                      <LinkButton disabled={busy()} onClick={() => setBlockAsking(block.index)}>
                         {props.strings.blockRevert}
                       </LinkButton>
                     }
