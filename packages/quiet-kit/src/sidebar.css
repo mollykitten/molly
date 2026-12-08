@@ -159,9 +159,17 @@
 
 /* The sidebar's section is `qk-nav-section*`, never the page's `qk-section*` (kit.css): when they shared names, the sidebar's
    2px gap and 28px head reached every Section of a page, and its ellipsis cut a section's description mid-word. */
-/* The label and the mono count share the text's baseline; the chevron stays centered. */
+/* The label and the mono count share the text's baseline in a box of their own, and that box is centered beside the chevron.
+   With `align-self: baseline` on the toggle's own children the baseline group went to the top of the 28px head while the
+   chevron stayed centered, so the name sat above the chevron. */
+.q-root .qk-nav-section-text {
+  display: flex;
+  align-items: baseline;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .q-root .qk-nav-section-label {
-  align-self: baseline;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -169,7 +177,6 @@
 }
 
 .q-root .qk-nav-section-count {
-  align-self: baseline;
   margin-inline-start: auto;
   padding-inline-end: var(--qk-s-1);
   font-family: var(--qk-font-mono);
