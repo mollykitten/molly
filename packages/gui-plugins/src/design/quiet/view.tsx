@@ -239,7 +239,7 @@ function Comment(props: { item: QuietDesignComment; sendLabel: string; deleteLab
               </Button>
             </Show>
             <Show when={props.item.onDelete}>
-              <LinkButton plain tone="muted" onClick={() => props.item.onDelete?.()}>
+              <LinkButton tone="muted" onClick={() => props.item.onDelete?.()}>
                 {props.deleteLabel}
               </LinkButton>
             </Show>

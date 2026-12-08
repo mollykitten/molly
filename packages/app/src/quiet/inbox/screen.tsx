@@ -201,7 +201,7 @@ function ResultRow(props: { item: InboxEntry }) {
         <Inline gap={4}>
           <Show when={props.item.open}>
             {(open) => (
-              <LinkButton plain onClick={() => open()()}>
+              <LinkButton onClick={() => open()()}>
                 {language.t("quiet.inbox.open")}
               </LinkButton>
             )}

@@ -114,7 +114,7 @@ function Everything() {
           <Inline gap={4}>
             <LinkButton>A link button</LinkButton>
             <LinkButton tone="muted">A muted one</LinkButton>
-            <LinkButton plain>A plain one</LinkButton>
+            <LinkButton inline>One inside a sentence</LinkButton>
             <LinkButton disabled>Disabled</LinkButton>
           </Inline>
         </Stack>

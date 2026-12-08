@@ -109,12 +109,12 @@ function ServerRow(props: { row: QuietServerRow; labels: { open: string; stop: s
         </Text>
         <Inline gap={2}>
           <Show when={r().onOpen && r().status === "ready"}>
-            <LinkButton plain onClick={() => r().onOpen?.()}>
+            <LinkButton onClick={() => r().onOpen?.()}>
               {props.labels.open}
             </LinkButton>
           </Show>
           <Show when={r().onStop}>
-            <LinkButton plain onClick={() => r().onStop?.()}>
+            <LinkButton onClick={() => r().onStop?.()}>
               {props.labels.stop}
             </LinkButton>
           </Show>
@@ -125,7 +125,7 @@ function ServerRow(props: { row: QuietServerRow; labels: { open: string; stop: s
 }
 
 const link = (action: { label: string; onSelect?: () => void }) => (
-  <LinkButton plain onClick={() => action.onSelect?.()}>
+  <LinkButton onClick={() => action.onSelect?.()}>
     {action.label}
   </LinkButton>
 )
@@ -287,7 +287,7 @@ export function QuietInspector(props: { model: QuietInspectorModel; label: strin
               {(parent) => (
                 <Inline justify="between" align="baseline" gap={3}>
                   <Text tone="muted">{parent().label}</Text>
-                  <LinkButton plain clip disabled={!parent().row.onOpen} onClick={() => parent().row.onOpen?.()}>
+                  <LinkButton clip disabled={!parent().row.onOpen} onClick={() => parent().row.onOpen?.()}>
                     {parent().row.title}
                   </LinkButton>
                 </Inline>

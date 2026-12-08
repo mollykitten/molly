@@ -100,15 +100,16 @@ export function Mono(props: Omit<TextProps, "mono">) {
 }
 
 /**
- * An inline action that reads as a link (a retry, a "show more"); a real button underneath. `plain` drops the underline for
- * a row of actions beside a line of text (Run now, Open), where the position says it is an action. `clip` cuts a long label with an
+ * An inline action that reads as a link (a retry, a "show more"); a real button underneath. Its color and its place say it
+ * is an action, and it underlines on hover. `inline` is for one inside a sentence ("Could not load. Retry"): it keeps the
+ * soft underline at rest, as the links of a reply do. `clip` cuts a long label with an
  * ellipsis inside a narrow parent.
  */
-export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; plain?: boolean; clip?: boolean }) {
-  const [own, rest] = splitProps(props, ["tone", "plain", "clip", "quiet", "class", "children", "type"])
+export function LinkButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & Quiet & { tone?: "muted"; inline?: boolean; clip?: boolean }) {
+  const [own, rest] = splitProps(props, ["tone", "inline", "clip", "quiet", "class", "children", "type"])
 
   return (
-    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-plain={own.plain ? "" : undefined} data-clip={own.clip ? "" : undefined} data-quiet={own.quiet}>
+    <button {...rest} type={own.type ?? "button"} class={own.class ? `qk-link ${own.class}` : "qk-link"} data-tone={own.tone} data-inline={own.inline ? "" : undefined} data-clip={own.clip ? "" : undefined} data-quiet={own.quiet}>
       {own.children}
     </button>
   )

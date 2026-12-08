@@ -140,6 +140,7 @@ export function ConnectServerForm(props: {
               {language.t(method() === "link" ? "server.connect.password.prompt" : "server.connect.link.prompt")}
             </Text>
             <LinkButton
+              inline
               disabled={view().disabled}
               onClick={() => form.dispatch({ type: "method.changed", method: method() === "link" ? "password" : "link" })}
             >

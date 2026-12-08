@@ -31,7 +31,7 @@ export const Pieces = {
               actions={
                 <>
                   <Button variant="primary">Send to agent</Button>
-                  <LinkButton plain tone="muted">
+                  <LinkButton tone="muted">
                     Delete
                   </LinkButton>
                 </>

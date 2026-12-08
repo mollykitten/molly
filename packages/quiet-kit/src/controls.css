@@ -82,11 +82,10 @@
 
 .q-root .qk-link[data-tone="muted"] {
   color: var(--muted);
-  text-decoration: none;
 }
 
-.q-root .qk-link[data-plain] {
-  text-decoration: none;
+.q-root .qk-link[data-inline] {
+  text-decoration-line: underline;
 }
 
 .q-root .qk-link[data-clip] {

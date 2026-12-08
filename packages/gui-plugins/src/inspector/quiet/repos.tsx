@@ -65,7 +65,6 @@ export function QuietRepoRow(props: { repo: QuietRepo; busy?: boolean }) {
             {(unlink) => (
               <LinkButton
                 tone="muted"
-                plain
                 quiet="repo-unlink"
                 aria-label={unlink().description}
                 disabled={props.busy}
@@ -107,7 +106,6 @@ export function QuietReposChip(props: { model: QuietReposModel }) {
         trigger={
           <LinkButton
             tone="muted"
-            plain
             aria-haspopup="dialog"
             aria-expanded={open()}
             onClick={() => setOpen((value) => !value)}

@@ -197,7 +197,7 @@ export function QuietDiffBody(props: {
           >
             <ChangeNote role="alert">
               <span>{props.strings.failed}</span>{" "}
-              <LinkButton plain onClick={full.retry}>
+              <LinkButton inline onClick={full.retry}>
                 {props.strings.retry}
               </LinkButton>
             </ChangeNote>

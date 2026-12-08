@@ -169,8 +169,17 @@
   font: inherit;
   font-size: var(--qk-text-small);
   color: var(--link);
-  text-decoration: underline;
+  text-decoration: none;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: var(--qk-underline-offset);
   cursor: pointer;
+}
+
+/* A text action is marked by its color and its place (a row of actions, a notice's action, a cell); the underline comes on
+   hover. Inside a sentence the color alone is not enough, so `inline` keeps the prose links' soft underline at rest. */
+.q-root .qk-link:is(:hover, :focus-visible) {
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
 }
 
 .q-root .qk-link:hover {
