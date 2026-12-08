@@ -33,19 +33,30 @@ const sse = (...chunks: unknown[]) =>
 
 const fixture = Effect.fn(function* (
   host: MollyHostedProviders.Host,
-  listed: readonly string[],
+  // An id, or an id with the `capabilities.reasoning` flag `/models` reports for it.
+  listed: readonly (string | MollyHostedProviders.Listed)[],
   // Hooks registered before the plugin, the way built-in shaping runs ahead of it.
   before?: (hooks: PluginHooks.Interface) => Effect.Effect<unknown, never, Scope.Scope>,
 ) {
   const providerID = Provider.ID.make(host.id)
   const integrationID = Integration.ID.make(host.id)
+  const entries = listed.map((item) => (typeof item === "string" ? { id: item } : item))
   const requests: Request[] = []
   const replies: Response[] = []
   const http = HttpClient.make((request) =>
     Effect.gen(function* () {
       requests.push(yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie))
       if (request.url.endsWith("/models"))
-        return HttpClientResponse.fromWeb(request, Response.json({ data: listed.map((id) => ({ id })) }))
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json({
+            data: entries.map((item) =>
+              item.reasoning === undefined
+                ? { id: item.id }
+                : { id: item.id, capabilities: { reasoning: item.reasoning } },
+            ),
+          }),
+        )
       const response = replies.shift()
       if (!response) throw new Error(`Unexpected request: ${request.url}`)
       return HttpClientResponse.fromWeb(request, response)
@@ -68,7 +79,8 @@ const fixture = Effect.fn(function* (
     const ids = all.map((model) => String(model.id)).toSorted()
     if (
       ids.join() !==
-      listed
+      entries
+        .map((item) => item.id)
         .filter((id) => !host.skip?.(id))
         .toSorted()
         .join()
@@ -112,8 +124,8 @@ describe("MollyHostedProviders catalog", () => {
 
   test("lays the table's metadata over /models ids and gives an unknown id cautious defaults", () => {
     const [kimi, unknown] = MollyHostedProviders.models(MollyHostedProviders.lutheos, [
-      "kimi-k3.1-pro-abliterated",
-      "brand-new-model",
+      { id: "kimi-k3.1-pro-abliterated" },
+      { id: "brand-new-model" },
     ])
     expect(kimi).toMatchObject({
       name: "Kimi K3.1 Pro (abliterated)",
@@ -130,9 +142,29 @@ describe("MollyHostedProviders catalog", () => {
     })
   })
 
+  test("a Lutheos model /models marks as reasoning offers low, medium and high effort", () => {
+    const [reasoning, plain, unmarked] = MollyHostedProviders.models(MollyHostedProviders.lutheos, [
+      { id: "deepseek-v4.1-flash", reasoning: true },
+      { id: "glm-5.3-abliterated", reasoning: false },
+      { id: "kimi-k3.1-pro-abliterated" },
+    ])
+    expect(reasoning?.variants.map((variant) => [variant.id, variant.settings?.reasoningEffort])).toEqual([
+      ["low", "low"],
+      ["medium", "medium"],
+      ["high", "high"],
+    ])
+    expect(plain?.variants).toEqual([])
+    expect(unmarked?.variants).toEqual([])
+  })
+
   test("SubQ Savant takes no temperature, reads images and offers low, high and max effort", () => {
-    const [savant] = MollyHostedProviders.models(MollyHostedProviders.subq, ["subq-savant-1.4", "subq-snap-1.3"])
-    expect(MollyHostedProviders.models(MollyHostedProviders.subq, ["subq-savant-1.4", "subq-snap-1.3"])).toHaveLength(1)
+    const [savant] = MollyHostedProviders.models(MollyHostedProviders.subq, [
+      { id: "subq-savant-1.4" },
+      { id: "subq-snap-1.3" },
+    ])
+    expect(
+      MollyHostedProviders.models(MollyHostedProviders.subq, [{ id: "subq-savant-1.4" }, { id: "subq-snap-1.3" }]),
+    ).toHaveLength(1)
     expect(savant).toMatchObject({
       limit: { context: 4_000_000 },
       cost: [{ input: 0.1, output: 0.5, cache: { read: 0.01 } }],
@@ -156,7 +188,7 @@ describe("MollyHostedProviders catalog", () => {
   })
 
   test("gives an unknown SubQ id cautious defaults", () => {
-    const [unknown] = MollyHostedProviders.models(MollyHostedProviders.subq, ["subq-savant-2.0"])
+    const [unknown] = MollyHostedProviders.models(MollyHostedProviders.subq, [{ id: "subq-savant-2.0" }])
     expect(unknown).toMatchObject({
       name: "subq-savant-2.0",
       limit: { context: 128_000, output: 16_000 },
@@ -189,12 +221,18 @@ describe("MollyHostedProviders with a fake account", () => {
     withEnv(env, () =>
       Effect.gen(function* () {
         const test = yield* fixture(MollyHostedProviders.lutheos, [
-          "deepseek-v4.1-flash",
+          { id: "deepseek-v4.1-flash", reasoning: true },
+          { id: "glm-5.3-abliterated", reasoning: false },
           "kimi-k3.1-pro-abliterated",
           "brand-new-model",
         ])
         const models = yield* test.listedModels
-        expect(models.find((model) => model.id === "brand-new-model")).toMatchObject({ cost: [] })
+        expect(models.find((model) => model.id === "brand-new-model")).toMatchObject({ cost: [], variants: [] })
+        // Effort comes from the reasoning flag `/models` reports, not from a list in the table.
+        expect(
+          models.find((model) => model.id === "deepseek-v4.1-flash")?.variants.map((variant) => String(variant.id)),
+        ).toEqual(["low", "medium", "high"])
+        expect(models.find((model) => model.id === "glm-5.3-abliterated")?.variants).toEqual([])
         const list = test.requests.find((request) => request.url.endsWith("/models"))
         expect(list?.url).toBe("https://lutheos.com/v1/models")
         expect(list?.headers.get("authorization")).toBe("Bearer lutheos-test-key")
