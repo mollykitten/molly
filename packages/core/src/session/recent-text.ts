@@ -2,6 +2,7 @@ export * as SessionRecentText from "./recent-text.js"
 
 import type { SessionMessage } from "./message.js"
 import type { SessionStored } from "./stored.js"
+import { SessionTranscriptOnly } from "./transcript-only.js"
 
 const TOOL_OUTPUT_MAX_CHARS = 1_250
 
@@ -55,6 +56,8 @@ export const messageToText = (message: SessionMessage.Info | SessionStored.User)
         .join("\n")
 
     case "synthetic":
+      // molly: a note for the user only never reaches the model, not even through a summary.
+      if (SessionTranscriptOnly.is(message)) return ""
       return `[Synthetic context]: ${message.text}`
 
     case "skill":

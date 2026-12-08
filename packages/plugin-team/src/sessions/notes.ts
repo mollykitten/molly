@@ -125,7 +125,15 @@ export interface Turn {
   readonly type: string
   readonly text?: string
   readonly content?: ReadonlyArray<Part>
+  readonly metadata?: { readonly [key: string]: unknown }
 }
+
+/**
+ * A note for the user only, such as a routing row: the transcript shows it, no model reads it. The key is core's
+ * `SessionTranscriptOnly.KEY`, which this package cannot import; core's test checks the two agree.
+ */
+export const TRANSCRIPT_ONLY = "transcriptOnly"
+const forUserOnly = (message: Turn) => message.type === "synthetic" && message.metadata?.[TRANSCRIPT_ONLY] === true
 
 const SHELLS = new Set(["shell", "bash"])
 const CREATES_PR = /\bgh\s+pr\s+create\b/
@@ -170,6 +178,7 @@ export function pullRequestIn(messages: readonly Turn[]): { readonly url: string
 export function transcript(messages: readonly Turn[], max: number): string {
   const lines: string[] = []
   for (const message of messages) {
+    if (forUserOnly(message)) continue
     if (message.type === "user" || message.type === "synthetic") {
       if (message.text) lines.push(`${message.type === "user" ? "user" : "note"}: ${message.text}`)
     } else if (message.type === "assistant") {

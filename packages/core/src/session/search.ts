@@ -12,6 +12,7 @@ import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
 import { SessionSearchIndex } from "./search-index.js"
 import { SessionMessageTable, SessionTable } from "./sql.js"
+import { SessionTranscriptOnly } from "./transcript-only.js"
 
 type DatabaseService = Database.Interface["db"]
 
@@ -426,7 +427,10 @@ function formatReadOutput(
     session: toSummary(session),
     ...(older === undefined ? {} : { older }),
     ...(newer === undefined ? {} : { newer }),
-    messages: rows.map((entry) => formatMessage(entry.row, entry.message, full)),
+    // molly: a note for the user only is not shown to the model through this tool either.
+    messages: rows
+      .filter((entry) => !SessionTranscriptOnly.is(entry.message))
+      .map((entry) => formatMessage(entry.row, entry.message, full)),
   }
 }
 

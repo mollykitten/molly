@@ -37,6 +37,7 @@ import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
+import { SessionTranscriptOnly } from "@opencode/core/session/transcript-only"
 import { Session } from "@opencode/core/session"
 import { Location } from "@opencode/core/location"
 import { Project } from "@opencode/core/project"
@@ -809,6 +810,44 @@ it.effect("summary updates include the retained tail in compaction hooks and the
     const store = yield* SessionStore.Service
     expect(yield* store.context(session.id)).toMatchObject([
       { type: "compaction", metadata: { keepID: messages[1].id } },
+    ])
+  }),
+)
+
+it.effect("a note for the transcript only is left out of the summary request and of the kept tail", () =>
+  Effect.gen(function* () {
+    requests = []
+    const session = yield* insertSession(Session.ID.make("ses_compaction_transcript_only"))
+    const messages = [
+      SessionMessage.User.make({
+        id: SessionMessage.ID.create(),
+        type: "user",
+        text: "Review the routing change.",
+        time: { created: DateTime.makeUnsafe(0) },
+      }),
+      SessionMessage.Synthetic.make({
+        id: SessionMessage.ID.create(),
+        type: "synthetic",
+        text: "[molly routing] Not routed to claude-agent/haiku: another provider than the session's",
+        metadata: { source: "routing", kind: "title", [SessionTranscriptOnly.KEY]: true },
+        time: { created: DateTime.makeUnsafe(1) },
+      }),
+      SessionMessage.User.make({
+        id: SessionMessage.ID.create(),
+        type: "user",
+        text: "Then run the reviewer role.",
+        time: { created: DateTime.makeUnsafe(2) },
+      }),
+    ]
+
+    expect(yield* compactManually(session, messages)).toEqual({ status: "completed" })
+    expect(requests).toHaveLength(1)
+    expect(JSON.stringify(requests[0].messages)).toContain("Then run the reviewer role.")
+    expect(JSON.stringify(requests[0].messages)).not.toContain("molly routing")
+    // The kept tail starts at a message the model reads, never at the note.
+    const store = yield* SessionStore.Service
+    expect(yield* store.context(session.id)).toMatchObject([
+      { type: "compaction", metadata: { keepID: messages[2].id } },
     ])
   }),
 )

@@ -24,6 +24,7 @@ import { SessionMessage } from "@opencode/core/session/message"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionInbox } from "@opencode/core/session/inbox"
+import { SessionTranscriptOnly } from "@opencode/core/session/transcript-only"
 import {
   BlobRefTable,
   BlobTable,
@@ -1382,6 +1383,38 @@ describe("Session.prompt", () => {
       expect(yield* session.messages({ sessionID })).toMatchObject([
         { id: input.id, type: "synthetic", text: "Queued completion" },
       ])
+    }),
+  )
+
+  it.effect("a note for the transcript only is not input until real input comes, and then joins it in order", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* Session.Service
+      const bus = yield* Bus.Service
+      const { db } = yield* Database.Service
+
+      const note = yield* session.synthetic({
+        sessionID,
+        text: "[molly routing] Titled by provider/cheap (routing rule)",
+        metadata: { source: "routing", [SessionTranscriptOnly.KEY]: true },
+        resume: false,
+      })
+      // Alone it is nothing to run a turn for, at every boundary.
+      expect(yield* SessionInbox.has(db, sessionID, "input")).toBe(false)
+      expect(yield* SessionInbox.has(db, sessionID, "steer")).toBe(false)
+      for (const reach of ["steer", "control", "input"] as const)
+        expect(yield* SessionInbox.boundary(db, sessionID, reach)).toEqual({ _tag: "Empty" })
+      expect(yield* SessionInbox.promote(db, bus, sessionID, "input")).toBe(0)
+      expect(yield* session.messages({ sessionID })).toEqual([])
+
+      const prompt = yield* session.prompt({ sessionID, text: "Continue", resume: false })
+      expect(yield* SessionInbox.has(db, sessionID, "input")).toBe(true)
+      expect(yield* SessionInbox.promote(db, bus, sessionID, "input")).toBe(2)
+      expect(yield* session.messages({ sessionID, order: "asc" })).toMatchObject([
+        { id: note.id, type: "synthetic" },
+        { id: prompt.id, type: "user", text: "Continue" },
+      ])
+      expect(yield* SessionInbox.has(db, sessionID, "input")).toBe(false)
     }),
   )
 

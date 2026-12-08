@@ -132,4 +132,22 @@ describe("notes between sessions", () => {
     expect(text.endsWith("assistant: last answer")).toBe(true)
     expect(Array.from(text).length).toBe(60)
   })
+
+  test("a fork's context and a read of another session leave out a note for the transcript only", () => {
+    const text = Notes.transcript(
+      [
+        { type: "user", text: "run the reviewer role" },
+        {
+          type: "synthetic",
+          text: "[molly routing] Not routed to claude-agent/haiku",
+          metadata: { source: "routing", [Notes.TRANSCRIPT_ONLY]: true },
+        },
+        { type: "synthetic", text: "a background job finished", metadata: { source: "shell" } },
+      ],
+      1000,
+    )
+    expect(text).not.toContain("molly routing")
+    expect(text).toContain("user: run the reviewer role")
+    expect(text).toContain("note: a background job finished")
+  })
 })
