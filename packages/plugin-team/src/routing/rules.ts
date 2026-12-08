@@ -42,19 +42,23 @@ const words = (id: string) => name(id).split(/[^a-z0-9]+/)
 /** The words that name a model's maker and line, without its version: `deepseek-v4.1-flash` -> deepseek, flash. */
 const names = (id: string) => words(id).filter((word) => /^[a-z]+$/.test(word))
 const lineOf = (id: string) => words(id).find((word) => LINES.includes(word))
+/** Per million tokens, input and output together. 0 for a model that is free, not priced or not in the catalog. */
 const price = (model: Listed | undefined) => {
   const first = model?.cost?.[0]
-  const total = first ? first.input + first.output : 0
-  return total > 0 ? total : undefined
+  return first ? Math.max(first.input + first.output, 0) : 0
 }
+// A fixed locale and a total order: the same catalog always gives the same pick, whatever the machine's locale.
+const collator = new Intl.Collator("en", { numeric: true })
+const byID = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * The session provider's own model standing in for a rule's model of another provider: the same model under this
  * provider (`claude-agent/haiku` -> `subq/haiku`), else a model of its line (`claude-agent/haiku` ->
  * `subq/claude-haiku-5-5`). A model of the line carries every word of the rule model's name, so on a gateway a
  * `deepseek-v4-flash` rule never lands on another maker's `glm-5.3-flash`; the one with the fewest other words wins (the
- * plain model over its `-abliterated` or `-fast` kin), then the newest. Only a chat model the catalog lists, enabled and
- * not deprecated, and never one that the catalog prices at or above the session's model. Undefined when there is none:
+ * plain model over its `-abliterated` or `-fast` kin), then the cheaper, then the newest. Only a chat model the catalog
+ * lists, enabled and not deprecated, and never one that costs more than the session's model: a model that is free, not
+ * priced or not in the catalog counts as 0, so a free session never gets a paid stand-in. Undefined when there is none:
  * a guess by price alone could pick anything.
  */
 export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<Listed>): Ref | undefined {
@@ -67,7 +71,7 @@ export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<
       (item.type === undefined || item.type === "chat") &&
       item.enabled !== false &&
       item.status !== "deprecated" &&
-      !(ceiling !== undefined && (price(item) ?? 0) >= ceiling),
+      price(item) <= ceiling,
   )
   const wanted = names(model.id)
   const extra = (item: Listed) => names(item.id).filter((word) => !wanted.includes(word)).length
@@ -75,8 +79,9 @@ export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<
     const found = [...items].sort(
       (a, b) =>
         extra(a) - extra(b) ||
+        price(a) - price(b) ||
         (b.time?.released ?? 0) - (a.time?.released ?? 0) ||
-        b.id.localeCompare(a.id, undefined, { numeric: true }),
+        byID(b.id, a.id),
     )[0]
     return found && { providerID: found.providerID, id: found.id }
   }

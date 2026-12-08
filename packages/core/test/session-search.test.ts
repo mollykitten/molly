@@ -14,6 +14,7 @@ import { Session } from "@opencode/core/session"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionSearch } from "@opencode/core/session/search"
 import { SessionSearchIndex } from "@opencode/core/session/search-index"
+import { SessionTranscriptOnly } from "@opencode/core/session/transcript-only"
 import { SessionMessageTable, SessionPartTable, SessionTable } from "@opencode/core/session/sql"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { testEffect } from "./lib/effect"
@@ -369,6 +370,26 @@ describe("SessionSearch", () => {
       expect(missingSession._tag).toBe("SessionSearch.SessionNotFoundError")
       const missingMessage = yield* search.read({ sessionID: ses("a"), messageID: msg("missing") }).pipe(Effect.flip)
       expect(missingMessage._tag).toBe("SessionSearch.MessageNotFoundError")
+    }),
+  )
+
+  it.effect("a read leaves out a note for the transcript only, and keeps other synthetic messages", () =>
+    Effect.gen(function* () {
+      const { search, addSession, addMessages } = yield* setup
+      yield* addSession({ id: "a", title: "Routed session" })
+      const synthetic = (value: string, text: string, metadata: Record<string, unknown>) =>
+        SessionMessage.Synthetic.make({ id: msg(value), type: "synthetic", text, metadata, time: { created: DateTime.makeUnsafe(NOW) } })
+      yield* addMessages("a", [
+        user("01", "run the reviewer role", NOW - 2_000),
+        synthetic("02", "[molly routing] Not routed to claude-agent/haiku", {
+          source: "routing",
+          [SessionTranscriptOnly.KEY]: true,
+        }),
+        synthetic("03", "Background job finished", { source: "shell" }),
+      ])
+      const read = yield* search.read({ sessionID: ses("a"), direction: "after", limit: 10 })
+      expect(read.messages.map((message) => message.messageID)).toEqual([msg("01"), msg("03")])
+      expect(JSON.stringify(read)).not.toContain("molly routing")
     }),
   )
 

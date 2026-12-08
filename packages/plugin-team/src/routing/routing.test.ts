@@ -196,14 +196,14 @@ describe("rules", () => {
       expect(R.sameProvider(ref("openrouter/google/gemini-3-flash"), current, available)).toBeUndefined()
     })
 
-    test("only an enabled chat model that is not deprecated and not priced above the session's", () => {
+    test("only an enabled chat model that is not deprecated and does not cost more than the session's", () => {
       const cost = (total: number) => [{ input: total / 2, output: total / 2 }]
       const sessionModel = listed("claude-opus-5-5", { cost: cost(30) })
       for (const bad of [
         listed("claude-haiku-5-5", { enabled: false }),
         listed("claude-haiku-5-5", { status: "deprecated" }),
         listed("claude-haiku-5-5", { type: "embedding" }),
-        listed("claude-haiku-5-5", { cost: cost(30) }),
+        listed("claude-haiku-5-5", { cost: cost(31) }),
         { providerID: "other", id: "claude-haiku-5-5" },
       ])
         expect(R.sameProvider(ref("claude-agent/haiku"), session, [sessionModel, bad])).toBeUndefined()
@@ -211,6 +211,47 @@ describe("rules", () => {
       expect(
         R.sameProvider(ref("claude-agent/haiku"), session, [sessionModel, listed("claude-haiku-5-5", { cost: [] })]),
       ).toEqual({ providerID: "subq", id: "claude-haiku-5-5" })
+      // As dear as the session's model is not dearer.
+      expect(
+        R.sameProvider(ref("claude-agent/haiku"), session, [
+          sessionModel,
+          listed("claude-haiku-5-5", { cost: cost(30) }),
+        ]),
+      ).toEqual({ providerID: "subq", id: "claude-haiku-5-5" })
+    })
+
+    test("a free session never gets a paid stand-in", () => {
+      const paid = listed("claude-haiku-5-5", { cost: [{ input: 1, output: 5 }] })
+      const free = listed("claude-opus-5-5", { cost: [] })
+      expect(R.sameProvider(ref("claude-agent/haiku"), session, [free, paid])).toBeUndefined()
+      // A session model the catalog does not list counts as free, too.
+      expect(R.sameProvider(ref("claude-agent/haiku"), session, [paid])).toBeUndefined()
+      expect(R.sameProvider(ref("claude-agent/haiku"), session, [free, listed("claude-haiku-5-5")])).toEqual({
+        providerID: "subq",
+        id: "claude-haiku-5-5",
+      })
+    })
+
+    test("the pick does not depend on the catalog's order: cheaper, then newer, then the higher version", () => {
+      const dear = listed("claude-haiku-5-5", { cost: [{ input: 2, output: 8 }], time: { released: 9 } })
+      const low = listed("claude-3-haiku", { cost: [{ input: 1, output: 4 }], time: { released: 1 } })
+      const newer = listed("claude-haiku-4-5", { cost: [{ input: 1, output: 4 }], time: { released: 5 } })
+      const sameDay = [listed("claude-haiku-4-10"), listed("claude-haiku-4-9"), listed("claude-haiku-4-2")]
+      const dearSession = listed("claude-opus-5-5", { cost: [{ input: 15, output: 75 }] })
+      for (const catalog of [
+        [dear, low, newer],
+        [newer, dear, low],
+        [low, newer, dear],
+      ])
+        expect(R.sameProvider(ref("claude-agent/haiku"), session, [dearSession, ...catalog])).toEqual({
+          providerID: "subq",
+          id: "claude-haiku-4-5",
+        })
+      for (const catalog of [sameDay, [...sameDay].reverse(), [sameDay[1]!, sameDay[2]!, sameDay[0]!]])
+        expect(R.sameProvider(ref("claude-agent/haiku"), session, catalog)).toEqual({
+          providerID: "subq",
+          id: "claude-haiku-4-10",
+        })
     })
 
     test("no model of the line, or a session already on it: the session's model, quietly", () => {

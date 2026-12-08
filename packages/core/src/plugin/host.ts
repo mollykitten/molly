@@ -24,6 +24,7 @@ import { Model } from "../model.js"
 import { Mcp } from "../mcp/index.js"
 import { Session } from "../session.js"
 import { InstructionEntry } from "../session/instruction-entry.js"
+import { SessionTranscriptOnly } from "../session/transcript-only.js"
 import { PersistentPty } from "../persistent-pty.js"
 import { Provider } from "../provider.js"
 import { PushList } from "../push/list.js"
@@ -657,7 +658,12 @@ export const make = Effect.fn("PluginHost.make")(function* (plugin: Pick<Interfa
           .interrupt(input.sessionID, { resume: input.resume })
           .pipe(Effect.map((interrupted) => ({ interrupted }))),
       wait: (input) => sessions.wait(input.sessionID),
-      context: (input) => sessions.context(input.sessionID),
+      // molly: plugins turn these messages into text for a model (a review, a fork's context, a learn digest), so a
+      // note for the user only is left out here, once for every plugin.
+      context: (input) =>
+        sessions
+          .context(input.sessionID)
+          .pipe(Effect.map((messages) => messages.filter((message) => !SessionTranscriptOnly.is(message)))),
       instructions: {
         entry: {
           list: Effect.fn(function* (input) {
