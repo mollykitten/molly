@@ -29,6 +29,7 @@ import { SessionSchema } from "./schema.js"
 import { SessionStored } from "./stored.js"
 import { SessionInboxTable, SessionMessageTable } from "./sql.js"
 import { SessionHistory } from "./history.js"
+import { SessionTranscriptOnly } from "./transcript-only.js"
 
 type DatabaseService = Database.Interface["db"]
 
@@ -488,6 +489,8 @@ export type Prompt = {
   readonly id: SessionMessage.ID
   readonly type: "user" | "synthetic"
   readonly delivery: Delivery
+  /** molly: a synthetic note for the transcript only (`SessionTranscriptOnly`), which is never input by itself. */
+  readonly quiet?: true
 }
 
 /** A pending control the runner handles itself; only a move's payload is read. */
@@ -520,6 +523,25 @@ export type Boundary =
  * reach allows its kind.
  */
 export function plan(pending: ReadonlyArray<Promotion>, reach: Reach): Boundary {
+  // molly: a note for the transcript only is not input. It never starts or continues a turn by itself, which would
+  // call the model with nothing new to read; it waits, and joins the steered input it was admitted ahead of.
+  const next = planInput(
+    pending.filter((item) => !isQuiet(item)),
+    reach,
+  )
+  if (next._tag !== "Promote" || next.items[0].delivery !== "steer") return next
+  // The promoted prompts are steers before any steered control, so every note ahead of the last one is too.
+  const last = pending.indexOf(next.items[next.items.length - 1]!)
+  const items = pending.filter(
+    (item, index) =>
+      next.items.includes(item as Prompt) || (isQuiet(item) && item.delivery === "steer" && index < last),
+  ) as ReadonlyArray<Prompt>
+  return { _tag: "Promote", items: items as Array.NonEmptyReadonlyArray<Prompt> }
+}
+
+const isQuiet = (item: Promotion): item is Prompt => item.type === "synthetic" && item.quiet === true
+
+function planInput(pending: ReadonlyArray<Promotion>, reach: Reach): Boundary {
   const steers = pending.filter((item) => item.delivery === "steer")
   const prompts = Array.takeWhile(steers, isPrompt)
   const control = steers.find(isControl)
@@ -568,8 +590,9 @@ export const has = Effect.fn("SessionInbox.has")(function* (
   sessionID: SessionSchema.ID,
   scope: Scope,
 ) {
-  const row = yield* db
-    .select({ id: SessionInboxTable.id })
+  // molly: like `plan`, a note for the transcript only is not input, or an idle boundary would wait on it for ever.
+  const rows = yield* db
+    .select({ id: SessionInboxTable.id, type: SessionInboxTable.type, payload: SessionInboxTable.payload })
     .from(SessionInboxTable)
     .where(
       and(
@@ -579,10 +602,9 @@ export const has = Effect.fn("SessionInbox.has")(function* (
           : eq(SessionInboxTable.delivery, scope),
       ),
     )
-    .limit(1)
-    .get()
+    .all()
     .pipe(Effect.orDie)
-  return row !== undefined
+  return rows.some((row) => !quietRow(row))
 })
 
 const publish = Effect.fn("SessionInbox.publish")(function* (
@@ -657,5 +679,14 @@ const promotion = (
 ): Promotion => {
   if (row.type === "move") return { id: row.id, type: "move", delivery: row.delivery, payload: decodeMove(row.payload) }
   if (row.type === "compaction") return { id: row.id, type: "compaction", delivery: row.delivery }
-  return { id: row.id, type: row.type, delivery: row.delivery }
+  return quietRow(row)
+    ? { id: row.id, type: row.type, delivery: row.delivery, quiet: true }
+    : { id: row.id, type: row.type, delivery: row.delivery }
 }
+
+const quietRow = (row: Pick<typeof SessionInboxTable.$inferSelect, "type" | "payload">) =>
+  row.type === "synthetic" &&
+  SessionTranscriptOnly.is({
+    type: row.type,
+    metadata: (row.payload as { metadata?: Record<string, unknown> } | null)?.metadata,
+  })

@@ -122,7 +122,7 @@ The ledger is `$MOLLY_HOME/routing/ledger.jsonl`, append-only so several servers
 
 Only an escalation row is a message the model reads: it is written at once, because the model should know its model changed. Every other row (a routed or skipped request, a spend note, a cap stop) is for the user only. It carries `metadata.transcriptOnly: true` (`SessionTranscriptOnly` in core), so no prompt, compaction summary, `session_search` read or plugin read includes it (`ctx.session.context` leaves it out for every plugin: a review, a fork's context, a learn digest; `SubsessionNotes.transcript` checks it too): read as user input, "Not routed to claude-agent/haiku: another provider…" made a model conclude that Haiku roles could not run in the session at all. These rows are written when the execution ends, without waking the session, so they reach the transcript with the next turn.
 
-A row that is still waiting in the inbox is a prompt to the runner: a wake that finds only such rows (a revert undone, a manual steer) starts a turn whose new input the model does not see. That was so before the flag too (the model then answered the row); a transcript row that neither waits in the inbox nor wakes the model needs a message type that does not exist yet.
+A row that is still waiting in the inbox is not input: `SessionInbox.plan` and `has` in core skip transcript-only notes, so a wake or a resume (`interrupt({ resume: true })`, a revert undone, the note's own write) that finds only such rows runs no turn and calls no model. The rows wait until real input is promoted and go along with it, in the order they were written; a note behind queued input waits for the next steered input.
 
 ## Data for the settings screen (`molly.routing` RPC)
 

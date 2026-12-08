@@ -10,6 +10,8 @@ const prompt = (name: string, delivery: SessionInbox.Delivery) =>
   ({ id: SessionMessage.ID.make(`msg_${name}`), type: "user", delivery }) as const
 const synthetic = (name: string, delivery: SessionInbox.Delivery) =>
   ({ id: SessionMessage.ID.make(`msg_${name}`), type: "synthetic", delivery }) as const
+const note = (name: string, delivery: SessionInbox.Delivery = "steer") =>
+  ({ id: SessionMessage.ID.make(`msg_${name}`), type: "synthetic", delivery, quiet: true }) as const
 const compaction = (name: string, delivery: SessionInbox.Delivery) =>
   ({ id: SessionMessage.ID.make(`msg_${name}`), type: "compaction", delivery }) as const
 const move = (name: string, delivery: SessionInbox.Delivery) =>
@@ -25,6 +27,40 @@ const reaches = ["steer", "control", "input"] as const
 describe("SessionInbox.plan", () => {
   test("nothing pending is empty at every reach", () => {
     for (const reach of reaches) expect(SessionInbox.plan([], reach)).toEqual({ _tag: "Empty" })
+  })
+
+  test("a note for the transcript only is never input by itself", () => {
+    for (const reach of reaches) {
+      expect(SessionInbox.plan([note("n")], reach)).toEqual({ _tag: "Empty" })
+      expect(SessionInbox.plan([note("n"), note("o", "queue")], reach)).toEqual({ _tag: "Empty" })
+    }
+    // Nor does it hold up a control, or stand for one.
+    for (const reach of reaches)
+      expect(SessionInbox.plan([note("n"), compaction("c", "steer")], reach)).toEqual({
+        _tag: "Control",
+        item: compaction("c", "steer"),
+      })
+  })
+
+  test("a note joins the steered input it was admitted ahead of, in admission order", () => {
+    for (const reach of reaches) {
+      expect(SessionInbox.plan([note("n"), prompt("a", "steer"), note("o")], reach)).toEqual({
+        _tag: "Promote",
+        items: [note("n"), prompt("a", "steer")],
+      })
+      // Not across a steered move: the note waits with the prompts beyond it.
+      expect(
+        SessionInbox.plan([prompt("a", "steer"), move("m", "steer"), note("n"), prompt("b", "steer")], reach),
+      ).toEqual({
+        _tag: "Promote",
+        items: [prompt("a", "steer")],
+      })
+    }
+    // A queued prompt goes alone; the note waits for the next steered input.
+    expect(SessionInbox.plan([note("n"), prompt("q", "queue")], "input")).toEqual({
+      _tag: "Promote",
+      items: [prompt("q", "queue")],
+    })
   })
 
   test("promotes every steered prompt together, at every reach", () => {

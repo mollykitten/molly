@@ -296,6 +296,37 @@ describe("routing by request kind", () => {
     }),
   )
 
+  e2e.live("a routing row waiting for the next turn never runs one: a wake or a resume calls no model", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { cheap: "router/cheap" } })
+      const session = yield* h.create()
+      yield* h.prompt(session.id, "Name this session")
+      yield* until(h.state(session.id).pipe(Effect.map((state) => (state.decisions.length > 0 ? state : undefined))))
+      yield* Effect.sleep("200 millis")
+      const before = h.requests.length
+      // The row is in the inbox, waiting for the next turn. Resuming the idle session, or a note that wakes it, finds
+      // nothing to run.
+      yield* h.sessions.interrupt(session.id, { resume: true })
+      yield* h.sessions.synthetic({
+        sessionID: session.id,
+        text: "[molly routing] another note",
+        metadata: { source: "routing", transcriptOnly: true },
+      })
+      yield* h.sessions.wait(session.id)
+      yield* Effect.sleep("300 millis")
+      expect(h.requests.length).toBe(before)
+      // The next real input takes the rows along, and its request has none of them.
+      yield* h.prompt(session.id, "And continue")
+      expect(h.requests.length).toBe(before + 1)
+      expect(h.bodies.at(-1)).toContain("And continue")
+      expect(h.bodies.at(-1)).not.toContain("molly routing")
+      const rows = (yield* h.sessions.messages({ sessionID: session.id, order: "asc" })).filter(
+        (message) => message.type === "synthetic" && message.metadata?.source === "routing",
+      )
+      expect(rows).toHaveLength(2)
+    }),
+  )
+
   e2e.live("a cheap model of another provider: the title is made by the session provider's model of its line", () =>
     Effect.gen(function* () {
       const h = yield* harness({ global: { cheap: "other/haiku" }, models: [[router, "claude-haiku-5-5"]] })
