@@ -131,7 +131,13 @@ const skillListing = Effect.gen(function* () {
   return (yield* skills.list()).map((skill) => `${skill.id} | ${skill.name} | ${skill.description}`).join("\n")
 })
 
-const build = (agents: Agent.Interface, id: Agent.ID, modelID: string, kind: (typeof kinds)[number]) =>
+const build = (
+  agents: Agent.Interface,
+  id: Agent.ID,
+  modelID: string,
+  kind: (typeof kinds)[number],
+  providerID = "test",
+) =>
   Effect.gen(function* () {
     const hooks = yield* PluginHooks.Service
     const info = yield* agents.get(id)
@@ -148,7 +154,7 @@ const build = (agents: Agent.Interface, id: Agent.ID, modelID: string, kind: (ty
     const event: SessionHooks["context"] = {
       sessionID: Session.ID.make("ses_molly_identity"),
       agent: info.id,
-      model: Model.Ref.make({ providerID: Provider.ID.make("test"), id: Model.ID.make(modelID) }),
+      model: Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(modelID) }),
       system: [
         SystemPart.make(info.system ?? stock),
         SystemPart.make([Instructions.join(rendered), yield* skillListing].join("\n\n")),
@@ -233,17 +239,17 @@ describe("molly identity", () => {
     }),
   )
 
-  it.effect("the Claude Agent provider sends Molly's own prompt, and its catch-up says Molly", () =>
+  it.effect("the Claude Agent provider appends Molly's blocks to Claude Code's preset, and its catch-up says Molly", () =>
     Effect.gen(function* () {
       const agents = yield* host()
-      const event = yield* build(agents, Agent.ID.make("molly"), "claude-sonnet-4", "context")
+      const event = yield* build(agents, Agent.ID.make("molly"), "claude-sonnet-4", "context", "claude-agent")
       const texts = event.system.map((part) => part.text)
       const system = ClaudeSystemPrompt.chat([{ role: "system", content: texts.join("\n\n") }])
-      // No Claude Code preset: the model reads one identity, Molly's.
-      expect(system).toMatchObject({ type: "custom" })
-      const prompt = typeof system === "object" && "prompt" in system ? String(system.prompt) : ""
-      expect(leaks(prompt)).toEqual([])
-      expect(mockWhoAreYou([prompt])).toStartWith("I am Molly")
+      // Claude Code's preset is the base; Molly's text is appended and says where the model works and what it is called.
+      expect(system).toMatchObject({ type: "preset", preset: "claude_code" })
+      const append = typeof system === "object" && "append" in system ? String(system.append) : ""
+      expect(leaks(append)).toEqual([])
+      expect(mockWhoAreYou([append])).toStartWith("I work as Molly")
       const checkpoint = CatchUp.content(
         [
           { role: "user", content: [{ type: "text", text: "hi" }] },

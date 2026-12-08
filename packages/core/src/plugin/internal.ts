@@ -143,6 +143,7 @@ import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
 import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
+import { ClaudeSystemParts } from "./provider/claude-agent/system-parts.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
@@ -283,6 +284,9 @@ const pre = [
   ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,
+  // molly: Claude Agent's system parts for Claude Code's preset. After the model optimizers, so it empties what they put in
+  // the first system part, and before Molly's prompt, which writes its blocks for the preset there.
+  ClaudeSystemParts.Plugin,
   // molly: after the model optimizers, so its base prompt replaces whatever they put in the first system part.
   MollyPromptPlugin.Plugin,
   // molly: after the base prompt, so a profile's section is added after base.md and never replaced by it.
