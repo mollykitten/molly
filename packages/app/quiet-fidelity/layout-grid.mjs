@@ -90,6 +90,33 @@ for (const theme of ["light", "dark"]) {
   expect(side.lefts.every((x) => near(x, side.lefts[0])), `${theme} sidebar: every row starts at one left edge (${side.lefts[0]?.toFixed(1)})`)
   expect(side.heights.every((h) => near(h, side.heights[0])), `${theme} sidebar: every row is one height (${side.heights.map((h) => h.toFixed(0)).join(", ")})`)
 
+  // ---- the sidebar's search row ----
+  // The search is one more row: its icon and text on the place rows' columns, its menu at the x of the sessions' dots, a step
+  // between it and the first section's heading.
+  await open("quiet-sidebar--many")
+  await shot("grid-sidebar-search")
+  const search = await page.evaluate(() => {
+    const rect = (el) => el?.getBoundingClientRect()
+    const inbox = document.querySelector('[data-quiet="navInbox"]')
+    const row = document.querySelector('[data-quiet="sidebarSearch"]')
+
+    return {
+      icon: [rect(row?.querySelector(".qk-navsearch-icon"))?.left, rect(inbox?.querySelector(".qk-nav-leading"))?.left],
+      text: [rect(row?.querySelector("input"))?.left, rect(inbox?.querySelector(".qk-nav-text"))?.left],
+      height: [rect(row)?.height, rect(inbox)?.height],
+      menu: [rect(row?.querySelector('[data-quiet="sidebarTools"]'))?.right, rect(document.querySelector(".qk-session-actions .qk-icon-button"))?.right],
+      step: rect(document.querySelector(".qk-nav-section"))?.top - rect(row)?.bottom,
+    }
+  })
+
+  for (const key of ["icon", "text", "height", "menu"]) {
+    const [mine, theirs] = search[key]
+
+    expect(mine !== undefined && theirs !== undefined && near(mine, theirs), `${theme} sidebar search: its ${key} lines up with the rows' (${mine?.toFixed(1)}, ${theirs?.toFixed(1)})`)
+  }
+
+  expect(search.step >= 6, `${theme} sidebar search: a step before the first section (${search.step?.toFixed(1)})`)
+
   // ---- the top bar across screens ----
   // One bar height, so the sidebar starts at one y on Home and in a session; Chat/Kanban at one x on a session and the board.
   const bar = async (id) => {

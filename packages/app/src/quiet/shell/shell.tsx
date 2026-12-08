@@ -63,9 +63,6 @@ const PLACES: readonly { key: QuietPlace; quiet: string; icon: () => JSX.Element
   { key: "memory", quiet: "navMemory", icon: () => <MemoryIcon size={16} /> },
 ]
 
-/** The Settings pages whose artboards (15 and 16) draw their sidebar rows at 36px; the others (09) at 38. */
-const SHORT_SETTINGS_ROWS: ReadonlySet<QuietSettingsPage | undefined> = new Set(["safety", "bench", "models"])
-
 /** The member of a discriminated union that has the given `type`, or nothing, for a `<Match when>`. */
 function narrow<T extends { type: string }, K extends T["type"]>(value: T, type: K): Extract<T, { type: K }> | undefined {
   // SAFETY: `value.type === type` is checked, and `type` is the discriminant of the member `Extract` selects.
@@ -176,7 +173,7 @@ export function QuietShell(props: {
         <Show when={props.pages}>
           {(pages) => (
             <Sheet open={navShown()} onClose={closeSheets} docked={!navSheet()} side="left">
-              <SettingsPages nav={pages()} actions={actions()} page={props.page} />
+              <SettingsPages nav={pages()} actions={actions()} />
             </Sheet>
           )}
         </Show>
@@ -390,8 +387,11 @@ function ModeSegment(props: { mode: "chat" | "kanban"; onMode?: (mode: "chat" | 
   )
 }
 
-/** The list of the Settings pages, with the way back out at its end. */
-function SettingsPages(props: { nav: QuietPagesNav; actions: QuietNavActions; page?: QuietSettingsPage }) {
+/**
+ * The list of the Settings pages, with the way back out at its end. Its rows are the app sidebar's place rows (36px) on every
+ * page: the artboards drew them at 36 for Models, Safety and Bench and at 38 for the rest, and the list jumped between pages.
+ */
+function SettingsPages(props: { nav: QuietPagesNav; actions: QuietNavActions }) {
   const language = useLanguage()
 
   return (
@@ -399,7 +399,7 @@ function SettingsPages(props: { nav: QuietPagesNav; actions: QuietNavActions; pa
       <For each={props.nav.items}>
         {(item) => (
           <NavItem
-            size={SHORT_SETTINGS_ROWS.has(props.page) ? "row" : "tall"}
+            size="row"
             active={item.active}
             indent={item.indent}
             muted={item.back}

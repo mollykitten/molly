@@ -535,6 +535,8 @@ export const dict = {
   "quiet.providers.connect.label": "Подключить {{provider}}",
   "quiet.providers.disconnect": "Отключить",
   "quiet.providers.disconnect.label": "Отключить {{provider}} ({{account}})",
+  "quiet.providers.disconnect.ask": "Отключить {{provider}} ({{account}})?",
+  "quiet.providers.cancel": "Отмена",
   "quiet.providers.key.label": "API-ключ {{provider}}",
   "quiet.providers.key.save": "Сохранить ключ",
   "quiet.providers.key.show": "Показать",

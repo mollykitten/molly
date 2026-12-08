@@ -84,7 +84,15 @@ test("Providers disconnects a saved key from its row", async ({ page }) => {
   })
   await openPage(page, "Providers", { integrations })
 
+  // The quiet button asks first; only the red answer in the kit's Confirm disconnects, and Cancel takes the question back.
   await page.getByRole("button", { name: "Disconnect Anthropic (Work key)", exact: true }).click()
+  const ask = page.getByRole("dialog", { name: "Disconnect Anthropic (Work key)?", exact: true })
+  await ask.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(ask).toHaveCount(0)
+  expect(removed).toHaveLength(0)
+
+  await page.getByRole("button", { name: "Disconnect Anthropic (Work key)", exact: true }).click()
+  await ask.getByRole("button", { name: "Disconnect", exact: true }).click()
   await expect.poll(() => removed).toHaveLength(1)
 })
 

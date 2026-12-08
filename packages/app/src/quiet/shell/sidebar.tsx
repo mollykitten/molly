@@ -13,7 +13,6 @@ import {
   NavScroll,
   NavSearch,
   NavSection,
-  NavTools,
   SearchResult,
   SelectionBar,
   TextField,
@@ -228,49 +227,50 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
     <>
       <Show when={side()}>
         {(actions) => (
-          <NavTools quiet="sidebarTools">
-            <NavSearch
-              quiet="sidebarSearch"
-              ref={(element) => (field = element)}
-              label={language.t("quiet.sidebar.search.label")}
-              placeholder={language.t("quiet.sidebar.search.placeholder")}
-              clearLabel={language.t("quiet.sidebar.search.clear")}
-              value={query()}
-              onInput={(value) => actions().setQuery(value)}
-              onEscape={() => field?.blur()}
-              onSubmit={() => {
-                // Enter opens the first match of an answer that is in, not of the one before it while the next is still coming.
-                if (props.nav.search?.status !== "ready") return
+          <NavSearch
+            quiet="sidebarSearch"
+            ref={(element) => (field = element)}
+            label={language.t("quiet.sidebar.search.label")}
+            placeholder={language.t("quiet.sidebar.search.placeholder")}
+            clearLabel={language.t("quiet.sidebar.search.clear")}
+            value={query()}
+            onInput={(value) => actions().setQuery(value)}
+            onEscape={() => field?.blur()}
+            onSubmit={() => {
+              // Enter opens the first match of an answer that is in, not of the one before it while the next is still coming.
+              if (props.nav.search?.status !== "ready") return
 
-                const first = props.nav.search.results[0]
+              const first = props.nav.search.results[0]
 
-                if (first) actions().openResult(first)
-              }}
-              onArrowDown={() => document.querySelector<HTMLElement>("[data-quiet='searchResult']")?.focus()}
-            />
-            <Show when={!props.nav.selecting}>
-              <Menu
-                label={language.t("quiet.sidebar.tools")}
-                anchor="trigger"
-                align="end"
-                items={[
-                  { label: language.t("quiet.sidebar.section.new"), onSelect: () => setAdding(true) },
-                  {
-                    label: language.t("quiet.sidebar.select"),
-                    onSelect: () => {
-                      actions().setQuery("")
-                      actions().select.start()
+              if (first) actions().openResult(first)
+            }}
+            onArrowDown={() => document.querySelector<HTMLElement>("[data-quiet='searchResult']")?.focus()}
+            // The list's own menu ends the search row, where the sections' and the sessions' dots are; select mode has its bar.
+            end={
+              <Show when={!props.nav.selecting}>
+                <Menu
+                  label={language.t("quiet.sidebar.tools")}
+                  anchor="trigger"
+                  align="end"
+                  items={[
+                    { label: language.t("quiet.sidebar.section.new"), onSelect: () => setAdding(true) },
+                    {
+                      label: language.t("quiet.sidebar.select"),
+                      onSelect: () => {
+                        actions().setQuery("")
+                        actions().select.start()
+                      },
                     },
-                  },
-                ]}
-                trigger={(state) => (
-                  <IconButton size={28} quiet="sidebarTools" label={language.t("quiet.sidebar.tools")} expanded={state.open} onClick={state.toggle}>
-                    <MoreIcon size={14} />
-                  </IconButton>
-                )}
-              />
-            </Show>
-          </NavTools>
+                  ]}
+                  trigger={(state) => (
+                    <IconButton size={24} quiet="sidebarTools" label={language.t("quiet.sidebar.tools")} expanded={state.open} onClick={state.toggle}>
+                      <MoreIcon size={14} />
+                    </IconButton>
+                  )}
+                />
+              </Show>
+            }
+          />
         )}
       </Show>
 
@@ -307,6 +307,11 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
               quiet="selectionBar"
               label={language.t("quiet.sidebar.selection.label")}
               count={language.plural("quiet.sidebar.selection.count", selecting().count)}
+              end={
+                <Button size="sm" variant="ghost" onClick={() => actions().select.cancel()}>
+                  {language.t("quiet.sidebar.selection.done")}
+                </Button>
+              }
             >
               <Button size="sm" disabled={selecting().count === 0} onClick={() => actions().select.pin()}>
                 {language.t(selecting().pinned ? "quiet.sidebar.selection.unpin" : "quiet.sidebar.selection.pin")}
@@ -334,9 +339,6 @@ export function QuietSessionList(props: { nav: Groups; actions: QuietNavActions 
               </Show>
               <Button size="sm" disabled={selecting().count === 0} onClick={() => actions().select.archive()}>
                 {language.t("quiet.sidebar.selection.archive")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => actions().select.cancel()}>
-                {language.t("quiet.sidebar.selection.done")}
               </Button>
             </SelectionBar>
           )

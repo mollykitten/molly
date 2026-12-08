@@ -23,18 +23,13 @@ export function NavScroll(props: Quiet & { children: JSX.Element }) {
   )
 }
 
-/** The row under "New session": the search field takes the width, the controls of the list sit after it. */
-export function NavTools(props: Quiet & { children: JSX.Element }) {
-  return (
-    <div class="qk-nav-tools" data-quiet={props.quiet}>
-      {props.children}
-    </div>
-  )
-}
-
 /**
- * The search field at the top of the sidebar. Escape clears the text first and only then leaves (`onEscape`); Enter is the
- * entry of the first result (`onSubmit`, not while an IME composes); ArrowDown goes into the results (`onArrowDown`).
+ * The search field at the top of the list, drawn as one more sidebar row: the icon in the rows' icon column, the text on their
+ * text edge, no fill until it is hovered, focused or holds a query. `end` is the row's own control at its far end (the list's
+ * menu), where a section's or a session's dots are; while there is text the clear button takes that place, so the row never
+ * changes its width. A click anywhere on the row but its buttons puts the caret in the field.
+ * Escape clears the text first and only then leaves (`onEscape`); Enter is the entry of the first result (`onSubmit`, not while
+ * an IME composes); ArrowDown goes into the results (`onArrowDown`).
  */
 export function NavSearch(
   props: Quiet & {
@@ -44,19 +39,36 @@ export function NavSearch(
     value: string
     onInput: (value: string) => void
     clearLabel: string
+    /** The control at the row's end while the field is empty: a kit `IconButton` of size 24, or a `Menu` whose trigger is one. */
+    end?: JSX.Element
     onSubmit?: () => void
     onEscape?: () => void
     onArrowDown?: () => void
     ref?: (element: HTMLInputElement) => void
   },
 ) {
+  let input: HTMLInputElement | undefined
+
   return (
-    <div class="qk-navsearch" role="search" data-quiet={props.quiet}>
+    <div
+      class="qk-navsearch"
+      role="search"
+      data-filled={props.value ? "" : undefined}
+      data-quiet={props.quiet}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("button")) return
+
+        input?.focus()
+      }}
+    >
       <span class="qk-navsearch-icon" aria-hidden="true">
-        <SearchIcon size={14} />
+        <SearchIcon size={16} />
       </span>
       <input
-        ref={(element) => props.ref?.(element)}
+        ref={(element) => {
+          input = element
+          props.ref?.(element)
+        }}
         class="qk-navsearch-input"
         type="text"
         role="searchbox"
@@ -84,10 +96,27 @@ export function NavSearch(
           }
         }}
       />
-      <Show when={props.value}>
-        <IconButton size={24} label={props.clearLabel} onClick={() => props.onInput("")}>
-          <CloseIcon size={12} />
-        </IconButton>
+      <Show
+        when={props.value}
+        fallback={
+          <Show when={props.end}>
+            <span class="qk-navsearch-end">{props.end}</span>
+          </Show>
+        }
+      >
+        <span class="qk-navsearch-end">
+          <IconButton
+            size={24}
+            label={props.clearLabel}
+            onClick={() => {
+              props.onInput("")
+              // the button leaves with the text: the caret goes back to the field instead of to the page
+              input?.focus()
+            }}
+          >
+            <CloseIcon size={12} />
+          </IconButton>
+        </span>
       </Show>
     </div>
   )
@@ -334,13 +363,20 @@ export function SearchResult(
   )
 }
 
-/** What a selection can do, at the foot of the sidebar: how many rows are chosen, then the actions (kit buttons) as children. */
-export function SelectionBar(props: Quiet & { label: string; count: string; children: JSX.Element }) {
+/**
+ * What a selection can do, at the foot of the sidebar: how many rows are chosen, then the actions (kit buttons) as children.
+ * `end` is the way out of select mode ("Done", a ghost button): it closes the bar from its first line, beside the count, so it
+ * never wraps under the actions as if it were one more of them.
+ */
+export function SelectionBar(props: Quiet & { label: string; count: string; end?: JSX.Element; children: JSX.Element }) {
   return (
     <div class="qk-selbar" role="toolbar" aria-label={props.label} data-quiet={props.quiet}>
-      <span class="qk-selbar-count" aria-live="polite">
-        {props.count}
-      </span>
+      <div class="qk-selbar-head">
+        <span class="qk-selbar-count" aria-live="polite">
+          {props.count}
+        </span>
+        <Show when={props.end}>{props.end}</Show>
+      </div>
       <div class="qk-selbar-actions">{props.children}</div>
     </div>
   )

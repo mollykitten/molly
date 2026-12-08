@@ -1356,6 +1356,10 @@
   background: var(--panel);
   box-shadow: var(--qk-shadow-pop);
   animation: qk-dialog 200ms var(--qk-ease);
+  /* The dialog is drawn where it is declared, so it must not take the text rules of its place (a table cell's end alignment
+     and nowrap put the title of a row's Confirm on the right). */
+  text-align: start;
+  white-space: normal;
 }
 
 .q-root .qk-dialog[data-width="wide"] {
