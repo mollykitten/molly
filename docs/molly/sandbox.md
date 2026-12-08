@@ -138,6 +138,9 @@ An ssh client copied to another path can still run under the profile, but withou
 **Roles with nobody to answer.** The built-in roles (`scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, `explore`) run in `on`
 (see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
 questions stay questions, and what a classifier rule flagged is a `deny` with the reason. (Plan mode still holds for them: it refuses, it does not answer.)
+This holds while a role runs in `on`. With the sandbox off for it (the Developer switch, or `agents.<id>.mode`), a role that is not read-only
+follows its parent's mode at every call like any subagent, so Bypass answers it too. The read-only roles (`scout`, `researcher`, `code-reviewer`,
+`advisor`, `explore`) are never answered by a mode, with the sandbox on or off: their questions stay questions.
 A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
 marker in its metadata that names its parent (a subagent by its parent link). A session with a mode of its own and a parent gets the
 narrower of the two (Plan, Manual, Accept edits, Auto, Bypass, narrowest first), so a sub-session never runs wider than the session that started it.

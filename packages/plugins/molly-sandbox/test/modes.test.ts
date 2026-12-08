@@ -598,12 +598,15 @@ describe("Bypass permissions", () => {
   test("a role with nobody to ask does not take the session's mode: a flagged command is a deny, a plain question stays one", async () => {
     const t = setup({ parent: async (id) => (id === "ses_child" ? "ses_1" : undefined) })
     t.mode("ses_1", "bypass")
-    const child = { sessionID: "ses_child", agent: "implementer" }
-    const flagged = await shell(t, "npm publish", child)
-    expect(flagged.effect).toBe("deny")
-    expect(flagged.message).toContain("publishes a package")
-    expect((await shell(t, "bun test", child)).effect).toBe("ask")
-    expect((await edit(t, path.join(t.root, "a.ts"), child)).effect).toBe("ask")
+    // `general` is what Code Mode's agent() starts by default.
+    for (const agent of ["implementer", "general"]) {
+      const child = { sessionID: "ses_child", agent }
+      const flagged = await shell(t, "npm publish", child)
+      expect(flagged.effect).toBe("deny")
+      expect(flagged.message).toContain("publishes a package")
+      expect(`${agent}: ${(await shell(t, "bun test", child)).effect}`).toBe(`${agent}: ask`)
+      expect(`${agent}: ${(await edit(t, path.join(t.root, "a.ts"), child)).effect}`).toBe(`${agent}: ask`)
+    }
   })
 
   test("the sandbox stays on in every mode", async () => {
@@ -617,6 +620,43 @@ describe("Bypass permissions", () => {
       expect(`${mode}: ${path.basename(invocation.shell)}`).toBe(`${mode}: zsh`)
       expect(readFileSync(invocation.shell, "utf8")).toContain("sandbox-exec")
     }
+  })
+
+  describe("with the sandbox switched off", () => {
+    const off = () => applyPatch({}, { sandboxOff: true })
+    const family = async (id: string) => (id === "ses_child" ? "ses_1" : undefined)
+
+    test("a subagent of a Bypass session is asked nothing", async () => {
+      const t = setup({ config: off(), parent: family })
+      t.mode("ses_1", "bypass")
+      const outside = path.join(t.home, "other", "proj")
+      for (const agent of ["implementer", "verifier", "general", "build"]) {
+        const child = { sessionID: "ses_child", agent }
+        expect(`${agent} shell: ${(await shell(t, "bun test", child)).effect}`).toBe(`${agent} shell: allow`)
+        expect(`${agent} edit: ${(await edit(t, path.join(t.root, "a.ts"), child)).effect}`).toBe(`${agent} edit: allow`)
+        const event = ev({ action: "external_directory", resources: [`${outside}/*`], ...child })
+        await t.engine.evaluate(event)
+        expect(`${agent} external_directory: ${event.effect}`).toBe(`${agent} external_directory: allow`)
+      }
+    })
+
+    test("a subagent that is continued follows the parent's mode now, not when it started", async () => {
+      const t = setup({ config: off(), parent: family })
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      t.mode("ses_1", "manual")
+      expect((await shell(t, "bun test", child)).effect).toBe("ask")
+      t.mode("ses_1", "bypass")
+      expect((await shell(t, "bun test", child)).effect).toBe("allow")
+      t.mode("ses_1", "manual")
+      expect((await shell(t, "bun test", child)).effect).toBe("ask")
+    })
+
+    test("a read-only role keeps its questions in Bypass", async () => {
+      const t = setup({ config: off(), parent: family })
+      t.mode("ses_1", "bypass")
+      for (const agent of ["scout", "researcher", "code-reviewer", "advisor", "explore"])
+        expect(`${agent}: ${(await shell(t, "touch a.txt", { sessionID: "ses_child", agent })).effect}`).not.toBe(`${agent}: allow`)
+    })
   })
 })
 
