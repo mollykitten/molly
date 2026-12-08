@@ -174,6 +174,28 @@ describe("rules", () => {
       expect(R.sameProvider(ref("openai/o-mini"), session, [listed("gemini-3-pro")])).toBeUndefined()
     })
 
+    test("on a gateway, the rule model's own maker: a flash rule never lands on another maker's flash", () => {
+      // The ids of a hosted gateway's catalog, released together.
+      const gateway = [
+        "glm-5.3-flash-abliterated",
+        "deepseek-v4.1-flash-abliterated",
+        "deepseek-v4.1-flash",
+        "glm-5.3-flash",
+      ]
+      const available = gateway.map((id) => ({ providerID: "hosted", id, time: { released: 5 } }))
+      const current = ref("hosted/kimi-k3.1-pro")
+      // The plain model over its abliterated kin.
+      expect(R.sameProvider(ref("openrouter/deepseek/deepseek-v4-flash"), current, available)).toEqual({
+        providerID: "hosted",
+        id: "deepseek-v4.1-flash",
+      })
+      expect(R.sameProvider(ref("openrouter/z-ai/glm-5.3-flash"), current, available)).toEqual({
+        providerID: "hosted",
+        id: "glm-5.3-flash",
+      })
+      expect(R.sameProvider(ref("openrouter/google/gemini-3-flash"), current, available)).toBeUndefined()
+    })
+
     test("only an enabled chat model that is not deprecated and not priced above the session's", () => {
       const cost = (total: number) => [{ input: total / 2, output: total / 2 }]
       const sessionModel = listed("claude-opus-5-5", { cost: cost(30) })

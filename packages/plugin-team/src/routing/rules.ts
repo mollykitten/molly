@@ -39,6 +39,8 @@ export function target(config: Config, kind: Kind): Ref | undefined {
 const LINES = ["haiku", "flash", "mini", "nano", "lite", "air"]
 const name = (id: string) => id.slice(id.lastIndexOf("/") + 1).toLowerCase()
 const words = (id: string) => name(id).split(/[^a-z0-9]+/)
+/** The words that name a model's maker and line, without its version: `deepseek-v4.1-flash` -> deepseek, flash. */
+const names = (id: string) => words(id).filter((word) => /^[a-z]+$/.test(word))
 const lineOf = (id: string) => words(id).find((word) => LINES.includes(word))
 const price = (model: Listed | undefined) => {
   const first = model?.cost?.[0]
@@ -48,9 +50,12 @@ const price = (model: Listed | undefined) => {
 
 /**
  * The session provider's own model standing in for a rule's model of another provider: the same model under this
- * provider (`claude-agent/haiku` -> `subq/haiku`), else its line (`claude-agent/haiku` -> `subq/claude-haiku-5-5`), the
- * newest first. Only a chat model the catalog lists, enabled and not deprecated, and never one that the catalog prices
- * at or above the session's model. Undefined when there is none: a guess by price alone could pick anything.
+ * provider (`claude-agent/haiku` -> `subq/haiku`), else a model of its line (`claude-agent/haiku` ->
+ * `subq/claude-haiku-5-5`). A model of the line carries every word of the rule model's name, so on a gateway a
+ * `deepseek-v4-flash` rule never lands on another maker's `glm-5.3-flash`; the one with the fewest other words wins (the
+ * plain model over its `-abliterated` or `-fast` kin), then the newest. Only a chat model the catalog lists, enabled and
+ * not deprecated, and never one that the catalog prices at or above the session's model. Undefined when there is none:
+ * a guess by price alone could pick anything.
  */
 export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<Listed>): Ref | undefined {
   const session = available.find((item) => same(item, current))
@@ -64,10 +69,14 @@ export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<
       item.status !== "deprecated" &&
       !(ceiling !== undefined && (price(item) ?? 0) >= ceiling),
   )
+  const wanted = names(model.id)
+  const extra = (item: Listed) => names(item.id).filter((word) => !wanted.includes(word)).length
   const pick = (items: ReadonlyArray<Listed>) => {
     const found = [...items].sort(
       (a, b) =>
-        (b.time?.released ?? 0) - (a.time?.released ?? 0) || b.id.localeCompare(a.id, undefined, { numeric: true }),
+        extra(a) - extra(b) ||
+        (b.time?.released ?? 0) - (a.time?.released ?? 0) ||
+        b.id.localeCompare(a.id, undefined, { numeric: true }),
     )[0]
     return found && { providerID: found.providerID, id: found.id }
   }
@@ -76,7 +85,7 @@ export function sameProvider(model: Ref, current: Ref, available: ReadonlyArray<
   const line = lineOf(model.id)
   // The session's model already is of that line: it is as cheap as the rule asks for.
   if (line === undefined || words(current.id).includes(line)) return undefined
-  return pick(pool.filter((item) => words(item.id).includes(line)))
+  return pick(pool.filter((item) => wanted.every((word) => words(item.id).includes(word))))
 }
 
 /**

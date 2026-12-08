@@ -286,8 +286,11 @@ describe("routing by request kind", () => {
       const state = yield* h.state(session.id)
       expect(state.decisions).toHaveLength(1)
       expect(state.decisions[0]).toMatchObject({ kind: "title", outcome: "applied", model: "router/cheap" })
-      // The row is for the user: the turn after it does not read it.
+      // The row is for the user: the turn after it does not read it, though the row was in its history.
       expect(rows[0]?.metadata).toMatchObject({ transcriptOnly: true })
+      const history = yield* h.sessions.messages({ sessionID: session.id, order: "asc" })
+      const second = history.findIndex((message) => message.type === "user" && message.text === "And continue")
+      expect(history.findIndex((message) => message.id === rows[0]?.id)).toBeLessThan(second)
       expect(h.bodies.at(-1)).toContain("And continue")
       expect(h.bodies.some((body) => body.includes("molly routing"))).toBe(false)
     }),
