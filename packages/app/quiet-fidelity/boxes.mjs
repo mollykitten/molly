@@ -81,6 +81,8 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
+      headerTitle: { w: "calc(x(headerStatus) - var(--qk-s-3) - x(headerTitle))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the session's top bar has no Chat/Kanban switch (the artboard's 126.6 and the bar's --qk-s-3 after it); the title takes its room up to the status, --qk-s-3 apart" },
+      headerStatus: { x: "calc(x(inspectorToggle) - var(--qk-s-3) - w(headerStatus))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the status ends --qk-s-3 before the inspector's button, where Chat/Kanban stood (see headerTitle)" },
       column: { h: "calc(artboard + var(--qk-s-6))", reason: "#92 and #114: the last reply keeps --qk-s-6 below it, the room its pinned row (the copy button, the turn's numbers) hangs in --qk-s-2 under its text (transcript.css, .qk-reply[data-pinned])" },
       toolSummary: { w: { like: summary("Done in 9 s · read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that says how long the turn took and what it did (the artboard: a 32 button, \"4 actions · 9 s\")" },
     },
@@ -119,6 +121,8 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
+      headerTitle: { w: "calc(x(headerStatus) - var(--qk-s-3) - x(headerTitle))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the session's top bar has no Chat/Kanban switch (the artboard's 126.6 and the bar's --qk-s-3 after it); the title takes its room up to the status, --qk-s-3 apart" },
+      headerStatus: { x: "calc(x(inspectorToggle) - var(--qk-s-3) - w(headerStatus))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the status ends --qk-s-3 before the inspector's button, where Chat/Kanban stood (see headerTitle)" },
       column: { h: "calc(artboard - 32px + var(--qk-step-row) + var(--qk-s-6))", reason: "#84: the live turn's summary row is --qk-step-row tall (the artboard's 32, see toolSummary); #92 and #114: the last reply keeps --qk-s-6 below it for its row (the copy button, the turn's numbers), which hangs --qk-s-2 under its text" },
       toolSummary: { x: "calc(x(column) + w(toolSummary) / 2 - x(main) - w(main) / 2)", w: { like: summary("Read 1 file · 2 searches · 1 edit") }, h: "var(--qk-step-row)", reason: "#84: the live turn's summary, the kit's Collapse trigger on a --qk-step-row line that counts what the turn did (the artboard: a 32 button with the turn's title); it starts at the column's left edge (x is its centre) and is as wide as the kit draws its words" },
     },
@@ -164,6 +168,8 @@ export const screens = {
     // for the quantity compare.mjs measures (`artboard`: the artboard's own value, `artboard-value` without its unit, another
     // box as `x(key)`, `bottom(key)`, ...), a `{ min, max }` range or a `{ like }` probe of the kit (see compare.mjs, `judge`).
     kit: {
+      headerTitle: { w: "calc(x(headerStatus) - var(--qk-s-3) - x(headerTitle))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the session's top bar has no Chat/Kanban switch (the artboard's 126.6 and the bar's --qk-s-3 after it); the title takes its room up to the status, --qk-s-3 apart" },
+      headerStatus: { x: "calc(x(inspectorToggle) - var(--qk-s-3) - w(headerStatus))", reason: "Kanban in the sidebar: Kanban is a place of the sidebar, so the status ends --qk-s-3 before the inspector's button, where Chat/Kanban stood (see headerTitle)" },
       column: { h: "calc(artboard + var(--qk-s-6))", reason: "#92 and #114: the last reply keeps --qk-s-6 below it, the room its pinned row (the copy button, the turn's numbers) hangs in --qk-s-2 under its text (transcript.css, .qk-reply[data-pinned])" },
       userBubble: { x: "calc(artboard + var(--qk-control-sm) + var(--qk-s-1))", w: "calc(artboard - var(--qk-control-sm) - var(--qk-s-1))", reason: "#92: the bubble's copy button (--qk-control-sm) sits beside it, --qk-s-1 apart, and the design column is too narrow for both, so the bubble starts that much later and is that much narrower" },
       designTweaks: { h: "calc(artboard + var(--qk-control-md) - 24px + 2 * (var(--qk-control-sm) - 2px))", reason: "#51: the kit's Swatch, a --qk-control-md target (the artboard's 24 swatch), and two kit Sliders, --qk-control-sm tall (the artboard's 2 track)" },
@@ -420,7 +426,7 @@ export const screens = {
       card1: { col: 0, of: 2 },
       card2: { col: 1, of: 2 },
       cardActions: { col: 0, of: 2 },
-      ...anchored(["filters", "skillUsage", "skillLinks", "history", "historySection", "historyHead", "historyFoot"]),
+      ...anchored(["segment", "filters", "skillUsage", "skillLinks", "history", "historySection", "historyHead", "historyFoot"]),
       ...anchored(["historyRow1", "historyRow2", "historyRow3", "historyRow4", "historyRow5"]),
     },
     // The artboard's root has min-height 1040 and its content fits, so the document is 1040 tall and the window is
@@ -502,7 +508,10 @@ screens.board = {
   kit: {
     card30: { h: "calc(artboard + 1.4 * var(--qk-text-body))", reason: "#89: the folded sidebar's strip (68) narrows the five columns, so this card's title takes a second line (--qk-text-body at the card title's 1.4, shell.css)" },
   },
-  kitText: [],
+  kitText: [
+    { field: "intro.headings", mock: ["Board"], app: ["Kanban"], reason: "Kanban in the sidebar: Kanban is a place of the sidebar, and the page has the place's name (quiet.nav.kanban)" },
+    { mock: "Board 3 working", app: "Kanban 3 working", reason: "Kanban in the sidebar: the page has the place's name (see intro.headings)" },
+  ],
   // The artboard sets Geist; the app uses the Quiet type system, so the artboard is rendered with Inter and JetBrains Mono.
   boxes: boardBoxes,
   // The artboard has no app sidebar and no `main`: its page area is the window under the top bar.
