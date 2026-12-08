@@ -64,6 +64,7 @@ const price = {
   output: Money.USDPerMillionTokens.zero,
   cache: { read: Money.USDPerMillionTokens.zero, write: Money.USDPerMillionTokens.zero },
 }
+const cheaper = { ...price, input: Money.USDPerMillionTokens.make(100_000) }
 
 const turn = (text: string, id: string, tokens = 1) =>
   TestLLM.complete(
@@ -87,6 +88,8 @@ const harness = Effect.fnUntraced(function* (input: {
   readonly global?: unknown
   readonly project?: unknown
   readonly judge?: unknown
+  /** More models of the test catalog, priced below the others. */
+  readonly models?: ReadonlyArray<readonly [Provider.ID, string]>
   /** Answers every request that is not a review. */
   readonly respond?: (
     request: { readonly model: { readonly id: string } },
@@ -136,6 +139,8 @@ const harness = Effect.fnUntraced(function* (input: {
         [other, "reviewer"],
       ] as const)
         editor.models.update(provider, Model.ID.make(id), (model) => void (model.cost = [price]))
+      for (const [provider, id] of input.models ?? [])
+        editor.models.update(provider, Model.ID.make(id), (model) => void (model.cost = [cheaper]))
     }),
   ).pipe(Effect.provideContext(services))
 
@@ -149,11 +154,14 @@ const harness = Effect.fnUntraced(function* (input: {
   const available = Context.get(services, Model.Service).available
   const requests: string[] = []
   const texts: string[] = []
+  /** Every message of every request, as the model received them. */
+  const bodies: string[] = []
   yield* llm.serve((request) => {
     if (JSON.stringify(request.messages.at(-1)).includes("You are an independent reviewer"))
       return TestLLM.text('{"verdict":"not_done","reasons":["Not yet."]}', `review-${requests.length}`)
     requests.push(request.model.id)
     texts.push(JSON.stringify(request.messages.at(-1)).slice(0, 160))
+    bodies.push(JSON.stringify(request.messages))
     // A title is free here, so that "one turn costs one dollar" holds for the caps.
     if (JSON.stringify(request.messages.at(-1)).includes("Reply with only the title"))
       return turn("A title", `title-${requests.length}`, 0)
@@ -203,6 +211,7 @@ const harness = Effect.fnUntraced(function* (input: {
     available,
     requests,
     texts,
+    bodies,
     create,
     card,
     answer,
@@ -277,6 +286,47 @@ describe("routing by request kind", () => {
       const state = yield* h.state(session.id)
       expect(state.decisions).toHaveLength(1)
       expect(state.decisions[0]).toMatchObject({ kind: "title", outcome: "applied", model: "router/cheap" })
+      // The row is for the user: the turn after it does not read it.
+      expect(rows[0]?.metadata).toMatchObject({ transcriptOnly: true })
+      expect(h.bodies.at(-1)).toContain("And continue")
+      expect(h.bodies.some((body) => body.includes("molly routing"))).toBe(false)
+    }),
+  )
+
+  e2e.live("a cheap model of another provider: the title is made by the session provider's model of its line", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { cheap: "other/haiku" }, models: [[router, "claude-haiku-5-5"]] })
+      const session = yield* h.create()
+      yield* h.prompt(session.id, "Name this session")
+      const state = yield* until(
+        h.state(session.id).pipe(Effect.map((state) => (state.decisions.length > 0 ? state : undefined))),
+      )
+      expect(h.requests).toContain("claude-haiku-5-5")
+      expect(h.requests).not.toContain("haiku")
+      expect(state.decisions[0]).toMatchObject({ kind: "title", outcome: "applied", model: "router/claude-haiku-5-5" })
+      expect(state.decisions[0]?.text).toContain("in place of other/haiku")
+    }),
+  )
+
+  e2e.live("a cheap model of another provider and none of its line here: the session's model, with no row", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ global: { cheap: "other/haiku" } })
+      const session = yield* h.create()
+      yield* h.prompt(session.id, "Name this session")
+      // The Team section still lists the decision.
+      const state = yield* until(
+        h.state(session.id).pipe(Effect.map((state) => (state.decisions.length > 0 ? state : undefined))),
+      )
+      expect(state.decisions[0]).toMatchObject({ kind: "title", outcome: "skipped", model: "other/haiku" })
+      yield* Effect.sleep("200 millis")
+      yield* h.prompt(session.id, "And continue")
+      yield* h.idle(session.id)
+      const messages = yield* h.sessions.messages({ sessionID: session.id, order: "asc" })
+      expect(messages.some((message) => message.type === "synthetic" && message.metadata?.source === "routing")).toBe(
+        false,
+      )
+      expect(h.requests.every((id) => id === "auto")).toBe(true)
+      expect(h.bodies.some((body) => body.includes("molly routing") || body.includes("Not routed"))).toBe(false)
     }),
   )
 })

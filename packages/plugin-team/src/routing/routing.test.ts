@@ -12,7 +12,9 @@ const ref = (text: string) => C.parseRef(text)!
 const parsed = (json: unknown) => C.parse(JSON.stringify(json)).value
 
 describe("built-in spend warnings", () => {
-  const windows = (spent: Partial<Record<"session" | "day" | "month", number>>) => ({ spent: { session: 0, day: 0, month: 0, ...spent } })
+  const windows = (spent: Partial<Record<"session" | "day" | "month", number>>) => ({
+    spent: { session: 0, day: 0, month: 0, ...spent },
+  })
 
   test("warn from the amount, never stop: a warning is not a cap", () => {
     expect(S.notices(C.DEFAULT_WARN_ABOVE, windows({ session: 4.99, day: 19 }))).toEqual([])
@@ -21,7 +23,11 @@ describe("built-in spend warnings", () => {
     expect(S.noticeText(crossed[0]!)).toBe("$5.00 spent this session")
     expect(S.noticeText(crossed[1]!)).toBe("$25 spent today")
     // Nothing is capped, so nothing stops, whatever was spent.
-    const evaluation = S.evaluate(C.merge({}).caps, { ...windows({ session: 500, day: 500 }), raised: { session: 0, day: 0, month: 0 } }, C.DEFAULT_WARN_AT)
+    const evaluation = S.evaluate(
+      C.merge({}).caps,
+      { ...windows({ session: 500, day: 500 }), raised: { session: 0, day: 0, month: 0 } },
+      C.DEFAULT_WARN_AT,
+    )
     expect(S.stoppedBy(evaluation)).toBeUndefined()
     expect(evaluation.level).toBe("ok")
   })
@@ -115,10 +121,98 @@ describe("rules", () => {
     const decision = R.decide({ kind: "compaction", current, config })
     expect(decision).toMatchObject({ type: "skipped", why: "different-provider" })
     expect(R.row(decision)).toContain("Not routed to anthropic/haiku")
+    // Listed in the Team section only: the same skip in every session of the provider is noise in the transcript.
+    expect(R.quiet(decision)).toBe(true)
+    expect(R.quiet(R.decide({ kind: "title", current, config, explicit: true }))).toBe(false)
+    expect(R.quiet(R.decide({ kind: "title", current, config }))).toBe(false)
+  })
+
+  describe("a route to another provider is served by the session provider's model of the same line", () => {
+    const cheap = C.merge(parsed({ cheap: "claude-agent/haiku" }))
+    const session = ref("subq/claude-opus-5-5")
+    const listed = (id: string, extra: Partial<R.Listed> = {}): R.Listed => ({ providerID: "subq", id, ...extra })
+
+    test("the catalog is read only for a rule of another provider", () => {
+      expect(R.needsCatalog(cheap, "title", session)).toBe(true)
+      expect(R.needsCatalog(cheap, "primary", session)).toBe(false)
+      expect(R.needsCatalog(config, "title", current)).toBe(false)
+    })
+
+    test("the line's newest model of the session's provider", () => {
+      const available = [
+        listed("claude-opus-5-5"),
+        listed("claude-3-haiku", { time: { released: 1 } }),
+        listed("claude-haiku-5-5", { time: { released: 3 } }),
+        listed("claude-sonnet-5-5"),
+        { providerID: "claude-agent", id: "haiku" },
+      ]
+      const decision = R.decide({ kind: "title", current: session, config: cheap, available })
+      expect(decision).toEqual({
+        type: "routed",
+        kind: "title",
+        model: { providerID: "subq", id: "claude-haiku-5-5" },
+        from: session,
+        instead: { providerID: "claude-agent", id: "haiku" },
+      })
+      expect(R.row(decision)).toBe(
+        "Titled by subq/claude-haiku-5-5 (routing rule, in place of claude-agent/haiku of another provider)",
+      )
+      expect(R.quiet(decision)).toBe(false)
+    })
+
+    test("the same model under the session's provider comes first", () => {
+      const available = [listed("claude-haiku-5-5", { time: { released: 9 } }), listed("haiku")]
+      expect(R.sameProvider(ref("claude-agent/haiku"), session, available)).toEqual({ providerID: "subq", id: "haiku" })
+    })
+
+    test("a word of the line, not a part of one: gemini is not a mini model", () => {
+      const available = [listed("gemini-3-pro"), listed("gpt-5-mini")]
+      expect(R.sameProvider(ref("openai/gpt-5-mini"), session, available)).toEqual({
+        providerID: "subq",
+        id: "gpt-5-mini",
+      })
+      expect(R.sameProvider(ref("openai/o-mini"), session, [listed("gemini-3-pro")])).toBeUndefined()
+    })
+
+    test("only an enabled chat model that is not deprecated and not priced above the session's", () => {
+      const cost = (total: number) => [{ input: total / 2, output: total / 2 }]
+      const sessionModel = listed("claude-opus-5-5", { cost: cost(30) })
+      for (const bad of [
+        listed("claude-haiku-5-5", { enabled: false }),
+        listed("claude-haiku-5-5", { status: "deprecated" }),
+        listed("claude-haiku-5-5", { type: "embedding" }),
+        listed("claude-haiku-5-5", { cost: cost(30) }),
+        { providerID: "other", id: "claude-haiku-5-5" },
+      ])
+        expect(R.sameProvider(ref("claude-agent/haiku"), session, [sessionModel, bad])).toBeUndefined()
+      // A free model of a subscription is not priced at all, and stays a candidate.
+      expect(
+        R.sameProvider(ref("claude-agent/haiku"), session, [sessionModel, listed("claude-haiku-5-5", { cost: [] })]),
+      ).toEqual({ providerID: "subq", id: "claude-haiku-5-5" })
+    })
+
+    test("no model of the line, or a session already on it: the session's model, quietly", () => {
+      const none = R.decide({
+        kind: "title",
+        current: session,
+        config: cheap,
+        available: [listed("claude-sonnet-5-5")],
+      })
+      expect(none).toMatchObject({ type: "skipped", why: "different-provider" })
+      expect(R.quiet(none)).toBe(true)
+      expect(
+        R.sameProvider(ref("claude-agent/haiku"), ref("subq/claude-haiku-4-5"), [listed("claude-haiku-5-5")]),
+      ).toBeUndefined()
+      // A rule model that names no line is matched by its exact name only.
+      expect(R.sameProvider(ref("openrouter/deepseek-v4"), session, [listed("deepseek-v4-flash")])).toBeUndefined()
+    })
   })
 
   test("a model the user chose for the kind is not overridden", () => {
-    expect(R.decide({ kind: "title", current, config, explicit: true })).toMatchObject({ type: "skipped", why: "user-model" })
+    expect(R.decide({ kind: "title", current, config, explicit: true })).toMatchObject({
+      type: "skipped",
+      why: "user-model",
+    })
   })
 
   test("nothing to say when the request already uses the model, or the kind is off", () => {
@@ -174,7 +268,11 @@ describe("spend", () => {
 
   test("level is ok, warn from 80% and stop at 100%", () => {
     const at = (spent: number) =>
-      S.evaluate({ session: 2 }, { spent: { session: spent, day: 0, month: 0 }, raised: { session: 0, day: 0, month: 0 } }, 0.8)
+      S.evaluate(
+        { session: 2 },
+        { spent: { session: spent, day: 0, month: 0 }, raised: { session: 0, day: 0, month: 0 } },
+        0.8,
+      )
     expect(at(1.5).level).toBe("ok")
     expect(at(1.6).level).toBe("warn")
     expect(at(2).level).toBe("stop")
@@ -188,7 +286,11 @@ describe("spend", () => {
       0.8,
     )
     expect(evaluation.scopes[0]).toMatchObject({ limit: 4, level: "ok" })
-    const again = S.evaluate({ session: 2 }, { spent: { session: 4, day: 0, month: 0 }, raised: { session: 1, day: 0, month: 0 } }, 0.8)
+    const again = S.evaluate(
+      { session: 2 },
+      { spent: { session: 4, day: 0, month: 0 }, raised: { session: 1, day: 0, month: 0 } },
+      0.8,
+    )
     expect(S.stoppedBy(again)?.scope).toBe("session")
   })
 
@@ -203,7 +305,7 @@ describe("spend", () => {
     expect(S.evaluate({}, windows(1, 1), 0.8).shown).toBeUndefined()
   })
 
-  test("the header reads like \"$0.41 of $2\"", () => {
+  test('the header reads like "$0.41 of $2"', () => {
     expect(S.headerText({ spent: 0.41, limit: 2 })).toBe("$0.41 of $2")
     expect(S.headerText({ spent: 0.4, limit: 1.5 })).toBe("$0.40 of $1.50")
     expect(S.headerText({ spent: 12.34, limit: 100 })).toBe("$12.3 of $100")

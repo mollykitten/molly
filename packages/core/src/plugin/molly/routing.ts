@@ -18,6 +18,7 @@ import { Cause, DateTime, Deferred, Effect, Exit, Option, Schema, Scope, Stream 
 import { readFile, stat } from "node:fs/promises"
 import path from "node:path"
 import { ModelGate } from "../../model-gate.js"
+import { SessionTranscriptOnly } from "../../session/transcript-only.js"
 import { MollyHome } from "./home.js"
 
 export const PLUGIN_ID = "molly.routing"
@@ -129,13 +130,21 @@ export const Plugin = define({
     // costs a call, so only an escalation (which the model should know about) is written at once. Everything else waits
     // until the execution ends and is then recorded with `resume: false`: it does not wake the session, and it shows in
     // the transcript from the next turn on. A failure to write a row never changes what the request does.
+    //
+    // Only an escalation reaches the model. Every other row (a routed or skipped request, a spend note) is for the user:
+    // read as user input it misleads the model (a skipped route reads like "that model cannot run here"), so it is
+    // marked for the transcript only and no model request includes it.
     const write = (sessionID: Session.ID, line: string, extra: Record<string, unknown>) =>
       ctx.session
         .synthetic({
           sessionID,
           text: `[molly routing] ${line}`,
           description: line,
-          metadata: { source: "routing", ...extra },
+          metadata: {
+            source: "routing",
+            ...extra,
+            ...(extra.kind === "escalation" ? {} : { [SessionTranscriptOnly.KEY]: true }),
+          },
           resume: false,
         })
         .pipe(Effect.ignore, Effect.asVoid)
@@ -504,11 +513,20 @@ export const Plugin = define({
           if (target && target.providerID === event.model.providerID) event.model = target
           return
         }
+        // A rule for another provider is served by the session provider's model of the same line, which only the
+        // catalog knows. A catalog that cannot be read means no such model: the session's own model does the work.
+        const available = Rules.needsCatalog(config, event.kind, event.model)
+          ? yield* ctx.model.list().pipe(
+              Effect.map((result): ReadonlyArray<Rules.Listed> => result.data),
+              Effect.orElseSucceed(() => [] as ReadonlyArray<Rules.Listed>),
+            )
+          : undefined
         const decision = Rules.decide({
           kind: event.kind,
           current: event.model,
           config,
           explicit: event.kind === "title" ? yield* titleModelIsExplicit : false,
+          ...(available ? { available } : {}),
         })
         pending.set(`${event.sessionID}:${event.kind}`, decision)
         if (decision.type === "routed") event.model = ref(decision.model)
@@ -524,12 +542,17 @@ export const Plugin = define({
         if (!decision || decision.type === "none") return
         const line = Rules.row(decision)
         if (!line) return
-        yield* record(event.sessionID, {
-          kind,
-          model: text(decision.model),
-          outcome: decision.type === "routed" ? "applied" : "skipped",
-          text: line,
-        })
+        yield* record(
+          event.sessionID,
+          {
+            kind,
+            model: text(decision.model),
+            outcome: decision.type === "routed" ? "applied" : "skipped",
+            text: line,
+          },
+          // A skip for another provider is listed in the Team section only, not written into every session.
+          { transcript: Rules.quiet(decision) ? false : "later" },
+        )
       }).pipe(safely("could not record a routing decision"), Effect.asVoid)
     yield* ctx.session.hook("title", settled("title"))
     yield* ctx.session.hook("compaction", settled("compaction"))

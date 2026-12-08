@@ -6,6 +6,8 @@ import { SessionMessage } from "@opencode/core/session/message"
 import { AgentAttachment, Base64, FileAttachment, SkillAttachment } from "@opencode/schema/prompt"
 import { Skill } from "@opencode/schema/skill"
 import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
+import { SessionRecentText } from "@opencode/core/session/recent-text"
+import { SessionTranscriptOnly } from "@opencode/core/session/transcript-only"
 import { Agent } from "@opencode/core/agent"
 import { Shell } from "@opencode/schema/shell"
 import { Location } from "@opencode/schema/location"
@@ -50,6 +52,38 @@ describe("toLLMMessages", () => {
     expect(toLLMMessages([completed, notification], model)).toEqual([
       Message.make({ id: notification.id, role: "user", content: notification.text }),
     ])
+  })
+
+  test("a synthetic note for the transcript only, such as a routing row, never reaches the model", () => {
+    const row = SessionMessage.Synthetic.make({
+      id: id("routing-row"),
+      type: "synthetic",
+      text: "[molly routing] Not routed to claude-agent/haiku: another provider than the session's",
+      description: "Not routed to claude-agent/haiku: another provider than the session's",
+      metadata: { source: "routing", kind: "title", outcome: "skipped", [SessionTranscriptOnly.KEY]: true },
+      time: { created },
+    })
+    const prompt = SessionMessage.User.make({
+      id: id("user"),
+      type: "user",
+      text: "Run the reviewer",
+      time: { created },
+    })
+    const escalation = SessionMessage.Synthetic.make({
+      id: id("escalation-row"),
+      type: "synthetic",
+      text: "[molly routing] Escalated to anthropic/opus",
+      metadata: { source: "routing", kind: "escalation", outcome: "accepted" },
+      time: { created },
+    })
+
+    expect(toLLMMessages([row, prompt, escalation], model)).toEqual([
+      Message.make({ id: prompt.id, role: "user", content: [TextPart.make("Run the reviewer")] }),
+      Message.make({ id: escalation.id, role: "user", content: escalation.text }),
+    ])
+    // Nor through the verbatim part of a summary.
+    expect(SessionRecentText.messageToText(row)).toBe("")
+    expect(SessionRecentText.messageToText(escalation)).toContain("Escalated to anthropic/opus")
   })
 
   test("omits empty assistant turns", () => {
