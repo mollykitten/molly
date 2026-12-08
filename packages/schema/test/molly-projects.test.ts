@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { MollyEnvironments } from "../src/molly-environments.js"
+import { MollyProjects } from "../src/molly-projects.js"
 
-const { checkBranchName } = MollyEnvironments
+const { checkBranchName } = MollyProjects
 
 describe("checkBranchName", () => {
   test("accepts ordinary names, with slashes and dots inside", () => {
@@ -39,12 +39,12 @@ describe("checkBranchName", () => {
   })
 })
 
-describe("molly.environments definition", () => {
+describe("molly.projects definition", () => {
   test("declares the methods and the changed event", () => {
-    expect(MollyEnvironments.Definition.id).toBe("molly.environments")
-    expect(Object.keys(MollyEnvironments.Definition.methods).toSorted()).toEqual(
-      ["bind", "folders", "import", "list", "presets", "remove", "save", "setLocal", "touch"],
+    expect(MollyProjects.Definition.id).toBe("molly.projects")
+    expect(Object.keys(MollyProjects.Definition.methods).toSorted()).toEqual(
+      ["ackMigration", "bind", "folders", "import", "list", "presets", "reset", "save", "setDefaults"],
     )
-    expect(Object.keys(MollyEnvironments.Definition.events)).toEqual(["changed"])
+    expect(Object.keys(MollyProjects.Definition.events)).toEqual(["changed"])
   })
 })

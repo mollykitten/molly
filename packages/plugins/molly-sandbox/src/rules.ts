@@ -15,7 +15,7 @@ export interface RuleEnv {
   home: string
   /** The session's worktree. */
   root: string
-  /** The extra folders of a session that runs in an environment (see `session-folders.ts`): writable like the worktree. */
+  /** The extra folders of a session whose project has some (see `session-folders.ts`): writable like the worktree. */
   extraRoots?: string[]
   /** Where the command runs: the tool's `workdir`, or `root`. `undefined` once a `cd` made it unknowable. */
   cwd: string | undefined

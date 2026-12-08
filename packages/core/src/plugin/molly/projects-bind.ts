@@ -1,10 +1,9 @@
-export * as EnvironmentsBind from "./environments-bind.js"
+export * as ProjectsBind from "./projects-bind.js"
 
 import { execFileSync } from "node:child_process"
 import { statSync } from "node:fs"
 import path from "node:path"
 import { canonical, isWithin } from "@molly/plugin-sandbox/paths"
-import type { MollyEnvironments } from "@opencode/schema/molly-environments"
 
 const MAX_FOLDERS = 16
 
@@ -45,21 +44,21 @@ export function topLevel(dir: string): string | undefined {
 export type Checked = { readonly ok: true; readonly folders: string[] } | { readonly ok: false; readonly message: string }
 
 /**
- * Which of `folders` a session of `environment` may be bound to: each must be a directory that is one of the
- * environment's own folders (the main folder, an additional one) or a worktree of the same repository as one of them.
+ * Which of `folders` a session of `project` may be bound to: each must be a directory that is one of the project's own
+ * folders (the main folder, an additional one from its settings) or a worktree of the same repository as one of them.
  * The place a worktree was made is not what is checked (the server keeps those in its own data directory): what is
  * checked is that git itself says it is the top of a working tree that shares its repository with the top of a folder
  * the user listed.
  */
 export function check(
-  environment: Pick<MollyEnvironments.Environment, "name" | "target">,
+  project: { readonly name: string; readonly main: string; readonly additionalFolders: readonly string[] },
   folders: readonly string[],
   git: (dir: string) => string | undefined = commonDir,
   top: (dir: string) => string | undefined = topLevel,
 ): Checked {
   if (folders.length > MAX_FOLDERS) return { ok: false, message: `At most ${MAX_FOLDERS} folders can be bound to a session.` }
 
-  const listed = [environment.target.cwd, ...environment.target.additionalFolders].map(canonical)
+  const listed = [project.main, ...project.additionalFolders].map(canonical)
   // Only a folder that is itself the top of a working tree stands for its repository: a folder inside a monorepo is not an
   // invitation to every worktree of the whole repository.
   const repositories = new Set(listed.filter((dir) => top(dir) === dir).map(git).filter((dir): dir is string => dir !== undefined))
@@ -80,7 +79,7 @@ export function check(
     const repository = git(real)
 
     if (!own && !(repository !== undefined && repositories.has(repository) && top(real) === real))
-      return { ok: false, message: `${folder} is not a folder of the environment "${environment.name}", nor a worktree of one.` }
+      return { ok: false, message: `${folder} is not a folder of the project "${project.name}", nor a worktree of one.` }
 
     if (!accepted.includes(real)) accepted.push(real)
   }
@@ -122,8 +121,8 @@ export function reachesApi(resource: string): boolean {
     const plain = text.replace(/\\\r?\n/g, " ").replace(/["'`\\]/g, " ").replace(/\/{2,}/g, "/").toLowerCase()
 
     return (
-      /\/api\/rpc\/molly\.environments\/[a-z]/.test(plain) ||
-      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && plain.includes("molly.environments"))
+      /\/api\/rpc\/molly\.projects\/[a-z]/.test(plain) ||
+      (/\bopencode\b/.test(plain) && /\brpc\.call\b/.test(plain) && plain.includes("molly.projects"))
     )
   })
 }

@@ -8,7 +8,7 @@ import { canonical, mollyHome } from "./paths"
 // file, in the directory the sandbox write-protects from inside. It is never read from session metadata, which a session can
 // rewrite: a session must not be able to name another parent, or lose the places it keeps out of.
 //
-// `keepOut` is the parent's own folders (its directory, its environment's extra folders, its linked repositories). A
+// `keepOut` is the parent's own folders (its directory, its project's extra folders, its linked repositories). A
 // sub-session with worktrees of its own writes in those and nowhere else; the sandbox denies writes to them in every mode,
 // the escape profile of Bypass and Auto included, and the file tools refuse them in every mode.
 

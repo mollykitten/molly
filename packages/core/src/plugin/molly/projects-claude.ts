@@ -1,17 +1,17 @@
-export * as ClaudePresets from "./environments-claude.js"
+export * as ClaudePresets from "./projects-claude.js"
 
 import { lstatSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { protectedPlace } from "@molly/plugin-sandbox/session-folders"
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
-import { EnvironmentsConfig } from "./environments-config.js"
+import { MollyProjects } from "@opencode/schema/molly-projects"
+import { ProjectsConfig } from "./projects-config.js"
 
 /**
  * Importing session presets from Claude Desktop. It reads exactly two files, and only when the user asks (`presets` and
  * `import` of the RPC): `ccd-session-presets.json` in Claude's and in Claude-Home's Application Support folder. Nothing
  * else of Claude's is opened: no settings, no credentials, no keychain. A preset is read tolerantly (any field may be
- * missing); one that cannot become an environment is reported with the reason instead of failing the rest.
+ * missing); one that cannot become project settings is reported with the reason instead of failing the rest.
  */
 
 export const FILE_NAME = "ccd-session-presets.json"
@@ -46,7 +46,7 @@ export interface Parsed {
   readonly lastUsedAt?: number
   readonly cwd: string
   readonly additionalFolders: ReadonlyArray<string>
-  readonly folderSettings: Readonly<Record<string, MollyEnvironments.FolderSettings>>
+  readonly folderSettings: Readonly<Record<string, MollyProjects.FolderSettings>>
   readonly modelId?: string
   readonly effort?: string
   readonly worktree: boolean
@@ -109,7 +109,7 @@ function parsePreset(raw: unknown, origin: Origin, position: number, home: strin
 
   const written = text(target.cwd)
   if (!written) return unusable("It has no folder (cwd).")
-  const cwd = EnvironmentsConfig.absolutePath(written, home)
+  const cwd = ProjectsConfig.absolutePath(written, home)
   if (!cwd) return unusable(`Its folder "${written}" is not an absolute path.`)
 
   const additionalFolders: string[] = []
@@ -117,16 +117,16 @@ function parsePreset(raw: unknown, origin: Origin, position: number, home: strin
     for (const item of target.additionalFolders) {
       const entry = text(item)
       if (!entry) continue
-      const folder = EnvironmentsConfig.absolutePath(entry, home)
+      const folder = ProjectsConfig.absolutePath(entry, home)
       if (!folder) return unusable(`Its additional folder "${entry}" is not an absolute path.`)
       additionalFolders.push(folder)
     }
   }
 
-  const folderSettings: Record<string, MollyEnvironments.FolderSettings> = {}
+  const folderSettings: Record<string, MollyProjects.FolderSettings> = {}
   if (isRecord(target.folderSettings)) {
     for (const [folderText, value] of Object.entries(target.folderSettings)) {
-      const folder = EnvironmentsConfig.absolutePath(folderText, home)
+      const folder = ProjectsConfig.absolutePath(folderText, home)
       if (!folder || !isRecord(value)) continue
       const branch = text(value.branch)
       folderSettings[folder] = {
@@ -331,11 +331,11 @@ export function mapModel(modelId: string, knownModel: KnownModel): Mapped {
 
   const versioned = /^claude-(opus|sonnet|haiku|fable)\b/.exec(bare)
   const family = (FAMILIES as ReadonlyArray<string>).includes(bare) ? bare : versioned?.[1]
-  if (!family) return { note: `Model "${modelId}" has no equivalent in Claude Agent, so the environment has no model.` }
+  if (!family) return { note: `Model "${modelId}" has no equivalent in Claude Agent, so the project gets no model.` }
 
   const dropped = long ? " The 1M-context form ([1m]) is not kept: Molly picks the context from the model." : ""
   if (bare !== family && knownModel(ref(bare))) return { model: ref(bare), note: dropped ? `Model mapped to ${bare} (was ${modelId}).${dropped}` : undefined }
-  if (!knownModel(ref(family))) return { note: `Model "${modelId}" is not in the Claude Agent catalog, so the environment has no model.` }
+  if (!knownModel(ref(family))) return { note: `Model "${modelId}" is not in the Claude Agent catalog, so the project gets no model.` }
 
   // A bare family name is an alias already; a versioned ID that is not listed becomes the alias, and the row says so.
   return bare === family && !long
@@ -358,14 +358,23 @@ export function mapEffort(effort: string, levels: ReadonlyArray<string> | undefi
   return { variant: nearest, note: `Effort ${effort} mapped to ${nearest}: the model has no ${effort}.` }
 }
 
+/** The project a preset's folder belongs to: its id and main folder. Nothing when the folder is not on this machine. */
+export interface Place {
+  readonly id: string
+  readonly canonical: string
+}
+
+export type Locate = (cwd: string) => Place | undefined
+
 interface Drafted {
-  readonly input: EnvironmentsConfig.Input
+  readonly settings: ProjectsConfig.Settings
   readonly notes: ReadonlyArray<string>
 }
 
-function draft(preset: Parsed, name: string, knownModel: Catalog): Drafted {
-  // Claude may keep settings for a folder it no longer lists; they have nothing to apply to, so they are left behind.
-  const folders = new Set([preset.cwd, ...preset.additionalFolders])
+function draft(preset: Parsed, main: string, knownModel: Catalog): Drafted {
+  // Claude may keep settings for a folder it no longer lists; they have nothing to apply to, so they are left behind. The
+  // preset's own folder stands for the project's main folder only when it is that folder.
+  const folders = new Set([main, ...preset.additionalFolders])
   const folderSettings = Object.fromEntries(Object.entries(preset.folderSettings).filter(([folder]) => folders.has(folder)))
   const mapped = preset.modelId ? mapModel(preset.modelId, knownModel) : {}
   const notes: string[] = mapped.note ? [mapped.note] : []
@@ -376,47 +385,50 @@ function draft(preset: Parsed, name: string, knownModel: Catalog): Drafted {
     if (effort.note) notes.push(effort.note)
   }
   return {
-    input: {
-      name,
-      target: {
-        kind: "local",
-        cwd: preset.cwd,
-        additionalFolders: preset.additionalFolders,
-        folderSettings,
-      },
-      settings: {
-        ...(mapped.model ? { model: mapped.model } : {}),
-        ...(variant ? { variant } : {}),
-        worktree: preset.worktree,
-        ...(preset.branch ? { branch: preset.branch } : {}),
-      },
+    settings: {
+      additionalFolders: preset.additionalFolders,
+      folderSettings,
+      worktree: preset.worktree,
+      ...(preset.branch ? { branch: preset.branch } : {}),
+      ...(mapped.model ? { model: mapped.model } : {}),
+      ...(variant ? { variant } : {}),
     },
     notes,
   }
 }
 
-/** What a preset would be saved as: Claude's `modelId` is a Claude Agent model (see `mapModel`), `effort` a variant of it (`mapEffort`). */
-export function draftOf(preset: Parsed, name: string, knownModel: Catalog): EnvironmentsConfig.Input {
-  return draft(preset, name, knownModel).input
+/** What a preset would be saved as for a project whose main folder is `main`: Claude's `modelId` is a Claude Agent model (see `mapModel`), `effort` a variant of it (`mapEffort`). */
+export function draftOf(preset: Parsed, main: string, knownModel: Catalog): ProjectsConfig.Settings {
+  return draft(preset, main, knownModel).settings
 }
 
-/** Why the main folder cannot be an imported environment's, by the rule the sandbox applies to extra folders (`~/.ssh`, system folders, ...). */
-function closedCwd(preset: Parsed, context: EnvironmentsConfig.Context) {
+/** Why the main folder cannot be imported, by the rule the sandbox applies to extra folders (`~/.ssh`, system folders, ...). */
+function closedCwd(preset: Parsed, context: ProjectsConfig.Context) {
   const closed = protectedPlace(preset.cwd, { home: context.home, data: context.mollyHome, env: context.env })
   return closed ? `"${preset.cwd}" ${closed}, so a session cannot work there.` : undefined
 }
 
-/** The import dialog's rows. `problem` is what would stop the preset from importing as it is. */
-export function rows(found: Found, file: EnvironmentsConfig.File, context: EnvironmentsConfig.Context, knownModel: Catalog): MollyEnvironments.Presets {
-  const taken = EnvironmentsConfig.takenNames(file)
+/** Why a preset cannot become its project's settings as it is, or what it becomes. */
+function check(preset: Parsed, context: ProjectsConfig.Context, knownModel: Catalog, locate: Locate) {
+  const closed = closedCwd(preset, context)
+  if (closed) return { ok: false as const, message: closed }
+  const place = locate(preset.cwd)
+  if (!place) return { ok: false as const, message: `"${preset.cwd}" is not a folder on this machine.` }
+  const drafted = draft(preset, place.canonical, knownModel)
+  const checked = ProjectsConfig.validate(drafted.settings, place.canonical, context)
+  return checked.ok ? { ok: true as const, place, settings: checked.value, notes: drafted.notes } : { ok: false as const, message: checked.message, notes: drafted.notes }
+}
+
+/** The import dialog's rows. `problem` is what would stop the preset from importing as it is; `replaces` that its project has settings already. */
+export function rows(found: Found, file: ProjectsConfig.File, context: ProjectsConfig.Context, knownModel: Catalog, locate: Locate): MollyProjects.Presets {
   // An account is named in the list only when there is more than one to tell apart.
   const several = new Set(found.presets.flatMap((preset) => (preset.account === undefined ? [] : [preset.account]))).size > 1
 
   return {
-    presets: found.presets.map((preset): MollyEnvironments.Preset => {
-      const drafted = draft(preset, EnvironmentsConfig.uniqueName(preset.name, taken), knownModel)
-      const checked = EnvironmentsConfig.validate(drafted.input, file, context)
-      const closed = closedCwd(preset, context)
+    presets: found.presets.map((preset): MollyProjects.Preset => {
+      const checked = check(preset, context, knownModel, locate)
+      const place = locate(preset.cwd)
+      const notes = checked.notes ?? []
       return {
         key: preset.key,
         name: preset.name,
@@ -424,9 +436,10 @@ export function rows(found: Found, file: EnvironmentsConfig.File, context: Envir
         additionalFolders: preset.additionalFolders,
         worktree: preset.worktree,
         exists: context.probe.isDirectory(preset.cwd),
+        ...(place && file.projects[place.id] !== undefined ? { replaces: true } : {}),
         ...(several && preset.account !== undefined ? { account: preset.account.slice(0, 8) } : {}),
-        ...(drafted.notes.length > 0 ? { note: drafted.notes.join(" ") } : {}),
-        ...(closed ? { problem: closed } : checked.ok ? {} : { problem: checked.message }),
+        ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+        ...(checked.ok ? {} : { problem: checked.message }),
       }
     }),
     skipped: found.unusable.map(({ name, reason }) => ({ name, reason })),
@@ -434,27 +447,27 @@ export function rows(found: Found, file: EnvironmentsConfig.File, context: Envir
 }
 
 export interface Imported {
-  readonly file: EnvironmentsConfig.File
-  readonly imported: ReadonlyArray<EnvironmentsConfig.Environment>
+  readonly file: ProjectsConfig.File
+  /** The settings each project got, with the name of the preset they came from. */
+  readonly imported: ReadonlyArray<{ readonly projectID: string; readonly name: string; readonly settings: ProjectsConfig.Settings }>
   readonly skipped: ReadonlyArray<Unusable>
 }
 
 /**
- * The chosen presets (`keys`) added to `file`. A name that is taken becomes `<name> (imported)`, then `(imported 2)`. A key
- * that is unknown, a preset that could not be read, and one that breaks a rule (a folder that is gone, a worktree where
- * there is no repository) are `skipped` with the reason; the others are imported all the same.
+ * The chosen presets (`keys`) as the settings of their projects in `file`, replacing what those projects had. A key that is
+ * unknown, a preset that could not be read, one that breaks a rule (a folder that is gone, a worktree where there is no
+ * repository), and a second preset for a project another chosen preset already went to are `skipped` with the reason; the
+ * others are imported all the same.
  */
 export function importPresets(
   keys: ReadonlyArray<string>,
   found: Found,
-  file: EnvironmentsConfig.File,
-  context: EnvironmentsConfig.Context,
+  file: ProjectsConfig.File,
+  context: ProjectsConfig.Context,
   knownModel: Catalog,
-  options: EnvironmentsConfig.Options = {},
+  locate: Locate,
 ): Imported {
-  const now = options.now ?? Date.now()
-  const taken = EnvironmentsConfig.takenNames(file)
-  const imported: EnvironmentsConfig.Environment[] = []
+  const imported: Array<{ projectID: string; name: string; settings: ProjectsConfig.Settings }> = []
   const skipped: Unusable[] = []
   let current = file
 
@@ -466,26 +479,19 @@ export function importPresets(
       continue
     }
 
-    const name = EnvironmentsConfig.uniqueName(preset.name, taken)
-    const created = preset.createdAt ?? now
-    const closed = closedCwd(preset, context)
-    if (closed) {
-      skipped.push({ key, name: preset.name, reason: closed })
-      continue
-    }
-    const checked = EnvironmentsConfig.validate(draftOf(preset, name, knownModel), current, context, {
-      ...options,
-      now,
-      times: { createdAt: created, lastUsedAt: preset.lastUsedAt ?? created },
-    })
+    const checked = check(preset, context, knownModel, locate)
     if (!checked.ok) {
       skipped.push({ key, name: preset.name, reason: checked.message })
       continue
     }
+    const first = imported.find((item) => item.projectID === checked.place.id)
+    if (first) {
+      skipped.push({ key, name: preset.name, reason: `"${first.name}" was chosen for the same project; a project keeps one set of settings.` })
+      continue
+    }
 
-    taken.add(name.toLowerCase())
-    current = EnvironmentsConfig.withEnvironment(current, checked.value)
-    imported.push(checked.value)
+    current = ProjectsConfig.withProject(current, checked.place.id, checked.settings)
+    imported.push({ projectID: checked.place.id, name: preset.name, settings: checked.settings })
   }
 
   return { file: current, imported, skipped }

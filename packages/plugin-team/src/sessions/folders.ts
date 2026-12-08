@@ -1,10 +1,10 @@
-export * as SubsessionEnvironment from "./environment.js"
+export * as SubsessionFolders from "./folders.js"
 
 import { Effect } from "effect"
 import { SubsessionWorktree } from "./worktree.js"
 
 /**
- * What a sub-session takes from the environment of the session that started it. The plugin decides; the server side
+ * What a sub-session takes from the folders of the session that started it. The plugin decides; the server side
  * (`Host`) does the parts that need the sandbox's files and the project registry, so the rules here can be tested with a
  * fake host and no disk.
  *
@@ -96,7 +96,7 @@ export const takeBack = (api: Worktrees, made: readonly Made[]) =>
     { discard: true },
   )
 
-/** Gives the sub-session what it takes from the parent's environment. On a failure nothing it made is left. */
+/** Gives the sub-session what it takes from the parent's folders. On a failure nothing it made is left. */
 export const prepare = (input: {
   readonly host: Host
   readonly worktrees: Worktrees
@@ -152,7 +152,7 @@ export const prepare = (input: {
           projectID,
           from: origin,
           name: input.name,
-          // The same branch name in every repository when it is free, as a start in an environment does. A second folder of
+          // The same branch name in every repository when it is free, as a start in a project with extra folders does. A second folder of
           // one repository gets a name of its own: a branch is checked out in one worktree only.
           ...(input.branch && !taken && !used.has(projectID) ? { branch: input.branch } : {}),
         }).pipe(Effect.mapError((error) => `Could not make a worktree for ${origin}: ${String(error)}`))
@@ -169,13 +169,13 @@ export const prepare = (input: {
     return yield* Effect.onError(work, () => takeBack(input.worktrees, made).pipe(Effect.andThen(release)))
   })
 
-/** What the brain is told about the folders the session got, in a line or two; nothing when the environment added none. */
+/** What the brain is told about the folders the session got, in a line or two; nothing when the project added none. */
 export const describe = (environment: { readonly folders: readonly Folder[]; readonly skipped: readonly Skipped[] } | undefined, shared: boolean): string[] => {
   if (environment === undefined) return []
   const lines: string[] = []
   const own = environment.folders.filter((folder) => folder.own)
   if (own.length > 0)
-    lines.push(`It has a worktree of its own for each extra folder of your environment: ${own.map((folder) => `${folder.origin} -> ${folder.directory}${folder.branch ? ` on ${folder.branch}` : ""}`).join("; ")}.`)
+    lines.push(`It has a worktree of its own for each extra folder of your project: ${own.map((folder) => `${folder.origin} -> ${folder.directory}${folder.branch ? ` on ${folder.branch}` : ""}`).join("; ")}.`)
   if (shared && environment.folders.length > 0)
     lines.push(`It shares your extra folders (${environment.folders.map((folder) => folder.origin).join(", ")}) and starts in Plan mode: it can read them and change nothing there.`)
   if (shared && environment.folders.length === 0) lines.push("It shares your folder and starts in Plan mode: it can read and change nothing.")

@@ -106,7 +106,7 @@ import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import DesignPlugin, { agent as DesignAgentPlugin, agentGuard as DesignAgentGuardPlugin } from "@molly/plugin-design"
 import TeamPlugin, { guard as TeamGuardPlugin, makeSubsessions } from "@molly/plugin-team"
-import { MollySubsessionEnvironment } from "./molly/subsession-environment.js"
+import { MollySubsessionFolders } from "./molly/subsession-folders.js"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import MollyLearnPlugin from "@molly/plugin-learn"
 import MollySandboxPlugin from "@molly/plugin-sandbox"
@@ -130,7 +130,7 @@ import { JudgePlugin } from "./molly/judge.js"
 import { MollyModelsPlugin } from "./molly/models-settings.js"
 import { MollyWorktreesPlugin } from "./molly/worktrees.js"
 import { MollyClaudeImportPlugin } from "./molly/claude-import.js"
-import { MollyEnvironmentsPlugin } from "./molly/environments.js"
+import { MollyProjectsPlugin } from "./molly/projects.js"
 import { MollyGitPlugin } from "./molly/git.js"
 import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
@@ -260,8 +260,8 @@ const pre = [
   // molly: Settings → Models, one answer for which model does what, and the writes behind its pickers.
   MollyModelsPlugin.Plugin,
   MollyWorktreesPlugin.Plugin,
-  // molly: environments (session presets in `$MOLLY_HOME/environments.json`) and the import from Claude Desktop.
-  MollyEnvironmentsPlugin.Plugin,
+  // molly: project settings (`$MOLLY_HOME/projects.json`), the folders a new session binds, and the import from Claude Desktop.
+  MollyProjectsPlugin.Plugin,
   MollyGitPlugin.Plugin,
   // molly: the kanban's ideas and the automation inbox, behind the `molly.board` RPC.
   BoardPlugin.Plugin,
@@ -340,7 +340,7 @@ const post = [
   // molly: the tool limits of an imported agent, last, so a global allow cannot lift them.
   MollyClaudeImportPlugin.Guard,
   // molly: sub-sessions (`session_start` and the rest) and the permission rules that keep linked sessions apart.
-  makeSubsessions(MollySubsessionEnvironment.host),
+  makeSubsessions(MollySubsessionFolders.host),
   // And the `design` agent's: only the canvas folder is writable, whatever the global rules say.
   DesignAgentGuardPlugin,
   // molly: after config too, so a user's own `system` for explore is seen and kept; see the plugin.

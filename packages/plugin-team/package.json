@@ -18,7 +18,7 @@
     "./sessions": "./src/sessions/plugin.ts",
     "./sessions/rpc": "./src/sessions/rpc.ts",
     "./sessions/link": "./src/sessions/link.ts",
-    "./sessions/environment": "./src/sessions/environment.ts",
+    "./sessions/folders": "./src/sessions/folders.ts",
     "./sessions/status": "./src/sessions/status.ts",
     "./sessions/notes": "./src/sessions/notes.ts",
     "./sessions/safety": "./src/sessions/safety.ts",

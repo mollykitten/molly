@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
-import { SubsessionEnvironment as Environment } from "./environment.js"
+import { SubsessionFolders } from "./folders.js"
 import { SubsessionLink as Link } from "./link.js"
 
 /** A host and a worktree API that only write down what they were asked, so the rules run with no disk and no git. */
@@ -13,7 +13,7 @@ function setup(input: { folders?: readonly string[]; projects?: Record<string, s
   const bound = new Map<string, readonly string[]>()
   const removed: string[] = []
   const made: string[] = []
-  const host: Environment.Host = {
+  const host: SubsessionFolders.Host = {
     folders: () => Effect.succeed(input.folders ?? []),
     project: (directory) => (directory === input.registryDown ? Effect.fail("registry busy") : Effect.succeed(input.projects?.[directory])),
     bind: (sessionID, folders) =>
@@ -28,7 +28,7 @@ function setup(input: { folders?: readonly string[]; projects?: Record<string, s
     inherit: (value) => (input.dieOn === "inherit" ? Effect.die("disk full") : Effect.sync(() => void calls.push(`inherit ${value.child} <- ${value.parent}`))),
     release: (value) => Effect.sync(() => void calls.push(`release ${value.sessionID}`)),
   }
-  const worktrees: Environment.Worktrees = (projectID) => ({
+  const worktrees: SubsessionFolders.Worktrees = (projectID) => ({
     create: (value) =>
       value.from === input.failOn
         ? Effect.fail(new Error("boom"))
@@ -40,8 +40,8 @@ function setup(input: { folders?: readonly string[]; projects?: Record<string, s
     git: () => Effect.void,
     remove: (directory) => Effect.sync(() => void removed.push(directory)),
   })
-  const run = (more: Partial<Parameters<typeof Environment.prepare>[0]> = {}) =>
-    Environment.prepare({
+  const run = (more: Partial<Parameters<typeof SubsessionFolders.prepare>[0]> = {}) =>
+    SubsessionFolders.prepare({
       host,
       worktrees,
       parent: { id: "ses_parent", directory: "/work/app", projectID: "prj_app" },
@@ -52,13 +52,13 @@ function setup(input: { folders?: readonly string[]; projects?: Record<string, s
       shared: false,
       ...more,
     })
-  const prepare = (more: Partial<Parameters<typeof Environment.prepare>[0]> = {}) => Effect.runPromise(Effect.result(run(more)))
+  const prepare = (more: Partial<Parameters<typeof SubsessionFolders.prepare>[0]> = {}) => Effect.runPromise(Effect.result(run(more)))
   // A defect is not a failure: `result` rethrows it, `exit` keeps it.
-  const attempt = (more: Partial<Parameters<typeof Environment.prepare>[0]> = {}) => Effect.runPromise(Effect.exit(run(more)))
+  const attempt = (more: Partial<Parameters<typeof SubsessionFolders.prepare>[0]> = {}) => Effect.runPromise(Effect.exit(run(more)))
   return { calls, bound, removed, made, prepare, attempt }
 }
 
-describe("a sub-session's own copy of the parent's environment", () => {
+describe("a sub-session's own copy of the parent's folders", () => {
   test("each extra folder gets a worktree of its own from that folder, and only those are bound", async () => {
     const t = setup({ folders: ["/data/worktree/prj_lib/p", "/data/worktree/prj_docs/p"], projects: { "/data/worktree/prj_lib/p": "prj_lib", "/data/worktree/prj_docs/p": "prj_docs" } })
     const result = await t.prepare()
@@ -81,7 +81,7 @@ describe("a sub-session's own copy of the parent's environment", () => {
     const result = await t.prepare()
     if (result._tag !== "Success") throw new Error("expected success")
     expect(result.success.folders.map((folder) => folder.origin)).toEqual(["/data/worktree/prj_lib/p"])
-    expect(result.success.skipped).toEqual([{ directory: "/notes", reason: Environment.NOT_GIT }])
+    expect(result.success.skipped).toEqual([{ directory: "/notes", reason: SubsessionFolders.NOT_GIT }])
     expect(t.bound.get("ses_child")).not.toContain("/notes")
   })
 
@@ -180,7 +180,7 @@ describe("a sub-session that shares the parent's folders", () => {
     expect(t.calls).toContain("release ses_child")
   })
 
-  test("a shared session in no environment is still Plan mode, so it cannot change the parent's folder", async () => {
+  test("a shared session with no extra folders is still Plan mode, so it cannot change the parent's folder", async () => {
     const t = setup()
     const result = await t.prepare({ shared: true, directory: "/work/app" })
     if (result._tag !== "Success") throw new Error("expected success")
@@ -191,15 +191,15 @@ describe("a sub-session that shares the parent's folders", () => {
 
 describe("what the brain and the window are told", () => {
   test("it names own worktrees, a shared Plan mode and what was left out", () => {
-    const own = Environment.describe({ folders: [{ origin: "/lib", directory: "/wt/lib", branch: "molly/x", own: true }], skipped: [{ directory: "/notes", reason: Environment.NOT_GIT }] }, false)
+    const own = SubsessionFolders.describe({ folders: [{ origin: "/lib", directory: "/wt/lib", branch: "molly/x", own: true }], skipped: [{ directory: "/notes", reason: SubsessionFolders.NOT_GIT }] }, false)
     expect(own.join(" ")).toContain("/lib -> /wt/lib on molly/x")
     expect(own.join(" ")).toContain("Not given: /notes")
-    const shared = Environment.describe({ folders: [{ origin: "/lib", directory: "/lib", own: false }], skipped: [] }, true)
+    const shared = SubsessionFolders.describe({ folders: [{ origin: "/lib", directory: "/lib", own: false }], skipped: [] }, true)
     expect(shared.join(" ")).toContain("Plan mode")
-    expect(Environment.describe(undefined, false)).toEqual([])
+    expect(SubsessionFolders.describe(undefined, false)).toEqual([])
   })
 
-  test("the link keeps the environment for display and reads it back; a damaged one is dropped", () => {
+  test("the link keeps the folders for display and reads it back; a damaged one is dropped", () => {
     const link: Link.Link = {
       sessionID: "ses_child",
       parentID: "ses_parent",
@@ -214,7 +214,5 @@ describe("what the brain and the window are told", () => {
     expect(Link.read({ id: "ses_child", metadata: Link.mark(undefined, link) })).toEqual(link)
     const damaged = { ...link, environment: { folders: "no", skipped: [] } }
     expect(Link.read({ id: "ses_child", metadata: { [Link.KEY]: damaged } })?.environment).toBeUndefined()
-    expect(Link.environmentName({ id: "e", name: "Backend" })).toBe("Backend")
-    expect(Link.environmentName({ name: 3 })).toBeUndefined()
   })
 })

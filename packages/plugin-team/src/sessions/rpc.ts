@@ -39,9 +39,9 @@ export const Linked = Schema.Struct({
 }).annotate({ identifier: "Subsessions.Linked" })
 export type Linked = typeof Linked.Type
 
-/** What a sub-session took from its parent's environment, for the Inspector. */
+/** What a sub-session took from its parent's folders, for the Inspector. */
 export const Environment = Schema.Struct({
-  /** The environment's name, when the parent was started in a saved one. */
+  /** The name of the saved environment the parent was started in; only on links recorded before project settings. */
   name: Schema.NullOr(Schema.String),
   /** Whether it works in the parent's folders (Plan mode) or in worktrees of its own. */
   shared: Schema.Boolean,
@@ -64,7 +64,7 @@ export const Family = Schema.Struct({
   parent: Schema.NullOr(Linked),
   /** The sub-sessions this one started, oldest first. */
   children: Schema.Array(Linked),
-  /** What this session, a sub-session, took from its parent's environment; absent when it took nothing to show. */
+  /** What this session, a sub-session, took from its parent's folders; absent when it took nothing to show. */
   environment: Schema.optionalKey(Schema.NullOr(Environment)),
 }).annotate({ identifier: "Subsessions.Family" })
 export type Family = typeof Family.Type

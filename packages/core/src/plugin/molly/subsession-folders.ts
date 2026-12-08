@@ -1,9 +1,9 @@
-export * as MollySubsessionEnvironment from "./subsession-environment.js"
+export * as MollySubsessionFolders from "./subsession-folders.js"
 
 import { readSessionFolders, removeSessionFolders, writeSessionFolders } from "@molly/plugin-sandbox/session-folders"
 import { removeSessionFamily, writeSessionFamily } from "@molly/plugin-sandbox/session-family"
 import { removeSessionMode, writeSessionMode } from "@molly/plugin-sandbox/session-mode"
-import type { SubsessionEnvironment } from "@molly/plugin-team/sessions/environment"
+import type { SubsessionFolders } from "@molly/plugin-team/sessions/folders"
 import { Effect, Semaphore } from "effect"
 import { Project } from "../../project.js"
 import { AbsolutePath } from "../../schema.js"
@@ -11,7 +11,7 @@ import { LinksConfig } from "./links-config.js"
 import { LinksInherit } from "./links-inherit.js"
 
 /**
- * The server's half of a sub-session's environment (`SubsessionEnvironment` in `@molly/plugin-team`): the files the sandbox
+ * The server's half of a sub-session's folders (`SubsessionFolders` in `@molly/plugin-team`): the files the sandbox
  * and the links plugin read, and the project registry. The rules (own worktrees or shared, what is skipped, what is taken back)
  * are in the plugin; this only reads and writes where they say.
  *
@@ -19,12 +19,12 @@ import { LinksInherit } from "./links-inherit.js"
  * protects from the session itself. A binding is written once and only with folders the sandbox accepts (a worktree this
  * server made is one), so the child's reach is its own worktrees and nothing of the parent's.
  */
-export const host: Effect.Effect<SubsessionEnvironment.Host, never, Project.Service> = Effect.gen(function* () {
+export const host: Effect.Effect<SubsessionFolders.Host, never, Project.Service> = Effect.gen(function* () {
   const project = yield* Project.Service
   // Two starts at once write the links file one after the other.
   const links = Semaphore.makeUnsafe(1)
 
-  const value: SubsessionEnvironment.Host = {
+  const value: SubsessionFolders.Host = {
     folders: (parentID) => Effect.sync(() => readSessionFolders({ sessionID: parentID }).folders),
 
     project: (directory) =>
@@ -50,7 +50,7 @@ export const host: Effect.Effect<SubsessionEnvironment.Host, never, Project.Serv
     family: (input) =>
       Effect.try({
         try: () => {
-          // The parent's own folders, which an own-worktree child keeps out of in every mode: its directory, its environment's
+          // The parent's own folders, which an own-worktree child keeps out of in every mode: its directory, its project's
           // extra folders and the linked repositories it approved. Read here, from the server's own records.
           const keepOut = input.keepOut
             ? [input.parentDirectory, ...readSessionFolders({ sessionID: input.parentID }).folders, ...LinksConfig.load({ directory: input.parentDirectory }).active.map((item) => item.path)]

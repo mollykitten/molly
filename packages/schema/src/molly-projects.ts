@@ -1,17 +1,14 @@
-export * as MollyEnvironments from "./molly-environments.js"
+export * as MollyProjects from "./molly-projects.js"
 
 import { Schema } from "effect"
 import { Rpc } from "./rpc.js"
 
 /**
- * Environments: presets a session is started from (where it runs, with which model and agent, in a worktree or not), like
- * the presets of Claude Desktop. The server owns the file (`$MOLLY_HOME/environments.json`); the window reads and writes it
- * through this RPC and follows `changed`. Starting a session from an environment is not part of this contract.
+ * Project settings: what a session started in a project gets besides its main folder (extra folders, a worktree, a branch,
+ * a model and an effort), and the defaults for a project with no settings of its own. A project is the core's (a repository,
+ * or a folder without one); its name lives in the project table. The server owns the file (`$MOLLY_HOME/projects.json`);
+ * the window reads and writes it through this RPC and follows `changed`.
  */
-
-/** The built-in environment. It is not stored in the list: it cannot be renamed or removed, only its settings change. */
-export const LOCAL_ID = "local"
-export const LOCAL_NAME = "Local"
 
 /** What a new worktree's branch is prefixed with when the file says nothing: `molly/<name>`. */
 export const DEFAULT_BRANCH_PREFIX = "molly"
@@ -19,76 +16,62 @@ export const DEFAULT_BRANCH_PREFIX = "molly"
 export const FolderSettings = Schema.Struct({
   worktree: Schema.optionalKey(Schema.Boolean),
   branch: Schema.optionalKey(Schema.String),
-}).annotate({ identifier: "MollyEnvironments.FolderSettings" })
+}).annotate({ identifier: "MollyProjects.FolderSettings" })
 export type FolderSettings = typeof FolderSettings.Type
 
-/** A session that runs on this machine. */
-export const LocalTarget = Schema.Struct({
-  kind: Schema.Literal("local"),
-  /** An absolute directory. */
-  cwd: Schema.String,
-  /** More directories the session may work in, absolute, none inside another of the set. */
-  additionalFolders: Schema.Array(Schema.String),
-  /** Per-directory choices, keyed by a directory of the set (`cwd` included). */
-  folderSettings: Schema.Record(Schema.String, FolderSettings),
-}).annotate({ identifier: "MollyEnvironments.LocalTarget" })
-export type LocalTarget = typeof LocalTarget.Type
-
-/** Where a session runs. `ssh` and `cloud` will join this union; today only `local` is read or written. */
-export const Target = Schema.Union([LocalTarget]).annotate({ identifier: "MollyEnvironments.Target" })
-export type Target = typeof Target.Type
-
 export const ModelRef = Schema.Struct({ providerID: Schema.String, id: Schema.String }).annotate({
-  identifier: "MollyEnvironments.ModelRef",
+  identifier: "MollyProjects.ModelRef",
 })
 export type ModelRef = typeof ModelRef.Type
 
-export const Settings = Schema.Struct({
-  model: Schema.optionalKey(ModelRef),
-  agent: Schema.optionalKey(Schema.String),
-  variant: Schema.optionalKey(Schema.String),
-  /** Run in a new git worktree (of `cwd`). */
+export const ProjectSettings = Schema.Struct({
+  /** More directories a session may work in, absolute, none inside another or the project's main folder. */
+  additionalFolders: Schema.Array(Schema.String),
+  /** Per-directory choices, keyed by a directory of the set (the main folder included). */
+  folderSettings: Schema.Record(Schema.String, FolderSettings),
+  /** Run the main folder in a new git worktree. */
   worktree: Schema.Boolean,
   /** The worktree's branch. Empty: named from the task, under the file's `branchPrefix`. */
   branch: Schema.optionalKey(Schema.String),
-}).annotate({ identifier: "MollyEnvironments.Settings" })
-export type Settings = typeof Settings.Type
+  model: Schema.optionalKey(ModelRef),
+  variant: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyProjects.ProjectSettings" })
+export type ProjectSettings = typeof ProjectSettings.Type
 
-export const Environment = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  /** Milliseconds since the epoch. */
-  createdAt: Schema.Number,
-  lastUsedAt: Schema.Number,
-  target: Target,
-  settings: Settings,
-}).annotate({ identifier: "MollyEnvironments.Environment" })
-export type Environment = typeof Environment.Type
+/** What a project with no settings of its own starts with. */
+export const Defaults = Schema.Struct({
+  worktree: Schema.Boolean,
+  model: Schema.optionalKey(ModelRef),
+  variant: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "MollyProjects.Defaults" })
+export type Defaults = typeof Defaults.Type
 
-/** What the window sends to save: no `id` creates, an existing `id` replaces. The times are the server's. */
-export const EnvironmentInput = Schema.Struct({
-  id: Schema.optionalKey(Schema.String),
-  name: Schema.String,
-  target: Target,
-  settings: Settings,
-}).annotate({ identifier: "MollyEnvironments.EnvironmentInput" })
-export type EnvironmentInput = typeof EnvironmentInput.Type
+export const Entry = Schema.Struct({
+  projectID: Schema.String,
+  /** The project's main folder (its canonical directory). */
+  directory: Schema.String,
+  name: Schema.optionalKey(Schema.String),
+  settings: ProjectSettings,
+}).annotate({ identifier: "MollyProjects.Entry" })
+export type Entry = typeof Entry.Type
 
-export const Local = Schema.Struct({
-  id: Schema.Literal(LOCAL_ID),
-  name: Schema.String,
-  settings: Settings,
-}).annotate({ identifier: "MollyEnvironments.Local" })
-export type Local = typeof Local.Type
+/** How many environments the one-time move to projects carried over and left out, until the window has said so. */
+export const Migration = Schema.Struct({
+  migrated: Schema.Number,
+  skipped: Schema.Number,
+}).annotate({ identifier: "MollyProjects.Migration" })
+export type Migration = typeof Migration.Type
 
 export const List = Schema.Struct({
-  /** Newest `lastUsedAt` first, then by name. `Local` is not in it. */
-  environments: Schema.Array(Environment),
-  local: Local,
+  /** The projects that have settings, most recently active first. */
+  projects: Schema.Array(Entry),
+  defaults: Defaults,
   branchPrefix: Schema.String,
   /** The file could not be read. Nothing is overwritten until it is fixed by hand. */
   error: Schema.optionalKey(Schema.String),
-}).annotate({ identifier: "MollyEnvironments.List" })
+  /** The move from environments, until `ackMigration`. */
+  migration: Schema.optionalKey(Migration),
+}).annotate({ identifier: "MollyProjects.List" })
 export type List = typeof List.Type
 
 /** A preset found in a Claude Desktop file, as the import dialog lists it. */
@@ -101,34 +84,36 @@ export const Preset = Schema.Struct({
   worktree: Schema.Boolean,
   /** `cwd` is a directory on this machine. */
   exists: Schema.Boolean,
+  /** The project of `cwd` has settings already, and importing replaces them. */
+  replaces: Schema.optionalKey(Schema.Boolean),
   /** The start of the Claude account's id; only when the files hold more than one account. */
   account: Schema.optionalKey(Schema.String),
   /** How its model or effort was mapped, when it was not the same: the row says it, the import still works. */
   note: Schema.optionalKey(Schema.String),
   /** Why it would not import as it is, in a sentence. */
   problem: Schema.optionalKey(Schema.String),
-}).annotate({ identifier: "MollyEnvironments.Preset" })
+}).annotate({ identifier: "MollyProjects.Preset" })
 export type Preset = typeof Preset.Type
 
-/** Something in a Claude Desktop file that cannot become an environment at all. */
+/** Something in a Claude Desktop file that cannot become project settings at all. */
 export const Skipped = Schema.Struct({
   /** The preset's name, or the file that could not be read. */
   name: Schema.String,
   reason: Schema.String,
-}).annotate({ identifier: "MollyEnvironments.Skipped" })
+}).annotate({ identifier: "MollyProjects.Skipped" })
 export type Skipped = typeof Skipped.Type
 
 export const Presets = Schema.Struct({
   presets: Schema.Array(Preset),
   skipped: Schema.Array(Skipped),
-}).annotate({ identifier: "MollyEnvironments.Presets" })
+}).annotate({ identifier: "MollyProjects.Presets" })
 export type Presets = typeof Presets.Type
 
 export const ImportResult = Schema.Struct({
-  imported: Schema.Array(Environment),
+  imported: Schema.Array(Entry),
   /** The keys that were not imported, each with the reason (a folder that is gone, a rule it breaks). */
   skipped: Schema.Array(Schema.Struct({ key: Schema.String, name: Schema.String, reason: Schema.String })),
-}).annotate({ identifier: "MollyEnvironments.ImportResult" })
+}).annotate({ identifier: "MollyProjects.ImportResult" })
 export type ImportResult = typeof ImportResult.Type
 
 export type BranchNameProblem = "empty" | "space" | "dots" | "start" | "end" | "characters" | "slashes" | "reserved"
@@ -207,7 +192,7 @@ export function directoryName(branch: string): string {
 }
 
 /** `<prefix>/<slug>`, or just the slug when the prefix is empty. */
-export function environmentBranch(prefix: string, slug: string): string {
+export function prefixedBranch(prefix: string, slug: string): string {
   const head = prefix.trim().replace(/\/+$/, "")
 
   return head ? `${head}/${slug}` : slug
@@ -217,43 +202,45 @@ const Invalid = Schema.toStandardSchemaV1(Schema.Struct({ message: Schema.String
 const Empty = Schema.Struct({})
 
 export const Definition = Rpc.define({
-  id: "molly.environments",
+  id: "molly.projects",
   methods: {
     /** The file read again on every call. A damaged file is `error`, never an exception. */
     list: {
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(List),
     },
-    /** Creates (no `id`) or replaces (known `id`) an environment. Refused as `invalid` when a rule is broken or the file is damaged. */
+    /** Replaces a project's settings. Refused as `invalid` for an unknown project, a broken rule or a damaged file. */
     save: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ environment: EnvironmentInput })),
-      output: Schema.toStandardSchemaV1(Environment),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ projectID: Schema.String, settings: ProjectSettings })),
+      output: Schema.toStandardSchemaV1(Entry),
       errors: { invalid: Invalid },
     },
-    /** Removes an environment. An id that is not there is not an error. `Local` cannot be removed (`invalid`). */
-    remove: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String })),
+    /** Drops a project's settings: it starts with the defaults again. A project with none is not an error. */
+    reset: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ projectID: Schema.String })),
       output: Schema.toStandardSchemaV1(Empty),
       errors: { invalid: Invalid },
     },
-    /** Marks an environment as just used (`lastUsedAt`). An id that is not there, and `local`, are ignored. */
-    touch: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String })),
-      output: Schema.toStandardSchemaV1(Empty),
+    /** The defaults of a project with no settings of its own. */
+    setDefaults: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ defaults: Defaults })),
+      output: Schema.toStandardSchemaV1(Defaults),
       errors: { invalid: Invalid },
     },
-    /** The settings of the built-in `Local`. */
-    setLocal: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ settings: Settings })),
-      output: Schema.toStandardSchemaV1(Local),
-      errors: { invalid: Invalid },
+    /** Marks the move from environments as shown, so `list` stops reporting it. */
+    ackMigration: {
+      input: Schema.toStandardSchemaV1(Empty),
+      output: Schema.toStandardSchemaV1(Empty),
     },
     /** The presets in Claude Desktop's own files, read now. Reads those files only, and only when asked. */
     presets: {
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(Presets),
     },
-    /** Turns the chosen presets (`Preset.key`) into environments. One that cannot be imported is `skipped` with a reason. */
+    /**
+     * Turns the chosen presets (`Preset.key`) into the settings of the project of each preset's folder, replacing what that
+     * project had. One that cannot be imported is `skipped` with a reason.
+     */
     import: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ keys: Schema.Array(Schema.String) })),
       output: Schema.toStandardSchemaV1(ImportResult),
@@ -261,17 +248,16 @@ export const Definition = Rpc.define({
     },
     /**
      * Records the extra folders a session may write besides its worktree (the sandbox reads this; `session-folders.ts` in
-     * the sandbox package). Each folder must be one of the environment's own folders or a worktree of the same repository
-     * as one of them, so a session can only be bound to places the user listed. Refused as `invalid` otherwise.
+     * the sandbox package). The project is the server's: the one of the directory the call is made in, which is the new
+     * session's. Each folder must be the project's main folder, one of its additional folders, or a worktree of the same
+     * repository as one of them, so a session can only be bound to places the user listed. Refused as `invalid` otherwise.
      */
     bind: {
-      input: Schema.toStandardSchemaV1(
-        Schema.Struct({ environmentID: Schema.String, sessionID: Schema.String, folders: Schema.Array(Schema.String) }),
-      ),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String, folders: Schema.Array(Schema.String) })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ folders: Schema.Array(Schema.String) })),
       errors: { invalid: Invalid },
     },
-    /** The extra folders recorded for a session, as the sandbox will use them. Empty for a session in no environment. */
+    /** The extra folders recorded for a session, as the sandbox will use them. Empty for a session that has none. */
     folders: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ folders: Schema.Array(Schema.String) })),

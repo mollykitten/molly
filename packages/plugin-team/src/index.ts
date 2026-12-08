@@ -310,5 +310,5 @@ export const guard = Plugin.define({
  */
 export const subsessions = Subsessions
 
-/** The same plugin with the server's half of the parent's environment (`SubsessionEnvironment.Host`) plugged in. */
+/** The same plugin with the server's half of the parent's folders (`SubsessionFolders.Host`) plugged in. */
 export { makeSubsessions }

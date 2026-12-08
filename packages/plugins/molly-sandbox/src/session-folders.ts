@@ -3,10 +3,10 @@ import os from "node:os"
 import path from "node:path"
 import { canonical, directoryName, isWithin, mollyHome } from "./paths"
 
-// The extra folders of a session that runs in an environment: besides its own worktree it may write to these, and only
+// The extra folders of a session whose project has some: besides its own worktree it may write to these, and only
 // these. The binding lives in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json`, a directory the sandbox write-protects
-// from inside, and is written by the server when the session starts (`molly.environments`), from folders the user listed
-// in `$MOLLY_HOME/environments.json`. It is never read from the session's metadata: the session API can change that,
+// from inside, and is written by the server when the session starts (`molly.projects`), from folders the user listed
+// in `$MOLLY_HOME/projects.json`. It is never read from the session's metadata: the session API can change that,
 // and a session must not be able to widen its own reach.
 
 const MAX_FOLDERS = 16
@@ -103,7 +103,7 @@ function madeByServer(real: string, roots: readonly string[]): boolean {
  * it) go without saying. What is let through inside the closed places is one thing only: a worktree the server made itself.
  * `undefined` means nothing here forbids the folder.
  *
- * `checkFolder` (the sandbox) and the environments file's validation (`environments-config.ts`) both ask this, so the two
+ * `checkFolder` (the sandbox) and the project settings' validation (`projects-config.ts`) both ask this, so the two
  * cannot drift apart. A path is judged by its real path, so a symlink into a closed place is closed too.
  */
 export function protectedPlace(
@@ -170,7 +170,7 @@ export function checkFolder(folder: string, input: { home: string; data: string;
 /**
  * The folders a session may write besides its worktree, as real paths, with the ones that fail `checkFolder` left out
  * and named in `rejected`. A missing, unreadable, oversized or malformed file means no extra folders: the session then
- * has exactly the reach of a session outside an environment.
+ * has exactly the reach of a session with no extra folders.
  */
 export function readSessionFolders(input: {
   sessionID: string
