@@ -64,9 +64,9 @@ describe("Bash execution safety", () => {
   })
 
   test.each(["'123'", '"123"', "1\\23"])("does not consume quoted command names as fd prefixes: %s", (head) => {
-    expect(ShellScan.scan(`${head}>/dev/null argument`)).toMatchObject({
+    expect(ShellScan.scan(`${head}>output argument`)).toMatchObject({
       kind: "scanned",
-      commands: [{ resource: `${head}>/dev/null argument`, words: ["123", "argument"] }],
+      commands: [{ resource: `${head}>output argument`, words: ["123", "argument"] }],
     })
   })
 

@@ -177,10 +177,10 @@ describe("ShellScan", () => {
   })
 
   test("recognizes redirects without surrounding whitespace", () => {
-    expect(ShellScan.scan("printf ok>out 2>&1|cat<input")).toMatchObject({
+    expect(ShellScan.scan("printf ok>out 2>err|cat<input")).toMatchObject({
       kind: "scanned",
       commands: [
-        { resource: "printf ok>out 2>&1", words: ["printf", "ok"] },
+        { resource: "printf ok>out 2>err", words: ["printf", "ok"] },
         { resource: "cat<input", words: ["cat"] },
       ],
     })

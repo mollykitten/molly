@@ -243,6 +243,37 @@ describe("built-in team", () => {
     }),
   )
 
+  e2e.live("read-only roles run chained reading pipelines without asking, and still never write", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          "wc -l src/a.ts && rg -n 'a|b' src | head -5",
+          "wc -l a.ts; rg -n x b.ts | head -20",
+          "rg -c foo src 2>/dev/null | wc -l",
+          "cat a.ts | cut -d: -f1 | nl",
+          "rg x src 2>&1 | tr a-z A-Z | nl",
+          "diff a.ts b.ts; stat a.ts; du -sh src; pwd",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:allow`)
+        }
+        // A write hidden in a reading command is denied for every role.
+        for (const command of [
+          "rg x src > out.txt",
+          "wc -l a.ts 2>err.log",
+          "rg x 2>&1 > out.txt",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:deny`)
+        }
+        // A command off the list, alone, chained or substituted, is never allowed: denied, or asked by the roles that ask.
+        const unlisted = id === "researcher" || id === "code-reviewer" ? "ask" : "deny"
+        for (const command of ["wc -l $(touch x)", "rg x; rm -rf y", "uniq a.txt b.txt", "rg x | sort", "sort \"--compress-program=sh\" a.txt", "echo $HOME", "jq -n env"]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:${unlisted}`)
+        }
+      }
+    }),
+  )
+
   e2e.live("only the brain may delegate and ask the user", () =>
     Effect.gen(function* () {
       const h = yield* harness()

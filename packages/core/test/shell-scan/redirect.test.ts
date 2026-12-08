@@ -166,3 +166,48 @@ describe("Bash redirect resource oracle", () => {
     expect(parsed).toEqual({ commands: [{ resource: "pwd", save: "pwd *" }], directories: ["/outside"] })
   })
 })
+
+describe("Bash quiet redirects", () => {
+  test.each([
+    ["rg -c foo src 2>/dev/null | wc -l", ["rg -c foo src", "wc -l"]],
+    ["rg x >/dev/null", ["rg x"]],
+    ["rg x 2> /dev/null", ["rg x"]],
+    ["rg x >>/dev/null", ["rg x"]],
+    ["rg x &>/dev/null", ["rg x"]],
+    ["rg x 2>&1 | head", ["rg x", "head"]],
+    ["rg x >&2", ["rg x"]],
+    ["rg x 1>&2", ["rg x"]],
+    ["wc -l 2>/dev/null a", ["wc -l a"]],
+    ["2>/dev/null rg x", ["rg x"]],
+    ["rg x>/dev/null y", ["rg x y"]],
+  ] as const)("leaves a redirect that writes no file out of the resource: %s", async (source, resources) => {
+    const parsed = await Effect.runPromise(ShellParse.scan(source, "/bin/bash", "/workspace"))
+    expect(parsed.commands.map((command) => command.resource)).toEqual([...resources])
+  })
+
+  test.each([
+    ["rg x > out.txt", "rg x > out.txt"],
+    ["rg x >> out.txt", "rg x >> out.txt"],
+    ["wc -l a.ts 2>err.log", "wc -l a.ts 2>err.log"],
+    ["rg x 2>/tmp/x", "rg x 2>/tmp/x"],
+    ["rg x &>file", "rg x &>file"],
+    ["rg x >| /dev/null", "rg x >| /dev/null"],
+    ["rg x >&file", "rg x >&file"],
+    ["rg x >&3", "rg x >&3"],
+    ["rg x 3>&1", "rg x 3>&1"],
+    ['rg x 2>"/dev/null"', 'rg x 2>"/dev/null"'],
+    ["rg x 2>/dev/null.log", "rg x 2>/dev/null.log"],
+    ["rg x {fd}>/dev/null", "rg x {fd}>/dev/null"],
+    ["rg x 2>&1 > out", "rg x > out"],
+    ["cat <<< hi > out", "cat <<< hi > out"],
+  ] as const)("keeps a redirect that may write a file in the resource: %s", async (source, resource) => {
+    const parsed = await Effect.runPromise(ShellParse.scan(source, "/bin/bash", "/workspace"))
+    expect(parsed.commands.map((command) => command.resource)).toEqual([resource])
+  })
+
+  test("saves the same pattern with or without a quiet redirect", async () => {
+    const quiet = await Effect.runPromise(ShellParse.scan("wc -l a.ts 2>/dev/null", "/bin/bash", "/workspace"))
+    const plain = await Effect.runPromise(ShellParse.scan("wc -l a.ts", "/bin/bash", "/workspace"))
+    expect(quiet.commands).toEqual(plain.commands)
+  })
+})
