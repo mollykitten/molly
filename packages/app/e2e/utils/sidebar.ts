@@ -22,6 +22,8 @@ export type SidebarOptions = {
   titles?: Record<string, string>
   /** The folder each session in the search works in, by id: the search row names its project from it. */
   directories?: Record<string, string>
+  /** Sessions the search reports as archived, by id. */
+  archived?: string[]
   /** Search answers as the index would: `building` with a progress, or `off`. */
   status?: "ready" | "building" | "off"
 }
@@ -160,7 +162,7 @@ export function fakeSidebar(options: SidebarOptions = {}) {
                 title,
                 directory: options.directories?.[sessionID] ?? "C:/OpenCode/QuietSidebar/molly",
                 updated: "2026-12-01T10:00:00.000Z",
-                archived: false,
+                archived: options.archived?.includes(sessionID) ?? false,
                 matches,
               },
             ]
