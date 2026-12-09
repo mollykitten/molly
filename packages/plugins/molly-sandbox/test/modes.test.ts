@@ -738,12 +738,15 @@ describe("Auto", () => {
       }
       expect(await outcome({ action: "external_directory", resources: [path.join(os.tmpdir(), "molly-qdock", "*")], call: "t1" })).toBe("allow")
       expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], call: "t2" })).toBe("allow")
-      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], metadata: { read: "/tmp/molly-qdock.log" }, call: "t3" })).toBe("allow")
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], metadata: { read: "/tmp/molly-qdock/a.log" }, call: "t3" })).toBe("allow")
       expect(await outcome({ action: "read", resources: ["/tmp/molly-qdock/a.txt"], call: "t4" })).toBe("allow")
-      // The temp folder as a whole is inside the temp folders too.
-      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], call: "t5" })).toBe("allow")
+      // The temp folder as a whole is inside the temp folders too, unless it holds a credential location: on a runner without
+      // TMPDIR the test's home (and its ~/.ssh) lives under /tmp, and then a request for all of /tmp is rightly a question.
+      const homeInTmp = realpathSync(t.home).startsWith(realpathSync("/tmp") + path.sep)
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], call: "t5" })).toBe(homeInTmp ? "ask" : "allow")
       expect(asked).toBe(0)
-      expect(t.decisions().filter((line) => line.reason === "Auto: reading in a temporary folder.")).toHaveLength(5)
+      expect(t.decisions().filter((line) => line.reason === "Auto: reading in a temporary folder.")).toHaveLength(homeInTmp ? 4 : 5)
+      asked = 0
       // Outside the temporary folders, a `..` out of one, a link out of one: the reviewer.
       const link = path.join(realpathSync(os.tmpdir()), `molly-link-${Math.random().toString(36).slice(2)}`)
       symlinkSync("/usr", link)
