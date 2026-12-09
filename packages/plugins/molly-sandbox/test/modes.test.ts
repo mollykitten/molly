@@ -7,6 +7,7 @@ import { createEngine, type Evaluation } from "../src/engine.js"
 import { buildHistory, escape, parse, prompt, type History } from "../src/reviewer.js"
 import { reachesPermissionModeApi } from "../src/rules.js"
 import { writeSessionFamily } from "../src/session-family.js"
+import { writeSessionFolders } from "../src/session-folders.js"
 import { nextMode, readSessionMode, sessionModeFile, writeSessionMode } from "../src/session-mode.js"
 import { applyPatch, view } from "../src/user-config.js"
 
@@ -47,7 +48,7 @@ function setup(opts: Opts & { now?: () => number } = {}) {
     const file = path.join(home, ".molly", "sandbox", "decisions.jsonl")
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []
   }
-  return { home, root, engine, mode, notes, prompts, decisions, env }
+  return { home, root, engine, mode, notes, prompts, decisions, env, config }
 }
 
 const ev = (over: Partial<Evaluation> & Pick<Evaluation, "action" | "resources">): Evaluation => ({
@@ -483,6 +484,7 @@ describe("Auto", () => {
     expect(aborted).toBe(true)
   })
 
+  // Only an allow is remembered (see "in a session tree"): an ask or a deny is asked again.
   test("a repeated request in a later moment is a new question; a burst of evaluations is one", async () => {
     let asked = 0
     let clock = 1_000_000
@@ -516,10 +518,290 @@ describe("Auto", () => {
     for (let i = 0; i < 45; i++) effects.push((await shell(t, `cmd ${i}`)).effect)
     expect(effects).toContain("ask")
   })
+
+  describe("in a session tree", () => {
+    const off = () => applyPatch({}, { sandboxOff: true })
+    const family = async (id: string) => (id === "ses_child" || id === "ses_other" ? "ses_1" : undefined)
+    const folder = (t: ReturnType<typeof setup>, sessionID: string, agent: string, call: string, dir = "/opt/molly-data") =>
+      t.engine.evaluate(ev({ action: "external_directory", resources: [`${dir}/*`], sessionID, agent, call })).then(() => undefined)
+
+    test("an allow from the reviewer holds for the same request from any session of the tree, in a later moment too", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const effects: string[] = []
+      for (const [sessionID, agent, call] of [
+        ["ses_child", "verifier", "c1"],
+        ["ses_child", "verifier", "c2"],
+        ["ses_other", "verifier", "c3"],
+        ["ses_1", "verifier", "c4"],
+      ]) {
+        const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID, agent, call })
+        await t.engine.evaluate(event)
+        effects.push(event.effect)
+        clock += 11_000
+      }
+      expect(asked).toBe(1)
+      expect(effects).toEqual(["allow", "allow", "allow", "allow"])
+      expect(t.decisions().filter((line) => line.rule === "mode:auto" && line.source === "auto" && line.reason.includes("Auto allowed this before in this session tree"))).toHaveLength(3)
+    })
+
+    test("an ask from the reviewer is not remembered: the same request is a new question", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      clock += 11_000
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered allow does not answer once the tree left Auto", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.mode("ses_1", "manual")
+      const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_child", agent: "verifier", call: "c2" })
+      await t.engine.evaluate(event)
+      expect(event.effect).toBe("ask")
+      expect(asked).toBe(1)
+      // Back in Auto, the allow from before is gone: the reviewer is asked again.
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c3")
+      expect(asked).toBe(2)
+    })
+
+    test("a tree that left Auto and came back without a request in between forgets what Auto allowed", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.mode("ses_1", "manual")
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a shell allow is not remembered: the same command later is reviewed again", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      expect((await shell(t, "bun run build", child)).effect).toBe("allow")
+      clock += 11_000
+      expect((await shell(t, "bun run build", child)).effect).toBe("allow")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered read holds only in the context it was allowed in", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "verifier" }
+      const reach = async (over: Partial<Evaluation>) => {
+        await t.engine.evaluate(ev({ action: "external_directory", resources: ["/opt/molly-data/*"], ...child, ...over }))
+        clock += 11_000
+      }
+      const viaShell = async (id: string, command: string) => {
+        t.engine.toolBefore({ tool: "shell", id, sessionID: "ses_child", agent: "verifier", input: { command } })
+        await reach({ call: id })
+      }
+      await viaShell("s1", "ls /opt/molly-data")
+      await viaShell("s2", "ls /opt/molly-data")
+      expect(asked).toBe(1)
+      // Another shell command reaching the same folder.
+      await viaShell("s3", "cat /opt/molly-data/a.txt")
+      expect(asked).toBe(2)
+      // A plain read, then the same folder as a search.
+      await reach({ call: "r1" })
+      await reach({ call: "r2" })
+      expect(asked).toBe(3)
+      await reach({ call: "r3", metadata: { search: true } })
+      expect(asked).toBe(4)
+      // Another agent of the same tree.
+      await reach({ call: "r4", agent: "implementer" })
+      expect(asked).toBe(5)
+    })
+
+    test("a grandchild and a sibling share the root's memory: the root is found through the parents", async () => {
+      let asked = 0
+      const parents: Record<string, string> = { ses_gc: "ses_child", ses_child: "ses_1", ses_other: "ses_1" }
+      const t = setup({ config: off(), parent: async (id) => parents[id], reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_gc", "verifier", "c1")
+      const sibling = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_other", agent: "verifier", call: "c2" })
+      await t.engine.evaluate(sibling)
+      expect(sibling.effect).toBe("allow")
+      expect(asked).toBe(1)
+    })
+
+    test("another session tree does not get the tree's remembered allow", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      t.mode("ses_x", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      await folder(t, "ses_x", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("a remembered read does not answer an edit or a shell command about the same place", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      const read = ev({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], call: "c1", ...child })
+      await t.engine.evaluate(read)
+      expect(read.effect).toBe("allow")
+      const changed = await edit(t, "/tmp/molly-qdock/a.txt", child)
+      expect(changed.effect).not.toBe("allow")
+      const ran = await shell(t, "cat /tmp/molly-qdock/a.txt", child)
+      expect(ran.effect).not.toBe("allow")
+      expect(asked).toBe(2)
+    })
+
+    test("Manual on a subagent forgets what Auto allowed in the tree", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_other", "verifier", "c1")
+      t.mode("ses_child", "manual")
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(1)
+      await folder(t, "ses_other", "verifier", "c3")
+      expect(asked).toBe(2)
+    })
+
+    test("another default mode forgets what Auto allowed, though the root keeps its own Auto", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      t.config.defaultPermissionMode = "plan"
+      await folder(t, "ses_child", "verifier", "c2")
+      expect(asked).toBe(2)
+    })
+
+    test("the memory is bounded: past 2000 remembered reads it starts over", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      for (let i = 0; i < 2000; i++) await folder(t, "ses_child", "verifier", `f${i}`, `/opt/molly-data/${i}`)
+      expect(asked).toBe(2000)
+      // Still remembered at 2000.
+      await folder(t, "ses_child", "verifier", "again0", "/opt/molly-data/0")
+      expect(asked).toBe(2000)
+      // One more is kept by starting over: the first is gone.
+      await folder(t, "ses_child", "verifier", "f2000", "/opt/molly-data/2000")
+      await folder(t, "ses_child", "verifier", "again1", "/opt/molly-data/0")
+      expect(asked).toBe(2002)
+    }, 60_000)
+
+    test("an allow from memory is logged as Auto's, with its reason", async () => {
+      const t = setup({ config: off(), parent: family, reviewer: async () => "allow\nRoutine." })
+      t.mode("ses_1", "auto")
+      await folder(t, "ses_child", "verifier", "c1")
+      await folder(t, "ses_other", "verifier", "c2")
+      const recalled = t.decisions().filter((line) => line.sessionID === "ses_other")
+      expect(recalled).toHaveLength(1)
+      expect(recalled[0]).toMatchObject({ effect: "allow", rule: "mode:auto", source: "auto", agent: "verifier", reason: "Auto allowed this before in this session tree." })
+    })
+
+    test("an allow is not remembered for a request a rule asks about", async () => {
+      let asked = 0
+      let clock = 1_000_000
+      const t = setup({ config: off(), parent: family, now: () => clock, reviewer: async () => (asked++, "allow\nRoutine.") })
+      t.mode("ses_1", "auto")
+      const scoped = [{ effect: "ask", resource: "/opt/molly-data/*" }]
+      for (const call of ["c1", "c2"]) {
+        const event = ev({ action: "external_directory", resources: ["/opt/molly-data/*"], sessionID: "ses_child", agent: "verifier", call, scoped })
+        await t.engine.evaluate(event)
+        expect(event.effect).toBe("allow")
+        clock += 11_000
+      }
+      expect(asked).toBe(2)
+    })
+    test("reading in a temporary folder is not a question; elsewhere, under a rule of the user's, or for a read-only role it still is", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const verifier = { sessionID: "ses_child", agent: "verifier" }
+      const outcome = async (over: Partial<Evaluation> & Pick<Evaluation, "action" | "resources">) => {
+        const event = ev({ ...verifier, ...over })
+        await t.engine.evaluate(event)
+        return event.effect
+      }
+      expect(await outcome({ action: "external_directory", resources: [path.join(os.tmpdir(), "molly-qdock", "*")], call: "t1" })).toBe("allow")
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], call: "t2" })).toBe("allow")
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], metadata: { read: "/tmp/molly-qdock.log" }, call: "t3" })).toBe("allow")
+      expect(await outcome({ action: "read", resources: ["/tmp/molly-qdock/a.txt"], call: "t4" })).toBe("allow")
+      // The temp folder as a whole is inside the temp folders too.
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/*"], call: "t5" })).toBe("allow")
+      expect(asked).toBe(0)
+      expect(t.decisions().filter((line) => line.reason === "Auto: reading in a temporary folder.")).toHaveLength(5)
+      // Outside the temporary folders, a `..` out of one, a link out of one: the reviewer.
+      const link = path.join(realpathSync(os.tmpdir()), `molly-link-${Math.random().toString(36).slice(2)}`)
+      symlinkSync("/usr", link)
+      for (const [call, dir] of [
+        ["o1", "/Users/somebody/proj"],
+        ["o2", "/tmp/../usr/share"],
+        ["o3", link],
+      ]) {
+        const before = asked
+        expect(`${dir}: ${await outcome({ action: "external_directory", resources: [`${dir}/*`], call })}`).toBe(`${dir}: ask`)
+        expect(`${dir}: ${asked}`).toBe(`${dir}: ${before + 1}`)
+      }
+      // A folder that holds a credential location, even under the temp folder (the test's home is, with its `~/.ssh`): not this shortcut.
+      expect(await outcome({ action: "external_directory", resources: [`${t.home}/*`], call: "o4" })).toBe("ask")
+      // A rule the user wrote for the path keeps it a question for the reviewer, not for this shortcut.
+      const before = asked
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], scoped: [{ effect: "ask", resource: "/tmp/molly-qdock/*" }], call: "u1" })).toBe("ask")
+      expect(asked).toBe(before + 1)
+      // A read-only role is never answered by a mode.
+      expect(await outcome({ action: "external_directory", resources: ["/tmp/molly-qdock/*"], agent: "scout", call: "r1" })).toBe("ask")
+    })
+
+    test("reading in the session's own extra folders, which the core asks about as outside ones, is not a question", async () => {
+      let asked = 0
+      const t = setup({ config: off(), parent: family, reviewer: async () => (asked++, "ask\nNot sure.") })
+      t.mode("ses_1", "auto")
+      const extra = path.join(t.home, "shared")
+      mkdirSync(extra)
+      expect(writeSessionFolders({ sessionID: "ses_child", folders: [extra], env: t.env, home: t.home }).rejected).toEqual([])
+      const event = ev({ action: "external_directory", resources: [`${extra}/*`], sessionID: "ses_child", agent: "verifier", call: "s1" })
+      await t.engine.evaluate(event)
+      expect(event.effect).toBe("allow")
+      expect(asked).toBe(0)
+      expect(t.decisions().filter((line) => line.reason === "Auto: reading in the session's own folders.")).toHaveLength(1)
+    })
+
+    test("the reviewer and the log are told which part of a shell line asked", async () => {
+      const t = setup({ config: off(), parent: family, reviewer: async () => "ask\nNot sure." })
+      t.mode("ses_1", "auto")
+      await shell(t, "bun test && git status && git push origin main", {
+        sessionID: "ses_child",
+        agent: "implementer",
+        resources: ["bun test", "git status", "git push origin main"],
+        scoped: [
+          { effect: "ask", resource: "git *" },
+          { effect: "allow", resource: "git status*" },
+        ],
+      })
+      expect(t.prompts).toHaveLength(1)
+      expect(t.prompts[0]).toContain("asked about: git push origin main")
+      expect(t.prompts[0]).not.toContain("git status;")
+      expect(t.prompts[0]).not.toContain("asked about: bun test")
+      expect(t.decisions().find((line) => line.rule === "mode:auto")?.reason).toContain("Asked about: git push origin main.")
+    })
+  })
 })
 
-describe("Bypass permissions", () => {
-  test("asks nothing: every question is answered yes, and logged", async () => {
+describe("Bypass permissions", () => {  test("asks nothing: every question is answered yes, and logged", async () => {
     const t = setup()
     t.mode("ses_1", "bypass")
     expect((await shell(t, "git push --force origin feature")).effect).toBe("allow")
@@ -598,12 +880,15 @@ describe("Bypass permissions", () => {
   test("a role with nobody to ask does not take the session's mode: a flagged command is a deny, a plain question stays one", async () => {
     const t = setup({ parent: async (id) => (id === "ses_child" ? "ses_1" : undefined) })
     t.mode("ses_1", "bypass")
-    const child = { sessionID: "ses_child", agent: "implementer" }
-    const flagged = await shell(t, "npm publish", child)
-    expect(flagged.effect).toBe("deny")
-    expect(flagged.message).toContain("publishes a package")
-    expect((await shell(t, "bun test", child)).effect).toBe("ask")
-    expect((await edit(t, path.join(t.root, "a.ts"), child)).effect).toBe("ask")
+    // `general` is what Code Mode's agent() starts by default.
+    for (const agent of ["implementer", "general"]) {
+      const child = { sessionID: "ses_child", agent }
+      const flagged = await shell(t, "npm publish", child)
+      expect(flagged.effect).toBe("deny")
+      expect(flagged.message).toContain("publishes a package")
+      expect(`${agent}: ${(await shell(t, "bun test", child)).effect}`).toBe(`${agent}: ask`)
+      expect(`${agent}: ${(await edit(t, path.join(t.root, "a.ts"), child)).effect}`).toBe(`${agent}: ask`)
+    }
   })
 
   test("the sandbox stays on in every mode", async () => {
@@ -617,6 +902,43 @@ describe("Bypass permissions", () => {
       expect(`${mode}: ${path.basename(invocation.shell)}`).toBe(`${mode}: zsh`)
       expect(readFileSync(invocation.shell, "utf8")).toContain("sandbox-exec")
     }
+  })
+
+  describe("with the sandbox switched off", () => {
+    const off = () => applyPatch({}, { sandboxOff: true })
+    const family = async (id: string) => (id === "ses_child" ? "ses_1" : undefined)
+
+    test("a subagent of a Bypass session is asked nothing", async () => {
+      const t = setup({ config: off(), parent: family })
+      t.mode("ses_1", "bypass")
+      const outside = path.join(t.home, "other", "proj")
+      for (const agent of ["implementer", "verifier", "general", "build"]) {
+        const child = { sessionID: "ses_child", agent }
+        expect(`${agent} shell: ${(await shell(t, "bun test", child)).effect}`).toBe(`${agent} shell: allow`)
+        expect(`${agent} edit: ${(await edit(t, path.join(t.root, "a.ts"), child)).effect}`).toBe(`${agent} edit: allow`)
+        const event = ev({ action: "external_directory", resources: [`${outside}/*`], ...child })
+        await t.engine.evaluate(event)
+        expect(`${agent} external_directory: ${event.effect}`).toBe(`${agent} external_directory: allow`)
+      }
+    })
+
+    test("a subagent that is continued follows the parent's mode now, not when it started", async () => {
+      const t = setup({ config: off(), parent: family })
+      const child = { sessionID: "ses_child", agent: "implementer" }
+      t.mode("ses_1", "manual")
+      expect((await shell(t, "bun test", child)).effect).toBe("ask")
+      t.mode("ses_1", "bypass")
+      expect((await shell(t, "bun test", child)).effect).toBe("allow")
+      t.mode("ses_1", "manual")
+      expect((await shell(t, "bun test", child)).effect).toBe("ask")
+    })
+
+    test("a read-only role keeps its questions in Bypass", async () => {
+      const t = setup({ config: off(), parent: family })
+      t.mode("ses_1", "bypass")
+      for (const agent of ["scout", "researcher", "code-reviewer", "advisor", "explore"])
+        expect(`${agent}: ${(await shell(t, "touch a.txt", { sessionID: "ses_child", agent })).effect}`).not.toBe(`${agent}: allow`)
+    })
   })
 })
 

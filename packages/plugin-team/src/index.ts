@@ -182,6 +182,26 @@ export default Plugin.define({
         }).pipe(Effect.ignore),
       )
 
+      // A read-only role may not pass an expansion to rg, find or git: its guards see the words as written, and the
+      // expansion only becomes a word (`--pre=sh`) when the shell runs it. Other agents and other commands are untouched.
+      yield* ctx.permission.hook("evaluate", (event) =>
+        Effect.gen(function* () {
+          if (event.action !== "shell" || event.effect === "deny" || !TeamGuard.expandsGuarded(event.metadata)) return
+          const agent = event.agent ?? (yield* ctx.session.get({ sessionID: event.sessionID })).agent
+          if (agent === undefined || !TeamRoles.byID(agent)?.readOnly) return
+          event.effect = "deny"
+          event.message = TeamGuard.EXPANSION_REFUSAL
+        }).pipe(
+          // The agent could not be read, so the request is not let through without the user.
+          Effect.catchCause(() =>
+            Effect.sync(() => {
+              if (event.effect === "deny") return
+              event.effect = "ask"
+            }),
+          ),
+        ),
+      )
+
       // Verdicts are read from each finished child's last message once per change of that child.
       const reports = new Map<string, { readonly stamp: string; readonly report: string }>()
 

@@ -15,7 +15,10 @@ const POWERSHELL_LITERAL_FLAG_RE =
 const POWERSHELL_STACK_FLAG_RE = /^-(?:stack(?:name|nam|na|n)?|st):?$/i
 
 export type Result = {
-  commands: Array<{ resource: string; save: string }>
+  // `words`: the parsed words joined by one space, without quotes or escapes, when the resource does not show them
+  // so. An expansion keeps its `$` source text. `wordsSave` is then the pattern "Always" saves for them, beside `save`.
+  // `expands`: the command's parsed name, when an argument expands as it runs (`$x`, `$(…)`, `{a,b}`, a leading glob).
+  commands: Array<{ resource: string; save: string; words?: string; wordsSave?: string; expands?: string }>
   directories: string[]
 }
 
@@ -232,13 +235,35 @@ export function scan(
                 const separator = /^\s+(?:`(?:\r\n|\r|\n)\s*)?/.exec(item.resource.slice(boundary))?.[0]
                 return `${item.resource.slice(0, boundary)}${separator ?? " "}*`
               })()
+      const parsed = parsedWords(item)
+      // The words' pattern takes the same prefix as the source's, and is saved only when it approves no more than the
+      // source's: a quoted `*` or `?` would turn into a wildcard, and a quoted space (`"rm -rf" x`) would make one word
+      // read as two (`rm -rf *`), so then only the source's pattern is saved and the card comes back. PowerShell joins
+      // its words differently (`Get-Item(…)` gains a space before `(`), so its words are a resource but never saved.
+      const spoken = prefix(
+        item.redirectWordCount === undefined ? item.words : item.words.slice(0, item.redirectWordCount),
+      )
+      const wordsSave =
+        parsed === undefined || powershell || spoken.some((word) => /[\s*?]/.test(word))
+          ? undefined
+          : `${spoken.join(" ")} *`
       output.commands.push({
         resource: item.resource,
         save,
+        ...(parsed === undefined ? {} : { words: parsed }),
+        ...(wordsSave === undefined ? {} : { wordsSave }),
+        ...(item.expands ? { expands: item.words[0] } : {}),
       })
     }
     return output
   })
+}
+
+// Quotes, tabs and escaped newlines can split or hide a word from a pattern on the source text (`rg x "--pre=sh"`).
+// When the words already stand in the source as written, only around them (an assignment, a redirect), nothing is hidden.
+function parsedWords(item: { resource: string; words: string[] }) {
+  const words = item.words.join(" ")
+  return item.words.length > 0 && !item.resource.includes(words) ? words : undefined
 }
 
 function unwrapDirectoryCommand(rawWords: string[], parts: Part[], powershell: boolean) {

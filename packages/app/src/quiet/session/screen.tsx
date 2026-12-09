@@ -13,7 +13,7 @@ import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyEnvironments } from "@opencode/schema/molly-environments"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { Sandbox } from "@molly/plugin-sandbox/rpc"
-import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
+import { announcePermissionMode, onPermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
 import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -431,6 +431,33 @@ export function QuietSessionPanel(props: {
     }
   })
 
+  // The session's permission mode, read only while a subagent of it asks: the card then says why Bypass permissions did not
+  // answer. A change made in this window is announced and read again.
+  const [subagentMode, { refetch: refetchMode }] = createResource(
+    () => {
+      const request = props.requests.permissionRequest()
+      const id = sessionID()
+
+      return request && id && request.sessionID !== id ? { id, request: request.id, directory: session.workspace.directory() } : undefined
+    },
+    (key) =>
+      serverSDK.api
+        .rpc(Sandbox.Definition)
+        .status({ sessionID: key.id }, { location: { directory: key.directory } })
+        .then((status) => status.permissionMode)
+        .catch(() => undefined),
+  )
+
+  onCleanup(
+    onPermissionMode((detail) => {
+      if (detail.sessionID === sessionID()) void refetchMode()
+    }),
+  )
+
+  // Read only once loaded, so the card never suspends on it. The mode is the open session's, whichever request is read.
+  const modeOfSession = () =>
+    subagentMode.state === "ready" || subagentMode.state === "refreshing" ? subagentMode.latest : undefined
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const staged = rewound()
 
@@ -449,6 +476,9 @@ export function QuietSessionPanel(props: {
           setMode,
           applySettings,
           responding: props.requests.permissionResponding(),
+          sessionID: sessionID(),
+          agentOf: (id) => data.session.get(id)?.agent,
+          mode: modeOfSession(),
         }),
       }
 

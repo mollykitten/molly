@@ -34,6 +34,18 @@ export function subsessionOffer(request: Pick<PermissionRequest, "action" | "met
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
+/** The human names of Molly's team roles; another agent shows as its id. */
+const ROLE_KEYS = new Map([
+  ["scout", "quiet.role.scout"],
+  ["researcher", "quiet.role.researcher"],
+  ["implementer", "quiet.role.implementer"],
+  ["verifier", "quiet.role.verifier"],
+  ["code-reviewer", "quiet.role.codeReviewer"],
+  ["advisor", "quiet.role.advisor"],
+  ["explore", "quiet.role.explore"],
+  ["general", "quiet.role.general"],
+])
+
 // The scope names what "always" covers, and it can be a whole message; a button shows its start.
 const SCOPE_LABEL = 40
 
@@ -78,6 +90,12 @@ export function quietApproval(input: {
   responding?: boolean
   /** Writes a proposed change to Molly's settings (the app's `settingsApply` call). Only the conversation can; elsewhere the card can only be rejected. */
   applySettings?: (card: { id: string; hash: string }, values: Record<string, string>) => Promise<void>
+  /** The open session. A request from another one (a subagent of it) names the role that asks. */
+  sessionID?: string
+  /** The agent a session runs, for the role of a subagent that asks. */
+  agentOf?: (sessionID: string) => string | undefined
+  /** The open session's permission mode, when it is known. */
+  mode?: PermissionMode
 }): QuietApprovalModel {
   const { request, t } = input
   const subject = permissionSubject(request)
@@ -130,6 +148,23 @@ export function quietApproval(input: {
   const always = { label: t("ui.approval.action.always", { scope: shorten(scope) }), onSelect: () => input.decide("always") }
   const deny = { label: t("ui.permission.deny"), onSelect: () => input.decide("reject") }
 
+  // A subagent's question shows in this session's card. It says which role asks, and in Bypass permissions why the mode did not
+  // answer: the mode answers for this session only, and roles that only read or run in the sandbox ask the person themselves.
+  const agent = input.sessionID && request.sessionID !== input.sessionID ? input.agentOf?.(request.sessionID) : undefined
+  const roleKey = agent && ROLE_KEYS.get(agent)
+  const role = roleKey ? t(roleKey) : agent
+  const asked = role ? t("quiet.approval.askedBy", { role }) : undefined
+  const bypass = role && input.mode === "bypass" ? t("quiet.approval.subagentBypass") : undefined
+
+  const fromSubagent = (model: QuietApprovalModel): QuietApprovalModel =>
+    asked
+      ? {
+          ...model,
+          meta: [asked, model.meta].filter(Boolean).join(" · "),
+          hint: [model.hint, bypass].filter(Boolean).join(" ") || undefined,
+        }
+      : model
+
   // A plan is approved into a mode the user picks (Accept edits or Manual), so it has no "Always"; the card has no primary
   // answer for the board to offer either: the plan is read in the conversation.
   if (card.type === "plan") {
@@ -162,7 +197,7 @@ export function quietApproval(input: {
   }
 
   if (card.type === "sandbox-escape") {
-    return {
+    return fromSubagent({
       title: t("ui.approval.kind.sandbox"),
       meta: card.source,
       command: card.command,
@@ -171,23 +206,23 @@ export function quietApproval(input: {
         .join(" "),
       primary: { label: t("ui.approval.action.runOutside"), onSelect: () => input.decide("once") },
       deny,
-    }
+    })
   }
 
   if (card.type === "escalate") {
-    return {
+    return fromSubagent({
       title: t("ui.approval.kind.escalate", { model: card.model }),
       meta: card.source,
       command: `${card.from}  →  ${card.model}`,
       hint: card.reason,
       primary: { label: t("ui.approval.action.switch"), onSelect: () => input.decide("once") },
       deny: { label: t("ui.approval.action.keep", { model: card.from }), onSelect: () => input.decide("reject") },
-    }
+    })
   }
 
   // A spend cap stops by default: raising it is the user's call every time, so Stop is the filled answer.
   if (card.type === "spend-cap") {
-    return {
+    return fromSubagent({
       title: t("ui.approval.kind.spendCap"),
       meta: card.source,
       command: card.text,
@@ -196,11 +231,11 @@ export function quietApproval(input: {
       deny: { label: t("ui.approval.action.stop"), onSelect: () => input.decide("reject") },
       risky: true,
       icon: "meter",
-    }
+    })
   }
 
   if (card.type === "risky") {
-    return {
+    return fromSubagent({
       title: t("ui.approval.kind.risky"),
       meta: card.source,
       command: card.command,
@@ -208,12 +243,12 @@ export function quietApproval(input: {
       primary: once,
       deny,
       risky: true,
-    }
+    })
   }
 
   const shell = request.action === "bash" || request.action === "shell"
 
-  return {
+  return fromSubagent({
     title: shell ? t("ui.approval.kind.command") : t("ui.approval.kind.permission"),
     meta: card.type === "permission" ? card.source : undefined,
     command: subject,
@@ -221,7 +256,7 @@ export function quietApproval(input: {
     primary: once,
     secondary: always,
     deny,
-  }
+  })
 }
 
 /**

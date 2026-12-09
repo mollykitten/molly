@@ -21,7 +21,9 @@ describe("Bash arithmetic expansions", () => {
     for (const argument of [expression, `"${expression}"`]) {
       expect(ShellScan.scan(`echo ${argument}`)).toEqual({
         kind: "scanned",
-        commands: [{ resource: `echo ${argument}`, words: ["echo", expression], rawWords: ["echo", argument] }],
+        commands: [
+          { resource: `echo ${argument}`, words: ["echo", expression], rawWords: ["echo", argument], expands: true },
+        ],
       })
     }
   })
@@ -42,6 +44,7 @@ describe("Bash arithmetic expansions", () => {
         resource: `echo ${argument}`,
         words: ["echo", expression],
         rawWords: ["echo", argument],
+        expands: true,
       })
       expect(result.commands.slice(1, -1).map((command) => command.words[0])).toEqual(
         expression.includes('"$(printf') ? ["printf", "printf"] : ["printf"],

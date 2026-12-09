@@ -51,7 +51,14 @@ export const authorize = Effect.fnUntraced(function* (
       permission.assert({
         ...request,
         ...(invocation ?? { sessionID: owner.id, agent: agent.id }),
-        metadata: { automation: name, trigger, unattended: true, command: action.command },
+        // Keep what the scan found, such as `expands`, beside the automation's own facts.
+        metadata: {
+          ...("metadata" in request ? request.metadata : {}),
+          automation: name,
+          trigger,
+          unattended: true,
+          command: action.command,
+        },
       }),
     { discard: true },
   )

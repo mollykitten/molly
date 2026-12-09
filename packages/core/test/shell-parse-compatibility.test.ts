@@ -6,14 +6,14 @@ import { ShellParse } from "../src/shell/parse.js"
 
 describe("portable shell parser compatibility", () => {
 const compatibilityCases: Array<[string, string, Record<string, string>, ShellParse.Result]> = [
-    ["bash", "echo $((1+1))", {}, { commands: [{ resource: "echo $((1+1))", save: "echo *" }], directories: [] }],
+    ["bash", "echo $((1+1))", {}, { commands: [{ resource: "echo $((1+1))", save: "echo *", expands: "echo" }], directories: [] }],
     [
       "bash",
       "echo $((1 + $(printf hidden)))",
       {},
       {
         commands: [
-          { resource: "echo $((1 + $(printf hidden)))", save: "echo *" },
+          { resource: "echo $((1 + $(printf hidden)))", save: "echo *", expands: "echo" },
           { resource: "printf hidden", save: "printf *" },
         ],
         directories: [],
@@ -47,7 +47,7 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       { HOME: "/session-home" },
       {
         commands: [
-          { resource: "cd $HOME", save: "cd *" },
+          { resource: "cd $HOME", save: "cd *", expands: "cd" },
           { resource: "pwd", save: "pwd *" },
         ],
         directories: [],
@@ -71,7 +71,7 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       {},
       {
         commands: [
-          { resource: 'cd "$target"', save: "cd *" },
+          { resource: 'cd "$target"', save: "cd *", words: "cd $target", wordsSave: "cd *", expands: "cd" },
           { resource: "pwd", save: "pwd *" },
         ],
         directories: [],
@@ -90,14 +90,25 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       {},
       { commands: [], directories: ["$HOME", path.join(os.homedir(), "outside")] },
     ],
-    ["bash", 'g""it status', {}, { commands: [{ resource: 'g""it status', save: 'g""it *' }], directories: [] }],
+    [
+      "bash",
+      'g""it status',
+      {},
+      {
+        commands: [{ resource: 'g""it status', save: 'g""it *', words: "git status", wordsSave: "git status *" }],
+        directories: [],
+      },
+    ],
     [
       "bash",
       'npm "run" test',
       {},
-      { commands: [{ resource: 'npm "run" test', save: 'npm "run" *' }], directories: [] },
+      {
+        commands: [{ resource: 'npm "run" test', save: 'npm "run" *', words: "npm run test", wordsSave: "npm run test *" }],
+        directories: [],
+      },
     ],
-    ["bash", "git '*'", {}, { commands: [{ resource: "git '*'", save: "git '*' *" }], directories: [] }],
+    ["bash", "git '*'", {}, { commands: [{ resource: "git '*'", save: "git '*' *", words: "git *" }], directories: [] }],
     [
       "bash",
       "FOO=bar git status",
@@ -367,7 +378,7 @@ describe("scanner behavior on former tree-sitter gaps", () => {
       command: "git $(printf status) diff",
       expected: {
         commands: [
-          { resource: "git $(printf status) diff", save: "git $(printf status) *" },
+          { resource: "git $(printf status) diff", save: "git $(printf status) *", expands: "git" },
           { resource: "printf status", save: "printf *" },
         ],
         directories: [],
@@ -395,7 +406,10 @@ describe("scanner behavior on former tree-sitter gaps", () => {
       name: "recognizes tab-separated PowerShell commands",
       shell: "pwsh",
       command: "git\tstatus",
-      expected: { commands: [{ resource: "git\tstatus", save: "git\tstatus *" }], directories: [] },
+      expected: {
+        commands: [{ resource: "git\tstatus", save: "git\tstatus *", words: "git status" }],
+        directories: [],
+      },
     },
     {
       name: "preserves complete PowerShell flag=value resources",

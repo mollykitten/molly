@@ -123,6 +123,37 @@ describe("a plan", () => {
   })
 })
 
+describe("a subagent's question", () => {
+  const agents = new Map([
+    ["ses_child", "scout"],
+    ["ses_custom", "my-agent"],
+  ])
+
+  const agentOf = (id: string) => agents.get(id)
+
+  const card = (patch: Partial<PermissionRequest>, mode?: "bypass" | "manual") =>
+    quietApproval({ request: request(patch), t, decide() {}, sessionID: "ses_1", agentOf, mode })
+
+  test("names the role that asks, and a role it does not know by its id", () => {
+    // The card's own source stays after the role.
+    expect(card({ sessionID: "ses_child" }).meta).toBe("quiet.approval.askedBy:quiet.role.scout · bash")
+    expect(card({ sessionID: "ses_custom" }).meta).toBe("quiet.approval.askedBy:my-agent · bash")
+  })
+
+  test("the session's own request names no role", () => {
+    expect(card({}).meta).toBe("bash")
+  })
+
+  test("in Bypass permissions it says why the mode did not answer, after the request's own message", () => {
+    expect(card({ sessionID: "ses_child" }, "bypass").hint).toBe("quiet.approval.subagentBypass")
+    expect(card({ sessionID: "ses_child", message: "needs a look" }, "bypass").hint).toBe(
+      "needs a look quiet.approval.subagentBypass",
+    )
+    expect(card({ sessionID: "ses_child" }, "manual").hint).toBeUndefined()
+    expect(card({}, "bypass").hint).toBeUndefined()
+  })
+})
+
 describe("permissionSubject", () => {
   test("falls back to the action when there is nothing to show", () => {
     expect(permissionSubject({ action: "edit", resources: [], metadata: undefined })).toBe("edit")

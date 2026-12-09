@@ -3,7 +3,79 @@ import { Effect } from "effect"
 import { ShellParse } from "../src/shell/parse.js"
 import { Wildcard } from "../src/util/wildcard.js"
 
+// "Always" saves each command's patterns, and the next run must pass every resource of the command, its source text and
+// its parsed words alike, or the card comes back each time. PowerShell saves no pattern for its words (they join with a
+// space before `(`), so there only the source text is held to it.
+function expectSaved(item: ShellParse.Result["commands"][number], powershell = false) {
+  const saved = item.wordsSave === undefined ? [item.save] : [item.save, item.wordsSave]
+  const resources = item.words === undefined || powershell ? [item.resource] : [item.resource, item.words]
+  for (const resource of resources)
+    expect(
+      saved.some((pattern) => Wildcard.match(resource, pattern)),
+      `${resource}: ${saved.join(", ")}`,
+    ).toBe(true)
+}
+
+// A pattern saved for the words must approve nothing the source's pattern would not: a quoted word with a space in it
+// (`"rm -rf" x`) reads as two words once the quotes are gone.
+const narrower = [
+  "rm -rf /",
+  "rm -rf x",
+  "git push --force origin",
+  "git push origin",
+  "npm run build",
+  "npm run test",
+  "npm x",
+]
+
 describe("native shell syntax compatibility", () => {
+  test.each([
+    ["bash", 'g""it status'],
+    ["bash", 'npm "run" test'],
+    ["bash", 'rg x "--pre=sh" src'],
+    ["pwsh", "git\tstatus"],
+    ["pwsh", '[IO.File]::Delete("C:\\victim")'],
+    ["pwsh", "$proc.Kill()"],
+  ])("Always keeps working for the source text and the parsed words: %s %s", async (shell, command) => {
+    const scanned = await Effect.runPromise(ShellParse.scan(command, shell, "/workspace"))
+    expect(scanned.commands.length).toBeGreaterThan(0)
+    for (const item of scanned.commands) expectSaved(item, shell === "pwsh")
+  })
+
+  test.each(['"rm -rf" x', '"git push" origin', 'npm "run build"', "'rm -rf' x", '"npm run" build'])(
+    "the words' pattern approves no more than the source's: %s",
+    async (command) => {
+      const scanned = await Effect.runPromise(ShellParse.scan(command, "bash", "/workspace"))
+      for (const item of scanned.commands) {
+        const saved = item.wordsSave === undefined ? [item.save] : [item.save, item.wordsSave]
+        for (const other of narrower)
+          expect(`${other}: ${saved.some((pattern) => Wildcard.match(other, pattern))}`).toBe(
+            `${other}: ${Wildcard.match(other, item.save)}`,
+          )
+        expect(item.wordsSave).toBeUndefined()
+      }
+    },
+  )
+
+  // PowerShell's words are a resource too, so a guard sees `rg x "--pre=sh"`; with the usual allow rules a command the
+  // source text passes still passes.
+  test.each([
+    "git status",
+    "git status --short",
+    "git\tstatus",
+    "npm run build",
+    "npm run 'build'",
+    'npm run "test" -- -w',
+  ])("PowerShell words ask nothing the source text does not: %s", async (command) => {
+    const scanned = await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))
+    const allowed = (resource: string) =>
+      ["git status *", "npm run *"].some((pattern) => Wildcard.match(resource, pattern))
+    for (const item of scanned.commands) {
+      expect(item.wordsSave).toBeUndefined()
+      if (item.words !== undefined && allowed(item.resource)) expect(allowed(item.words), item.words).toBe(true)
+    }
+  })
+
   test("PowerShell invocation approvals include the operator instead of saving an ineffective prefix", async () => {
     const command = "& $Command value"
     expect(await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))).toEqual({
@@ -23,7 +95,7 @@ describe("native shell syntax compatibility", () => {
     "Where-Object { Write-Output value }",
   ])("PowerShell scriptblock callers preserve permission resources and usable approvals: %s", async (command) => {
     const native = await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))
-    for (const item of native.commands) expect(Wildcard.match(item.resource, item.save), item.resource).toBe(true)
+    for (const item of native.commands) expectSaved(item, true)
   })
 
   for (const shell of ["bash", "zsh"]) {
@@ -83,9 +155,7 @@ describe("native shell syntax compatibility", () => {
 
   test("keeps heredoc and here-string spans attached to their own commands across lists and pipelines", async () => {
     expect(
-      await Effect.runPromise(
-        ShellParse.scan("true && cat <<'EOF' && git status\nhello\nEOF", "bash", "/workspace"),
-      ),
+      await Effect.runPromise(ShellParse.scan("true && cat <<'EOF' && git status\nhello\nEOF", "bash", "/workspace")),
     ).toEqual({
       commands: [
         { resource: "true", save: "true *" },
@@ -125,7 +195,7 @@ describe("native shell syntax compatibility", () => {
     ).toEqual({
       commands: [
         { resource: "true", save: "true *" },
-        { resource: "git add -p file.rs <<< $'n\\ny\\n' >/dev/null", save: "git add *" },
+        { resource: "git add -p file.rs <<< $'n\\ny\\n'", save: "git add *" },
       ],
       directories: [],
     })
@@ -142,9 +212,9 @@ describe("native shell syntax compatibility", () => {
       ),
     ).toEqual({
       commands: [
-        { resource: 'echo "${(P)f}"', save: "echo *" },
-        { resource: "ls -d src/**/target(N/) *.ts(.OL[1,3])", save: "ls *" },
-        { resource: "nohup sleep 1 >/dev/null 2>&1", save: "nohup *" },
+        { resource: 'echo "${(P)f}"', save: "echo *", words: "echo ${(P)f}", wordsSave: "echo *", expands: "echo" },
+        { resource: "ls -d src/**/target(N/) *.ts(.OL[1,3])", save: "ls *", expands: "ls" },
+        { resource: "nohup sleep 1", save: "nohup *" },
         { resource: "echo started", save: "echo *" },
       ],
       directories: [],
@@ -196,6 +266,6 @@ describe("native shell syntax compatibility", () => {
     "git st`atus",
   ])("PowerShell extracts commands without rejecting ordinary syntax: %s", async (command) => {
     const scanned = await Effect.runPromise(ShellParse.scan(command, "pwsh", "/workspace"))
-    for (const item of scanned.commands) expect(Wildcard.match(item.resource, item.save), item.resource).toBe(true)
+    for (const item of scanned.commands) expectSaved(item, true)
   })
 })

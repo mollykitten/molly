@@ -43,6 +43,18 @@ export const readOnlyShell = [
   "wc *",
   "head *",
   "tail *",
+  // Readers and text filters; a pattern `x *` matches a bare `x` too, as it stands in a pipe. Not `uniq` (`uniq in out` writes a file), not `sort` (`--compress-program` runs a program, and its flags can hide in quotes the text rules cannot see), not `echo` or `jq` (they print the environment).
+  "cat *",
+  "cut *",
+  "tr *",
+  "nl *",
+  "stat *",
+  "du *",
+  "diff *",
+  "basename *",
+  "dirname *",
+  "realpath *",
+  "pwd *",
   "git log *",
   "git blame *",
   "git show *",
@@ -58,7 +70,7 @@ const safeShell = readOnlyShell.map((pattern) => rule("shell", "allow", pattern)
 // `find` can write or run commands; the rest of the read-only list cannot.
 /**
  * Read-only shell commands that still write or run something: a redirect, `find -delete`/`-exec`/`-fprint`, `git --output`,
- * `rg --pre`. Each shell command and each redirect reaches the rules as separate resources (`rg x > f` is one resource),
+ * `rg --pre`. A redirect that writes no file (`2>/dev/null`, `2>&1`) never reaches the rules: the shell scan leaves it out. Each shell command and each redirect reaches the rules as separate resources (`rg x > f` is one resource),
  * so they come last in every read-only role: the last match wins, so nothing before them (a `gh pr view *` allow, a user's rule) can reopen a write.
  */
 const shellGuards = () => [

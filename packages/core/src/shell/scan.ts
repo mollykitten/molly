@@ -24,6 +24,9 @@ type Command = {
   redirectWordCount?: number
   // Exclusive prefix end relative to resource for commandless or group redirects.
   redirectPrefixEnd?: number
+  // An argument (not the command name) changes when the shell runs it: a parameter, command or arithmetic expansion,
+  // a brace expansion, or a glob at its start, any of which can turn into a word such as `--pre=sh`.
+  expands?: true
 }
 
 // Opaque describes a parsing limitation, not a permission decision.
@@ -196,6 +199,14 @@ type BashState = {
   commandStart: number | undefined
   redirectWordCount: number | undefined
   redirectPrefixEnd: number | undefined
+  // An argument of the current command expands when it runs (see Command.expands).
+  expands: boolean
+  // The redirect whose target is being read: where it starts (its descriptor included), its operator and descriptor.
+  redirectStart: number
+  redirectOperator: string
+  redirectFd: string | undefined
+  // Spans of the current command's redirects that write no file, left out of its resource.
+  quietRedirects: Array<{ start: number; end: number }>
   // Posix shells such as Dash read `&>` as `&` and `>`, so later words would start another command there.
   ampersandRedirectWords: number | undefined
   commandWordIndex: number
@@ -293,6 +304,12 @@ function finishBashWord(state: BashState) {
   if (!state.redirectTarget && !repeatHeader) {
     if (!state.assignmentWord && state.commandWordIndex < 0) state.commandWordIndex = state.words.length
     state.commandStart ??= state.wordStart
+    if (
+      state.commandWordIndex >= 0 &&
+      state.commandWordIndex < state.words.length &&
+      (state.word !== state.literal || bashExpandsWord(state.input.slice(state.wordStart, state.wordEnd)))
+    )
+      state.expands = true
     state.words.push(state.word)
     // Unquoted trailing continuations are ignored syntax, not part of the raw token.
     state.rawWords.push(state.input.slice(state.wordStart, state.wordEnd))
@@ -301,6 +318,7 @@ function finishBashWord(state: BashState) {
     if (!state.dupRedirect || !/^(?:\d+-?|-)$/.test(state.input.slice(state.wordStart, state.wordEnd)))
       state.hasFileRedirect = true
     state.redirectPrefixEnd ??= state.wordEnd
+    if (bashQuietRedirect(state)) state.quietRedirects.push({ start: state.redirectStart, end: state.wordEnd })
   }
   state.redirectTarget = false
   state.dupRedirect = false
@@ -311,6 +329,90 @@ function finishBashWord(state: BashState) {
   state.wordStarted = false
   state.assignmentWord = false
   state.assignmentHeadUnsafe = false
+}
+
+// Whether a word's source text, with its expansions already told apart by its cooked and literal text, expands
+// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character (`*`, `?`, `[`) in a
+// word whose value starts with `-` or with the glob itself (`*`, `''*`, `\--*`, `--p*`, `-[-]pre=sh`), where a matching file
+// name such as `--pre=sh` would become a flag. A word that starts with anything else (`src/*.ts`, `foo*`) cannot be a flag.
+function bashExpandsWord(raw: string) {
+  let quote: "'" | '"' | "$'" | undefined
+  // How the word's value starts, quotes and escapes removed: nothing yet, a dash (a flag), or anything else.
+  // Widened on purpose: the closure below changes it, which narrowing does not see.
+  let start = "none" as "none" | "dash" | "other"
+  let ansiEscape = false
+  const value = (char: string) => {
+    if (start === "none") start = char === "-" ? "dash" : "other"
+  }
+  const braces: boolean[] = []
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index]
+    if (quote === "'") {
+      if (char === "'") quote = undefined
+      else value(char)
+      continue
+    }
+    // An ANSI-C escape may decode to a dash (`$'\x2d'`); the rest of that quote is not read, so the value stays as it was.
+    if (quote === "$'") {
+      // An escape at the start may decode to a dash: taken as one.
+      if (char === "\\" && !ansiEscape && start === "none") start = "dash"
+      if (char === "\\") ansiEscape = true
+      if (char === "\\") index++
+      else if (char === "'") quote = undefined
+      else if (!ansiEscape) value(char)
+      continue
+    }
+    if (char === "\\") {
+      // Inside double quotes a backslash escapes only these; elsewhere it is kept as written.
+      if (quote === '"' && !'$`"\\\n'.includes(raw[index + 1] ?? "")) value(char)
+      if (raw[index + 1] !== "\n") value(raw[index + 1] ?? "")
+      index++
+      continue
+    }
+    if (quote === '"') {
+      if (char === '"') quote = undefined
+      else value(char)
+      continue
+    }
+    if (start !== "other" && "*?[".includes(char)) return true
+    if (char === "'" || char === '"') {
+      quote = char
+      continue
+    }
+    if (char === "$" && (raw[index + 1] === "'" || raw[index + 1] === '"')) {
+      quote = raw[index + 1] === "'" ? "$'" : '"'
+      ansiEscape = false
+      index++
+      continue
+    }
+    value(char)
+    if (char === "{") braces.push(false)
+    if (braces.length > 0 && (char === "," || (char === "." && raw[index + 1] === "."))) braces[braces.length - 1] = true
+    if (char === "}" && braces.pop()) return true
+  }
+  return false
+}
+
+// A redirect that writes no file: output thrown away to `/dev/null`, or stdout and stderr copied onto each other (`2>&1`).
+// Its target must be written plainly; a quoted, expanded or `{name}` form, `>|` and every input redirect stay in the resource.
+// A copy onto another descriptor (`>&3`) stays too: an earlier `exec 3>file` may have opened it on a file.
+function bashQuietRedirect(state: BashState) {
+  if (state.redirectFd !== undefined && (!/^\d+$/.test(state.redirectFd) || state.redirectOperator.startsWith("&")))
+    return false
+  const target = state.input.slice(state.wordStart, state.wordEnd)
+  if (state.redirectOperator === ">&") return /^[12]$/.test(target) && /^[12]?$/.test(state.redirectFd ?? "")
+  return [">", ">>", "&>", "&>>"].includes(state.redirectOperator) && target === "/dev/null"
+}
+
+// The command's source text without its quiet redirects, so `rg x 2>/dev/null` is matched as `rg x`.
+function bashResource(state: BashState, start: number) {
+  return state.quietRedirects
+    .reduceRight(
+      (text, span) =>
+        text.slice(0, Math.max(0, span.start - start)).replace(/[ \t]+$/, "") + text.slice(span.end - start),
+      state.input.slice(start, state.wordEnd),
+    )
+    .replace(/^[ \t\n]+|[ \t\n]+$/g, "")
 }
 
 // How the shell evaluates the current word's literal text: as arithmetic, or as a value it binds to a variable
@@ -384,7 +486,7 @@ function finishBashCommand(state: BashState, boundary = false, newline = false) 
   if (name >= 0 && !state.words[name]) state.invalid ??= "invalid-structure"
   let owner: Command | undefined
   if (name >= 0 && !inHeader) {
-    const resource = state.input.slice(state.commandStart, state.wordEnd).replace(/^[ \t\n]+|[ \t\n]+$/g, "")
+    const resource = bashResource(state, state.commandStart ?? 0)
     const command: Command = {
       resource,
       words: state.words.slice(name),
@@ -398,6 +500,7 @@ function finishBashCommand(state: BashState, boundary = false, newline = false) 
       ...(state.redirectWordCount !== undefined && state.redirectWordCount < state.words.length
         ? { redirectWordCount: state.redirectWordCount - name }
         : {}),
+      ...(state.expands ? { expands: true as const } : {}),
     }
     state.commands.push(command)
     const builtin = bashBuiltinIndex(state)
@@ -484,6 +587,8 @@ function finishBashCommand(state: BashState, boundary = false, newline = false) 
   state.hasFileRedirect = false
   state.redirectWordCount = undefined
   state.redirectPrefixEnd = undefined
+  state.expands = false
+  state.quietRedirects = []
   state.ampersandRedirectWords = undefined
   state.compoundEnd = false
   state.dangling = false
@@ -518,6 +623,11 @@ function scanBash(
     commandStart: undefined,
     redirectWordCount: undefined,
     redirectPrefixEnd: undefined,
+    expands: false,
+    redirectStart: start,
+    redirectOperator: "",
+    redirectFd: undefined,
+    quietRedirects: [],
     ampersandRedirectWords: undefined,
     commandWordIndex: -1,
     assignmentWord: false,
@@ -722,6 +832,9 @@ function scanBashOperatorOrSeparator(
     if (state.redirectTarget) state.invalid ??= "invalid-redirect"
     const fdPrefix =
       state.wordStarted && !state.assignmentHeadUnsafe && /^(?:\d+|\{[A-Za-z_][A-Za-z0-9_]*\})$/.test(state.word)
+    state.redirectStart = fdPrefix ? state.wordStart : index
+    state.redirectOperator = redirect
+    state.redirectFd = fdPrefix ? state.word : undefined
     if (fdPrefix) {
       state.word = ""
       state.literal = ""
