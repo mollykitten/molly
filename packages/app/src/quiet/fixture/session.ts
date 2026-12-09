@@ -111,6 +111,38 @@ export const focusTurns: readonly QuietTurn[] = [
   },
 ]
 
+// Images the person attached, as the composer sends them: one beside the text, then two without any.
+const png = (data: string, name: string) => ({ data, mime: "image/png", source: { type: "inline" as const }, name })
+
+const screenshot = png(
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAeElEQVR4nO2VsQ3AMAzD8lgO60F9KTfkhk59IJklAgQ8epBECx7feo+zn3mctv3RJkgD6UQlkE5UAjgCFKG3fQ1IwBMqK6UlxhHAP7I2QRpIJyqBdKISwBGgCL3ta0ACnlBZKS0xjgD+kbUJ0kA6UQmkE5XAghH4AZ9vYC2SciL3AAAAAElFTkSuQmCC",
+  "crash.png",
+)
+
+export const imageTurns: readonly QuietTurn[] = [
+  { type: "user", id: "u1", text: "The app crashes on this screen. What is going on?", images: [screenshot] },
+  {
+    type: "assistant",
+    id: "a1",
+    blocks: [{ type: "text", segments: ["The dialog opens before the tunnel is up. Send the screens before and after the switch."] }],
+  },
+  {
+    type: "user",
+    id: "u2",
+    text: "",
+    images: [
+      png(
+        "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAQklEQVR4nGPYcukXVmTb8gIrIlU9w6gFo0E0BFIRtQzCpX7UgtEgGgqpaLS4HviyaNSCgQ+i0fpg4MuiUQtaBjqIAD7OUnmAoK4tAAAAAElFTkSuQmCC",
+        "before.png",
+      ),
+      png(
+        "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAQ0lEQVR4nGPY9/osVuS2Kg8rIlU9w6gFo0E0BFIRtQzCpX7UgtEgGgqpaLS4HviyaNSCgQ+i0fpg4MuiUQtWDXQQAQDWdKhqlAxgEQAAAABJRU5ErkJggg==",
+        "after.png",
+      ),
+    ],
+  },
+]
+
 export const inspector: QuietInspectorModel = {
   waiting: {
     title: "Waiting for you",

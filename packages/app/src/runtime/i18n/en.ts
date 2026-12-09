@@ -1471,6 +1471,7 @@ export const dict = {
   "quiet.message.selection": "Selected text",
   "quiet.message.reply": "Molly's reply",
   "quiet.message.yours": "Your message",
+  "quiet.message.imageRetry": "Load the image again",
   "quiet.reply.waiting": "Waiting for your reply",
   "quiet.turnError.provider": "The provider refused the request",
   "quiet.turnError.limit": "The provider's limit is reached",
