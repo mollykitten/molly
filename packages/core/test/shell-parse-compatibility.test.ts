@@ -71,7 +71,7 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       {},
       {
         commands: [
-          { resource: 'cd "$target"', save: "cd *", words: "cd $target", wordsSave: "cd *", expands: "cd" },
+          { resource: 'cd "$target"', save: "cd *", words: "cd $target", expands: "cd" },
           { resource: "pwd", save: "pwd *" },
         ],
         directories: [],

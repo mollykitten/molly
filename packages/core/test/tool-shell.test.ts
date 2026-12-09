@@ -429,7 +429,8 @@ describe("ShellTool scanner permissions", () => {
         for (const request of prompts) {
           expect(request).toMatchObject({
             action: "shell",
-            resources: ["printf hello", 'printf %s "$SCAN_TEST" > marker'],
+            // A quoted word is matched as written and as the shell reads it (the role guards see the second form).
+            resources: ["printf hello", 'printf %s "$SCAN_TEST" > marker', "printf %s $SCAN_TEST"],
             save: ["printf *", "printf *"],
           })
         }
@@ -729,7 +730,7 @@ describe("ShellTool conditional process substitution", () => {
             const command = '[[ -n <(printf reached > marker) ]]; wait "$!"'
             const result = yield* runPermissionCommand(registry, command, marker, [reply])
             expect(result.requests).toMatchObject([
-              { action: "shell", resources: ["printf reached > marker", 'wait "$!"'], save: ["printf *", "wait *"] },
+              { action: "shell", resources: ["printf reached > marker", 'wait "$!"', "wait $!"], save: ["printf *", "wait *"] },
             ])
             if (reply === "reject") {
               expect(Exit.isFailure(result.exit)).toBe(true)

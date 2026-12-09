@@ -244,7 +244,7 @@ export function scan(
         item.redirectWordCount === undefined ? item.words : item.words.slice(0, item.redirectWordCount),
       )
       const wordsSave =
-        parsed === undefined || powershell || spoken.some((word) => /[\s*?]/.test(word))
+        parsed === undefined || powershell || spoken.some((word) => /[\s*?]/.test(word)) || `${spoken.join(" ")} *` === save
           ? undefined
           : `${spoken.join(" ")} *`
       output.commands.push({
