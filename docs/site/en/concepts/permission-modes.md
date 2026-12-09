@@ -43,6 +43,8 @@ A reviewer model answers the questions that would otherwise go to you. It decide
 
 Every decision shows in the transcript as **Auto allowed** or **Auto declined** with the reason, and in the log of decisions on the Safety page. The reviewer asks you when it is unsure, and also for anything touching Molly's settings or dotfiles, a search through folders with credentials, a leave from the sandbox, a web request that sends data, or an action that is too long to judge. After three refusals in a row in one turn, the question comes to you.
 
+When a role such as the scout or the implementer asks, the card names the role, in Auto and in Bypass alike. Roles that only read may chain reading commands and redirect output quietly. An allow the reviewer gives holds for the whole tree of the session, its sub-sessions included, so the same request does not go to the reviewer again. Only allows are kept: a refusal or a question comes back, and changing the mode forgets them all. A read in a temporary folder is not asked about, unless it touches credentials.
+
 If the reviewer fails, times out or has no model, the question comes to you. Pick its model in **Settings → Models** under **Auto reviewer**. It follows the fast slot until you choose one.
 
 ## Bypass permissions

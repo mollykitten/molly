@@ -28,7 +28,7 @@ Releases are signed and notarized, so macOS opens Molly after one confirmation. 
 
 ## Does Molly update itself?
 
-No. To update, download the new DMG from [GitHub Releases](https://github.com/mollykitten/molly/releases/latest) and replace the app in Applications. [Release notes](release-notes.md) list what changed. On the next launch the new version replaces the old background service.
+Yes, since 0.4.0. Molly checks [GitHub Releases](https://github.com/mollykitten/molly/releases/latest) at start and every six hours, downloads the update in the background and asks you to restart. Switch the check off in **Settings → About → Updates**. Versions 0.3.x cannot do this: install 0.4.0 once by hand from the DMG. [Release notes](release-notes.md) list what changed. On the next launch the new version replaces the old background service.
 
 ## Why is the first launch slow?
 

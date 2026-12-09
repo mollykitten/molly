@@ -110,7 +110,7 @@ Molly runs on Macs with Apple silicon (M1 or newer). There is no Intel, Windows 
 3. Start Molly and go through the [first-run setup](https://molly.kitten.software/docs/en/getting-started/first-run/).
 4. [Connect a model](https://molly.kitten.software/docs/en/getting-started/models/): an OpenRouter key, another provider, or your Claude subscription through an installed Claude Code.
 
-Molly is signed with a Developer ID and notarized by Apple, so Gatekeeper lets it open. To update, download the new DMG and replace the app: Molly does not update itself. The [install guide](https://molly.kitten.software/docs/en/getting-started/install/) covers checking the download and where Molly keeps its data.
+Molly is signed with a Developer ID and notarized by Apple, so Gatekeeper lets it open. Molly updates itself: it checks GitHub Releases at start and every six hours and asks you to restart when an update is ready. Builds before 0.4.0 need one manual update, so download the new DMG once. The [install guide](https://molly.kitten.software/docs/en/getting-started/install/) covers checking the download and where Molly keeps its data.
 
 Molly keeps its own app identifier, folders and service port, so it runs next to an installed OpenCode without touching it.
 

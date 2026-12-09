@@ -111,6 +111,8 @@ Bench sits under the **Developer** heading. It holds private tasks mined from yo
 
 The version, with a **Copy** button, links to the OpenCode license and third-party notices, and the **Setup** section. There **Import from Claude Code** brings in your setup, and **Run setup again** reopens the first-run setup.
 
+Under **Updates**, **Check for updates automatically** looks for a new version at start and every six hours, and **Check for updates** with **Check now** looks at once. A downloaded update waits for you in the dialog **Update Ready**: **Restart** installs it, **Later** keeps it for the next start. See [Update](getting-started/install.md#update).
+
 ## Where settings are stored
 
 Molly keeps your own setup in `~/.molly`. Set `MOLLY_HOME` to move it. Settings is the place to change it: agents never write there, and Molly does not read her settings from `opencode.json`, `.opencode/` or `~/.config/opencode`.

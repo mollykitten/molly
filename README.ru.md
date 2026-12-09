@@ -110,7 +110,7 @@ Molly работает на Mac с Apple silicon (M1 и новее). Верси�
 3. Запустите Molly и пройдите [первую настройку](https://molly.kitten.software/docs/ru/getting-started/first-run/).
 4. [Подключите модель](https://molly.kitten.software/docs/ru/getting-started/models/): ключ OpenRouter, другого провайдера или подписку Claude через установленный Claude Code.
 
-Molly подписана сертификатом Developer ID и нотаризована Apple, поэтому Gatekeeper её открывает. Сама Molly не обновляется: чтобы обновить, скачайте новый DMG и замените приложение. Как проверить загрузку и где Molly хранит данные, описано в [руководстве по установке](https://molly.kitten.software/docs/ru/getting-started/install/).
+Molly подписана сертификатом Developer ID и нотаризована Apple, поэтому Gatekeeper её открывает. Molly обновляется сама: она проверяет GitHub Releases при запуске и раз в шесть часов и предлагает перезапуститься, когда обновление готово. Сборкам до 0.4.0 нужно одно ручное обновление: один раз скачайте новый DMG. Как проверить загрузку и где Molly хранит данные, описано в [руководстве по установке](https://molly.kitten.software/docs/ru/getting-started/install/).
 
 У Molly свой идентификатор приложения, свои папки и свой порт службы, поэтому она работает рядом с установленным OpenCode и не трогает его.
 

@@ -28,7 +28,7 @@ Key files such as `*.pem`, `*.p12`, `*.pfx` and `*.keystore` inside the session'
 
 ## Cards that ask once
 
-When an action needs your answer, a card appears under the last message, and the board lists it under **Waiting for you**.
+When an action needs your answer, a card appears under the last message, and the **Kanban** board in the sidebar lists it under **Waiting for you**.
 
 | Card | Buttons |
 | --- | --- |
