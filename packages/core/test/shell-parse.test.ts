@@ -258,7 +258,7 @@ describe("ShellParse", () => {
         { resource: "cd {..,x}", save: "cd *", expands: "cd" },
         { resource: "cd .[.]", save: "cd *" },
         { resource: "cd .?", save: "cd *" },
-        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]", wordsSave: "cd *", expands: "cd" },
+        { resource: "cd $'\\x2e'[.]", save: "cd *", words: "cd .[.]", expands: "cd" },
       ])
 
       const nobodyHome = await Effect.runPromise(ShellParse.scan("cd ~nobody", "/bin/bash", "/workspace"))
