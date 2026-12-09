@@ -24914,6 +24914,12 @@
             "properties": {
               "speed": {
                 "$ref": "#/components/schemas/Model.Speed"
+              },
+              "listCost": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Model.Cost"
+                }
               }
             },
             "additionalProperties": false

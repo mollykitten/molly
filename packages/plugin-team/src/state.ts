@@ -50,6 +50,8 @@ export interface Input {
    * the field is left out, so the panel shows nothing.
    */
   readonly profileFor?: (model: string) => string | null
+  /** True when a model (`providerID/modelID`) works on a plan with no per-token price, so its spend shows no money. */
+  readonly planFor?: (model: string) => boolean
 }
 
 export const emptyTokens: Team.Tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
@@ -106,14 +108,16 @@ function run(session: SessionLike, state: Input): Team.Run {
   const report = state.reports.get(session.id)
   const parsed = report === undefined ? undefined : ReportContract.parse(report)
   const tokens = tokensOf(session.tokens)
+  const model = session.model ? ref(session.model) : null
   return {
     sessionID: session.id,
     title: session.title ?? "",
     state: runState(session),
-    model: session.model ? ref(session.model) : null,
+    model,
     verdict: parsed?.verdict ?? null,
     note: parsed?.note ?? "",
     cost: session.cost,
+    plan: model !== null && (state.planFor?.(model) ?? false),
     tokens,
     updated: session.time.updated,
   }
@@ -148,6 +152,9 @@ export function build(input: Input): Team.State {
       noModel && role.slot === "advisor" ? "none" : isBrain || noModel ? "inherited" : configured ? "config" : "default"
     const own = isBrain ? input.session : undefined
     const cost = isBrain ? input.session.cost : runs.reduce((sum, item) => sum + item.cost, 0)
+    // A role with no model of its own runs on the session's, so before its first run it pays the way the brain does.
+    const would = model ?? (modelSource === "inherited" && input.session.model ? ref(input.session.model) : null)
+    const plan = runs.length > 0 ? runs.some((item) => item.plan === true) : would !== null && (input.planFor?.(would) ?? false)
     const tokens = own ? tokensOf(own.tokens) : runs.reduce((sum, item) => addTokens(sum, item.tokens), emptyTokens)
     const state: Team.RoleState = isBrain
       ? isRunning(input.session)
@@ -169,12 +176,14 @@ export function build(input: Input): Team.State {
       state,
       runs: runs.length,
       cost,
+      plan,
       tokens,
       children: runs,
     }
   })
 
   const advisor = roles.find((role) => role.kind === "advisor")
+  const brain = roles.find((role) => role.kind === "brain")
   const roleSpend = roles.filter((role) => role.kind !== "brain")
   const brainTokens = tokensOf(input.session.tokens)
   return {
@@ -191,6 +200,8 @@ export function build(input: Input): Team.State {
     total: {
       cost: input.session.cost + roleSpend.reduce((sum, role) => sum + role.cost, 0),
       tokens: roleSpend.reduce((sum, role) => addTokens(sum, role.tokens), brainTokens),
+      // Only spent parts count: a role that was never called has no spend on its plan.
+      plan: (brain?.plan ?? false) || roleSpend.some((role) => role.children.some((item) => item.plan === true)),
     },
   }
 }

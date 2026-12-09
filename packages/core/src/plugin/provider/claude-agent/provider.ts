@@ -53,6 +53,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
   yield* ctx.provider.transform((editor) => {
     const source = current.catalog.priceSource
     const prices = source ? editor.get(source)?.models : undefined
+    const listPrices = editor.get(Provider.ID.anthropic)?.models
     editor.add({
       info: {
         id: ID,
@@ -60,7 +61,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
         activation: "auto",
         package: Provider.aisdk(PACKAGE),
       },
-      models: current.catalog.models.map((model) => toModel(model, prices)),
+      models: current.catalog.models.map((model) => toModel(model, prices, listPrices)),
     })
   })
 
@@ -177,12 +178,21 @@ function priceSource(account: AccountInfo, baseURL: string | undefined) {
   return PRICE_SOURCES[account.apiProvider]
 }
 
-function toModel(model: CatalogModel, prices: ReadonlyMap<string, Model.Info> | undefined): Model.Info {
+function toModel(
+  model: CatalogModel,
+  prices: ReadonlyMap<string, Model.Info> | undefined,
+  listPrices: ReadonlyMap<string, Model.Info> | undefined,
+): Model.Info {
   const defaults = Model.Info.default(ID, Model.ID.make(model.id))
   // The 1M context version's price tiers are on the base model
   const id = (model.resolvedModel ?? model.id).replace(/\[1m\]$/, "")
   // Mantle names models `anthropic.claude-…`, and Vertex lists current models as `claude-…@default`
-  const priced = prices?.get(id) ?? prices?.get(id.replace(/^anthropic\./, "")) ?? prices?.get(`${id}@default`)
+  const find = (models: ReadonlyMap<string, Model.Info> | undefined) =>
+    models?.get(id) ?? models?.get(id.replace(/^anthropic\./, "")) ?? models?.get(`${id}@default`)
+  const priced = find(prices)
+  // molly: with no price of its own (a subscription, a base URL) the model still has Anthropic's list price, so models
+  // can be compared by it (a sub-session may not run on a dearer one); no session cost is counted from it.
+  const listCost = priced ? undefined : find(listPrices)?.cost
   return {
     ...defaults,
     name: model.name,
@@ -193,6 +203,7 @@ function toModel(model: CatalogModel, prices: ReadonlyMap<string, Model.Info> | 
     capabilities: { tools: true, input: ["text", "image", "pdf"], output: ["text"] },
     variants: model.efforts.map((effort) => ({ id: Model.VariantID.make(effort), settings: { effort } })),
     cost: priced?.cost ?? [],
+    ...(listCost && listCost.length > 0 ? { experimental: { listCost } } : {}),
     // opencode keeps a deprecated model out of its pickers and still runs chats on it
     status: model.hidden ? "deprecated" : defaults.status,
   }

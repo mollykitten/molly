@@ -30,6 +30,11 @@ export const Run = Schema.Struct({
   /** What follows the verdict on that line: what is missing, or the question. */
   note: Schema.String,
   cost: Schema.Finite,
+  /**
+   * The run's model works on a plan with no per-token price, so no money amount is shown for it. The server always sets
+   * it; a client reading an older server treats a missing field as false.
+   */
+  plan: Schema.optionalKey(Schema.Boolean),
   tokens: Tokens,
   updated: Schema.Finite,
 }).annotate({ identifier: "Team.Run" })
@@ -55,6 +60,11 @@ export const Role = Schema.Struct({
   state: RoleState,
   runs: Schema.Finite,
   cost: Schema.Finite,
+  /**
+   * The role's model works on a plan with no per-token price, so no money amount is shown for it: any of its runs when
+   * it has some, else the model it would run on (the session's, when it inherits). Missing from an older server: false.
+   */
+  plan: Schema.optionalKey(Schema.Boolean),
   tokens: Tokens,
   children: Schema.Array(Run),
 }).annotate({ identifier: "Team.Role" })
@@ -74,7 +84,11 @@ export const State = Schema.Struct({
     runs: Schema.Array(Run),
   }),
   /** The brain's own spend plus every role's: what the whole session cost. */
-  total: Spend,
+  total: Schema.Struct({
+    ...Spend.fields,
+    /** Part of the spend (the brain's or a run's) is on a plan with no per-token price, so `cost` leaves it out. Missing from an older server: false. */
+    plan: Schema.optionalKey(Schema.Boolean),
+  }),
 }).annotate({ identifier: "Team.State" })
 export type State = typeof State.Type
 

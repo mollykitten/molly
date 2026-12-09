@@ -240,12 +240,12 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
         const own = parent.model ? models.get(`${parent.model.providerID}/${parent.model.id}`) : undefined
         const allowed = SubsessionSafety.modelAllowed({
           same: parent.model !== undefined && `${parent.model.providerID}/${parent.model.id}` === key,
-          parent: own ? SubsessionSafety.price(own.cost) : undefined,
-          candidate: SubsessionSafety.price(model.cost),
+          parent: own ? SubsessionSafety.price(own) : undefined,
+          candidate: SubsessionSafety.price(model),
         })
         if (!allowed)
           return yield* failure(
-            `A sub-session may not run on a model that costs more than yours, or one whose price is unknown: "${key}". Leave the model out to use yours.`,
+            `A sub-session may not run on a model that costs more than yours, one whose price is unknown, or one that charges per token when yours runs on a plan: "${key}". Leave the model out to use yours.`,
           )
         return ref
       })

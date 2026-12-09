@@ -11,6 +11,7 @@ export default {
   "roles.label": "Roles",
   "advisor.label": "Advisor",
   "state.idle": "Not called",
+  "state.ready": "Ready",
   "state.running": "Running",
   "state.done": "Done",
   "state.failed": "Failed",
@@ -47,5 +48,6 @@ export default {
   "caps.background": "Background work today: {{cost}}",
   "spend.label": "Spend",
   "spend.tokens": "{{tokens}} tokens",
+  "spend.plan": "subscription",
   "empty.hint": "Ask the brain for something and its roles show up here.",
 } as const

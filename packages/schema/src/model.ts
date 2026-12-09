@@ -145,7 +145,14 @@ export const Info = Schema.Struct({
   capabilities: Capabilities,
   variants: Schema.Array(Variant),
   /** Experimental: may change without compatibility guarantees. */
-  experimental: Schema.Struct({ speed: Speed.pipe(optional) }).pipe(optional),
+  experimental: Schema.Struct({
+    speed: Speed.pipe(optional),
+    /**
+     * The catalog price of the model this provider runs, for comparing models only (such as the rule for sub-sessions).
+     * It is not what the provider charges per token, so no session cost is counted or shown from it.
+     */
+    listCost: Schema.Array(Cost).pipe(optional),
+  }).pipe(optional),
   time: Schema.Struct({
     released: Schema.Finite,
   }),

@@ -61,22 +61,33 @@ function matches(pattern: string, value: string): boolean {
   return new RegExp(`^${escaped}$`, "s").test(value)
 }
 
-export type Price = number | undefined
+/** A model's price per million tokens, and whether it is only the list price of a model its provider runs on a plan. */
+export type Price = { readonly value: number; readonly listed: boolean } | undefined
 
-/** What one model costs per million tokens, input and output together. Undefined when the model has no known price. */
-export function price(cost: ReadonlyArray<{ readonly input: number; readonly output: number }>): Price {
-  const first = cost[0]
-  return first === undefined ? undefined : first.input + first.output
+type Cost = ReadonlyArray<{ readonly input: number; readonly output: number }>
+
+/**
+ * What one model costs per million tokens, input and output together: its own price, else the catalog price of the
+ * model its provider runs (a subscription has no price per token of its own). Undefined when neither is known.
+ */
+export function price(model: { readonly cost: Cost; readonly experimental?: { readonly listCost?: Cost } }): Price {
+  const own = model.cost[0]
+  if (own) return { value: own.input + own.output, listed: false }
+  const list = model.experimental?.listCost?.[0]
+  return list === undefined ? undefined : { value: list.input + list.output, listed: true }
 }
 
 /**
  * Whether a sub-session may run on `candidate`: the parent's own model always, a cheaper or equal one, and nothing whose
  * price is unknown or higher, so a brief cannot buy a stronger (dearer) model than the one the user chose for the parent.
+ * A parent priced by its list price runs on a plan that does not charge per token, so its child stays on such a plan
+ * too: a model that does charge per token would spend money the parent never did, however cheap it is.
  */
 export function modelAllowed(input: { readonly same: boolean; readonly parent: Price; readonly candidate: Price }): boolean {
   if (input.same) return true
   if (input.parent === undefined || input.candidate === undefined) return false
-  return input.candidate <= input.parent
+  if (input.parent.listed && !input.candidate.listed) return false
+  return input.candidate.value <= input.parent.value
 }
 
 /** Where a turn's last input came from. */

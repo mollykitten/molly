@@ -14,6 +14,7 @@ const role = (input: Partial<Team.Role> & Pick<Team.Role, "id" | "kind">): Team.
   state: "idle",
   runs: 0,
   cost: 0,
+  plan: false,
   tokens,
   children: [],
   ...input,
@@ -24,7 +25,7 @@ const state = (roles: Team.Role[], advisor: Partial<Team.State["advisor"]> = {},
   agent,
   roles,
   advisor: { calls: 0, state: "idle", cost: 0, tokens, runs: [], ...advisor },
-  total: { cost: 0, tokens },
+  total: { cost: 0, plan: false, tokens },
 })
 
 describe("teamRows", () => {

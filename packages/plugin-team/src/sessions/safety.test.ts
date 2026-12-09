@@ -34,18 +34,42 @@ describe("permissions of a sub-session", () => {
 })
 
 describe("the model of a sub-session", () => {
+  const paid = (value: number) => ({ value, listed: false })
+  const plan = (value: number) => ({ value, listed: true })
+
   test("it may use the parent's model, or a cheaper one, never a dearer or an unpriced one", () => {
     expect(Safety.modelAllowed({ same: true, parent: undefined, candidate: undefined })).toBe(true)
-    expect(Safety.modelAllowed({ same: false, parent: 18, candidate: 6 })).toBe(true)
-    expect(Safety.modelAllowed({ same: false, parent: 18, candidate: 18 })).toBe(true)
-    expect(Safety.modelAllowed({ same: false, parent: 18, candidate: 90 })).toBe(false)
-    expect(Safety.modelAllowed({ same: false, parent: 18, candidate: undefined })).toBe(false)
-    expect(Safety.modelAllowed({ same: false, parent: undefined, candidate: 6 })).toBe(false)
+    expect(Safety.modelAllowed({ same: false, parent: paid(18), candidate: paid(6) })).toBe(true)
+    expect(Safety.modelAllowed({ same: false, parent: paid(18), candidate: paid(18) })).toBe(true)
+    expect(Safety.modelAllowed({ same: false, parent: paid(18), candidate: paid(90) })).toBe(false)
+    expect(Safety.modelAllowed({ same: false, parent: paid(18), candidate: undefined })).toBe(false)
+    expect(Safety.modelAllowed({ same: false, parent: undefined, candidate: paid(6) })).toBe(false)
+  })
+
+  test("a parent on a plan never hands work to a model that charges per token", () => {
+    expect(Safety.modelAllowed({ same: false, parent: plan(30), candidate: paid(30) })).toBe(false)
+    expect(Safety.modelAllowed({ same: false, parent: plan(30), candidate: paid(1) })).toBe(false)
+    // The other way spends nothing: the child runs on the plan.
+    expect(Safety.modelAllowed({ same: false, parent: paid(30), candidate: plan(18) })).toBe(true)
+    expect(Safety.modelAllowed({ same: false, parent: paid(18), candidate: plan(30) })).toBe(false)
   })
 
   test("a price is the first tier's input and output together", () => {
-    expect(Safety.price([{ input: 3, output: 15 }])).toBe(18)
-    expect(Safety.price([])).toBeUndefined()
+    expect(Safety.price({ cost: [{ input: 3, output: 15 }] })).toEqual(paid(18))
+    expect(Safety.price({ cost: [] })).toBeUndefined()
+  })
+
+  test("a subscription model is compared by its list price, and its own price comes first", () => {
+    const tier = (input: number, output: number) => ({ input, output, cache: { read: input / 10, write: input * 1.25 } })
+    const listed = (input: number, output: number) => ({ cost: [], experimental: { listCost: [tier(input, output)] } })
+    const opus = Safety.price(listed(5, 25))
+    const sonnet = Safety.price(listed(3, 15))
+    const haiku = Safety.price(listed(1, 5))
+    expect(Safety.modelAllowed({ same: false, parent: opus, candidate: sonnet })).toBe(true)
+    expect(Safety.modelAllowed({ same: false, parent: opus, candidate: haiku })).toBe(true)
+    expect(Safety.modelAllowed({ same: false, parent: sonnet, candidate: opus })).toBe(false)
+    expect(Safety.modelAllowed({ same: false, parent: opus, candidate: Safety.price({ cost: [], experimental: {} }) })).toBe(false)
+    expect(Safety.price({ cost: [tier(3, 15)], experimental: { listCost: [tier(5, 25)] } })).toEqual(paid(18))
   })
 })
 
