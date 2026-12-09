@@ -47,6 +47,35 @@ export default function UpdatesSection(props: {
       <Show when={preferences}>
         {(client) => (
           <ui.SettingsRow
+            id="settings-auto-check"
+            title={ctx.t("autoCheck.title")}
+            description={ctx.t("autoCheck.description")}
+          >
+            <ui.Switch
+              label={ctx.t("autoCheck.title")}
+              hideLabel
+              disabled={client().state() === undefined || Boolean(props.updaterDisabled?.())}
+              checked={props.updaterDisabled?.() ? false : (client().state()?.autoCheck ?? true)}
+              onChange={(checked) =>
+                void client()
+                  .setAutoCheck(checked)
+                  .catch((cause: unknown) => {
+                    if (ctx.signal.aborted) return
+
+                    showToast({
+                      title: ctx.t("common.requestFailed"),
+                      description: cause instanceof Error && cause.message ? cause.message : undefined,
+                    })
+                  })
+              }
+            />
+          </ui.SettingsRow>
+        )}
+      </Show>
+
+      <Show when={preferences}>
+        {(client) => (
+          <ui.SettingsRow
             id="settings-install-on-quit"
             title={ctx.t("installOnQuit.title")}
             description={ctx.t(

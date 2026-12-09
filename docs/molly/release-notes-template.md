@@ -14,7 +14,7 @@ Molly is a desktop app for coding agents on macOS by kitten.software, built on O
 
 ### Good to know
 
-- **No auto-update.** Molly does not check for new versions. To update, download the new DMG and replace the app in Applications.
+- **Updates itself from 0.4.0 on.** Molly checks for a new version at start and every 6 hours, downloads it and installs it when you restart; switch the check off in Settings, Updates. Molly 0.3.x and older cannot update itself: download this DMG once and replace the app in Applications.
 - **Approvals start empty.** What you approved in an earlier build (linked repositories with `/link trust`, project profiles with `/profiles trust`) is not carried over: the approval is stored per machine and per file fingerprint, so approve each file again with the code its status command shows.
 - Your data lives in `~/.local/share/molly`, `~/.config/molly` and `~/Library/Application Support/software.kitten.molly`. It does not touch an installed OpenCode.
 

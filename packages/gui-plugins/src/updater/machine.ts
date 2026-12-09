@@ -2,7 +2,12 @@ import { Cause, Deferred, Effect, Exit, Fiber } from "effect"
 import type { UpdaterState } from "@opencode/plugin/gui/updater"
 
 export type UpdateTarget =
-  | { readonly mode: "restart"; readonly version: string }
+  | {
+      readonly mode: "restart"
+      readonly version: string
+      /** Plain-text release notes from the update feed, when it has any. */
+      readonly releaseNotes?: string
+    }
   | { readonly mode: "external"; readonly version: string; readonly url: string }
 
 export type Platform = {
@@ -24,6 +29,10 @@ export type Dependencies = {
     readonly clear: Effect.Effect<void, unknown>
   }
   readonly changed: (state: UpdaterState) => void
+  /** Whether the launch check and the periodic checks run; read before each one. Manual checks always run. */
+  readonly autoCheck: () => boolean
+  /** Hears what each launch or periodic check settled on; manual checks are not reported here. */
+  readonly autoChecked: (state: UpdaterState) => void
 }
 
 // Ceilings for platform calls that can hang on a stalled socket (macOS waits for Squirrel's `update-downloaded`).
@@ -34,6 +43,8 @@ const CHECK_TIMEOUT_MS = 60_000
 const STAGE_TIMEOUT_MS = 60 * 60_000
 
 const EXTERNAL_TIMEOUT_MS = 30_000
+
+const AUTO_CHECK_INTERVAL = "6 hours"
 
 /** Runs the update machine. Fibers it forks belong to the caller's scope; closing it settles every caller. */
 export const make = Effect.fn("Updater.make")(function* (dependencies: Dependencies) {
@@ -204,17 +215,23 @@ export const make = Effect.fn("Updater.make")(function* (dependencies: Dependenc
 
   init.effects.forEach(perform)
   yield* Effect.addFinalizer(() => Effect.sync(() => dispatch({ type: "disposed" })))
-  const starting = yield* check.pipe(Effect.forkScoped)
-  yield* Effect.gen(function* () {
-    yield* Effect.sleep("10 minutes")
-    yield* check
-  }).pipe(Effect.forever, Effect.forkScoped)
+
+  // Turning automatic checks off or on applies from the next launch or periodic check.
+  const automatic = Effect.suspend(() =>
+    dependencies.autoCheck()
+      ? check.pipe(Effect.flatMap((state) => Effect.sync(() => dependencies.autoChecked(state))))
+      : Effect.void,
+  )
+
+  const starting = yield* automatic.pipe(Effect.forkScoped)
+  yield* Effect.sleep(AUTO_CHECK_INTERVAL).pipe(Effect.andThen(automatic), Effect.forever, Effect.forkScoped)
 
   return {
     check,
     install,
     state: () => current.view,
-    started: Fiber.join(starting).pipe(Effect.orDie),
+    /** Settles once the launch check does, or at once when automatic checks are off. */
+    started: Fiber.join(starting),
   }
 })
 

@@ -59,7 +59,10 @@ function resolveChannel() {
   return "dev"
 }
 
-// Molly's identity (bundle id, product name, protocol, no update feed) comes from src/shared/molly-identity.ts.
+/** The prod channel's update feed: Molly's published GitHub releases; drafts and prereleases stay invisible. */
+export const UPDATE_FEED = { ...MOLLY_IDENTITY.updateFeed, releaseType: "release" as const }
+
+// Molly's identity (bundle id, product name, protocol, update feed) comes from src/shared/molly-identity.ts.
 const APP_IDS = {
   dev: mollyAppId("dev"),
   beta: mollyAppId("beta"),
@@ -268,8 +271,8 @@ const getBase = (appId: string): Configuration => {
       name: MOLLY_IDENTITY.protocolName,
       schemes: [MOLLY_IDENTITY.scheme],
     },
-    // Molly has no update feed: with `publish: null` electron-builder writes no app-update.yml and
-    // never guesses a provider from the repository, so the packaged app cannot ask anyone for updates.
+    // Only prod has an update feed (set in getConfig). With `publish: null` electron-builder writes no app-update.yml
+    // and never guesses a provider from the repository, so dev and beta builds cannot ask anyone for updates.
     publish: null,
     win: {
       icon: `resources/icons/icon.ico`,
@@ -354,6 +357,7 @@ export function getConfig() {
         mac: { ...macDisplayName(base, "Molly"), icon: "resources/icons/icon.icon" },
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: "resources/icons/icon.icns" },
+        publish: UPDATE_FEED,
         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
         rpm: { packageName: "opencode", fpm: [rpmNoBuildIdLinksFpm, metainfoFpm(appId), legacyDesktopEntryFpm] },
       }

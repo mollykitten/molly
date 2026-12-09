@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { Effect, Exit, Scope } from "effect"
+import { type Duration, Effect, Exit, Scope } from "effect"
+import { TestClock } from "effect/testing"
 import type { UpdaterState } from "@opencode/plugin/gui/updater"
 import {
   initUpdaterMachine,
@@ -36,9 +37,14 @@ async function setup(input?: {
   install?: () => Promise<void>
   external?: boolean
   open?: () => Promise<void>
+  /** Whether automatic checks are on, read before each one; on when left out. */
+  autoCheck?: () => boolean
+  /** Runs the updater on a TestClock that `adjust` moves. */
+  clock?: boolean
 }) {
   const calls: string[] = []
   const seen: UpdaterState[] = []
+  const automatic: UpdaterState[] = []
   const store = { ready: input?.ready }
   const checks = input?.checks ?? ["2.0.0"]
   const cursor = { check: 0 }
@@ -94,15 +100,23 @@ async function setup(input?: {
       }),
     },
     changed: (state) => seen.push(state),
+    autoCheck: () => input?.autoCheck?.() ?? true,
+    autoChecked: (state) => automatic.push(state),
   }
 
   const scope = Scope.makeUnsafe()
   scopes.push(scope)
-  const updater = await Effect.runPromise(make(dependencies).pipe(Scope.provide(scope)))
+
+  const program = Effect.all([make(dependencies), Effect.context<never>()]).pipe(Scope.provide(scope))
+
+  const [updater, context] = await Effect.runPromise(
+    input?.clock ? program.pipe(Effect.provide(TestClock.layer())) : program,
+  )
 
   return {
     calls,
     seen,
+    automatic,
     getReady: () => store.ready,
     state: updater.state,
     start: () => Effect.runPromise(updater.started),
@@ -110,6 +124,7 @@ async function setup(input?: {
     install: () => Effect.runPromise(updater.install),
     installFork: () => Effect.runFork(updater.install),
     close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
+    adjust: (duration: Duration.Input) => Effect.runPromiseWith(context)(TestClock.adjust(duration)),
   }
 }
 
@@ -252,6 +267,57 @@ describe("updater", () => {
 
     expect(app.calls).toEqual([...row.calls])
     expect(app.state()).toEqual(row.state)
+  })
+
+  test("skips the launch check when automatic checks are off, and still checks on request", async () => {
+    const app = await setup({ autoCheck: () => false })
+
+    await app.start()
+    expect(app.calls).toEqual([])
+    expect(app.state()).toEqual({ status: "idle" })
+
+    await app.check()
+    expect(app.calls).toEqual(["check", "download"])
+    expect(app.state()).toEqual({ status: "ready", version: "2.0.0" })
+  })
+
+  test("checks again every six hours", async () => {
+    const app = await setup({ checks: ["none"], clock: true })
+
+    await app.start()
+    await app.adjust("359 minutes")
+    await tick()
+    expect(app.calls).toEqual(["check"])
+
+    await app.adjust("1 minute")
+    await tick()
+    expect(app.calls).toEqual(["check", "check"])
+  })
+
+  test("reports what automatic checks found, and not manual ones", async () => {
+    const app = await setup({ checks: ["2.0.0", "3.0.0"] })
+
+    await app.start()
+    expect(app.automatic).toEqual([{ status: "ready", version: "2.0.0" }])
+
+    await app.check()
+    expect(app.automatic).toEqual([{ status: "ready", version: "2.0.0" }])
+  })
+
+  test("reads the automatic check setting before each periodic check", async () => {
+    const setting = { on: true }
+    const app = await setup({ checks: ["none"], clock: true, autoCheck: () => setting.on })
+
+    await app.start()
+    setting.on = false
+    await app.adjust("6 hours")
+    await tick()
+    expect(app.calls).toEqual(["check"])
+
+    setting.on = true
+    await app.adjust("6 hours")
+    await tick()
+    expect(app.calls).toEqual(["check", "check"])
   })
 
   test("offers an external installer without staging or preparing to restart", async () => {

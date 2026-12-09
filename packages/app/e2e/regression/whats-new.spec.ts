@@ -41,9 +41,9 @@ for (const row of [
   })
 }
 
-// FIXME(quiet): Quiet's Settings has no update check ("Check now" is gone, About lists the version only), so there is
-// no way to reject a check and read its failure. Restore this once Settings gets the button back, or delete it if
-// molly never checks for updates itself.
+// FIXME(quiet): Settings → About now has Updates with "Check now" (`updater/quiet.tsx`, desktop only), but this fixture
+// opens the old settings screen through `settings-wsl.html`. Point it at the Quiet About page in a desktop fixture and
+// restore it.
 test.fixme("a rejected update check shows one failure title without repeating it as a description", async ({ page }) => {
   await mockWorkspace(page, { name: "UpdateCheck", sessions: [] })
   await page.goto(

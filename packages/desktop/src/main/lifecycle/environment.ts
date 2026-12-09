@@ -56,7 +56,7 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
       OPENCODE_EXPERIMENTAL_ICON_DISCOVERY: "true",
       OPENCODE_EXPERIMENTAL_FILEWATCHER: "true",
       OPENCODE_CLIENT: "desktop",
-      // Molly has no update feed (`MOLLY_IDENTITY.autoUpdate` is false). The bundled CLI must not check upstream's.
+      // The app updates itself from `MOLLY_IDENTITY.updateFeed`; the bundled CLI must not check upstream's feed.
       OPENCODE_DISABLE_AUTOUPDATE: "1",
     })
     // The merged login-shell environment may carry its own XDG directories; Molly's server must keep its own.

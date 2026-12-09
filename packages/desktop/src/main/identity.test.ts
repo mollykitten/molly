@@ -92,7 +92,8 @@ test("molly never claims an OpenCode bundle id, user data directory or protocol"
   }
 
   expect(MOLLY_IDENTITY.scheme).not.toBe("opencode")
-  expect(MOLLY_IDENTITY.autoUpdate).toBe(false)
+  // The update feed is Molly's own releases, never upstream's.
+  expect(MOLLY_IDENTITY.updateFeed).toEqual({ provider: "github", owner: "mollykitten", repo: "molly" })
 })
 
 test("the packaged server gets its own directory name and leaves the user's XDG variables alone", () => {
@@ -124,7 +125,7 @@ test("the server's directory name is a plain name or opencode, the same rule as 
 })
 
 test("the service does not inherit the Claude Code or Claude Desktop session Molly was started from", () => {
-  const env: Record<string, string | undefined> = {
+  const env = {
     PATH: "/usr/bin",
     HOME: "/Users/me",
     CLAUDE_CONFIG_DIR: "/Users/me/.claude-work",
@@ -139,7 +140,7 @@ test("the service does not inherit the Claude Code or Claude Desktop session Mol
     CLAUDE_CODE_USE_BEDROCK: "1",
     ANTHROPIC_BASE_URL: "https://gateway.example",
     ANTHROPIC_API_KEY: "sk",
-  }
+  } satisfies Record<string, string | undefined>
 
   expect(dropHostSession(env).toSorted()).toEqual([
     "CLAUDECODE",

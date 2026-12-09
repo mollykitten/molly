@@ -3,6 +3,7 @@ import { promisify } from "node:util"
 import { app, autoUpdater } from "electron"
 import pkg from "electron-updater"
 import { Effect } from "effect"
+import { feedNotesText } from "./feed-notes"
 import type { Platform } from "./machine"
 
 const updateClient = pkg.autoUpdater
@@ -27,7 +28,7 @@ export const make = Effect.fn("Updater.platform")(function* (
     readonly onQuitPendingChanged?: () => void
   },
 ) {
-  const userAgent = `opencode/${channel === "prod" ? "latest" : channel}/${app.getVersion()}/desktop`
+  const userAgent = `molly/${channel === "prod" ? "latest" : channel}/${app.getVersion()}/desktop`
   const runFork = Effect.runForkWith(yield* Effect.context())
 
   const quitState = {
@@ -48,13 +49,16 @@ export const make = Effect.fn("Updater.platform")(function* (
     debug: (...args) => runFork(Effect.logDebug(...args)),
   }
   updateClient.channel = "latest"
+  // Setting `channel` turns allowDowngrade on; a release candidate would then move back to the latest stable release.
+  updateClient.allowDowngrade = false
   updateClient.requestHeaders = { "User-Agent": userAgent }
   updateClient.allowPrerelease = false
-  updateClient.allowDowngrade = true
   updateClient.autoDownload = false
   updateClient.autoInstallOnAppQuit = options.installOnQuit
   yield* Effect.logInfo("auto updater configured", {
+    buildChannel: channel,
     channel: updateClient.channel,
+    userAgent,
     allowPrerelease: updateClient.allowPrerelease,
     allowDowngrade: updateClient.allowDowngrade,
     autoInstallOnAppQuit: updateClient.autoInstallOnAppQuit,
@@ -270,7 +274,11 @@ export const make = Effect.fn("Updater.platform")(function* (
           )
         }
 
-        return { mode: "restart", version: result.updateInfo.version } as const
+        return {
+          mode: "restart",
+          version: result.updateInfo.version,
+          releaseNotes: feedNotesText(result.updateInfo.releaseNotes),
+        } as const
       },
       catch: (error) => error,
     }),
