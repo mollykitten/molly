@@ -393,7 +393,7 @@ test("Extensions after a key change lists no differences, says it cannot compare
   await page.getByRole("button", { name: "Review and approve", exact: true }).click()
 
   const review = page.locator('[data-quiet="integrityReview"]')
-  await expect(review.locator('[data-quiet="integrityReason"]')).toContainText("key it fingerprints servers with is not the one")
+  await expect(review.locator('[data-quiet="integrityReason"]')).toContainText("key Molly fingerprints servers with is not the one")
   await expect(review.locator('[data-quiet="integrityNoCompare"]')).toContainText("cannot compare")
   await expect(review).toContainText("npx @playwright/mcp@latest --token •••")
   await expect(review.locator('[data-quiet="integrityChange"]')).toHaveCount(0)

@@ -324,7 +324,6 @@ export const SessionImages = {
               project: sessionProject,
               sandbox: true,
               checks: "pending",
-              mode: "chat",
               inspector: false,
             }}
             nav={sessionNav}
