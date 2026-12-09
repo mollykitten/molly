@@ -630,11 +630,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktivni radni prostor se ne može izbrisati.",
   "settings.workspaces.delete.blocked.linked":
     "Povezane sesije će ostati, ali će njihov radni direktorij biti trajno uklonjen.",
-  "settings.workspaces.default.title": "Zadano okruženje",
-  "settings.workspaces.default.description": "Odaberite gdje počinju nove sesije",
-  "settings.workspaces.default.lastUsed": "Posljednje korišteno po projektu",
-  "settings.workspaces.default.local": "Lokalni imenik",
-  "settings.workspaces.default.new": "Novi radni prostor",
   "workspace.onboarding.title": "Izolirajte sesije s radnim prostorima",
   "workspace.onboarding.description": "Svaka dobija vlastitu radnu kopiju, tako da ništa ne ometa lokalni repozitorij",
   "session.summary.basedOn": "Zasnovano na {{branch}}",

@@ -10,7 +10,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { MollyProjects } from "@opencode/schema/molly-projects"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { Sandbox } from "@molly/plugin-sandbox/rpc"
 import { announcePermissionMode, onPermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
@@ -150,7 +150,7 @@ export function QuietSessionPanel(props: {
     return { name: current.name, branch: data.location.vcs.info({ directory: current.directory })?.branch.current }
   })
 
-  // The extra folders of a session that runs in an environment (the server records them for the sandbox).
+  // The extra folders a session got from its project's settings (the server records them for the sandbox).
   const serverSDK = useServerSDK()
 
   const [bound] = createResource(
@@ -161,7 +161,7 @@ export function QuietSessionPanel(props: {
     },
     (key) =>
       serverSDK.api
-        .rpc(MollyEnvironments.Definition)
+        .rpc(MollyProjects.Definition)
         .folders({ sessionID: key.id }, { location: { directory: key.directory } })
         .then((result) => result.folders)
         .catch((): readonly string[] => []),

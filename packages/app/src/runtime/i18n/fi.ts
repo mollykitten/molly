@@ -750,11 +750,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktiivista työtilaa ei voi poistaa.",
   "settings.workspaces.delete.blocked.linked":
     "Linkitetyt istunnot säilyvät, mutta niiden työhakemisto poistetaan pysyvästi.",
-  "settings.workspaces.default.title": "Oletusympäristö",
-  "settings.workspaces.default.description": "Valitse, missä uudet istunnot alkavat",
-  "settings.workspaces.default.lastUsed": "Viimeksi käytetty projektia kohti",
-  "settings.workspaces.default.local": "Paikallinen hakemisto",
-  "settings.workspaces.default.new": "Uusi työtila",
   "workspace.onboarding.title": "Eristä istunnot työtiloilla",
   "workspace.onboarding.description": "Jokainen saa oman checkoutin, joten mikään ei häiritse paikallista säilöäsi",
   "session.summary.basedOn": "Perustuu haaraan {{branch}}",

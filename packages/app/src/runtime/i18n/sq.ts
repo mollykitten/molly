@@ -533,11 +533,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Hapësira aktive e punës nuk mund të fshihet.",
   "settings.workspaces.delete.blocked.linked":
     "Sesionet e lidhura do të mbeten, por drejtoria e tyre e punës do të hiqet përgjithmonë.",
-  "settings.workspaces.default.title": "Mjedisi i parazgjedhur",
-  "settings.workspaces.default.description": "Zgjidhni ku të nisin sesionet e reja",
-  "settings.workspaces.default.lastUsed": "E përdorura së fundi për çdo projekt",
-  "settings.workspaces.default.local": "Drejtori lokale",
-  "settings.workspaces.default.new": "Hapësirë e re pune",
   "workspace.onboarding.title": "Izoloni sesionet me hapësira pune",
   "workspace.onboarding.description": "Secili ka checkout-in e vet, kështu që asgjë nuk ndërhyn me depon lokale",
   "session.summary.basedOn": "Bazuar në {{branch}}",

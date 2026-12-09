@@ -36,6 +36,8 @@ export type ElectronAPI = {
   takeDeepLinks(): Promise<string[]>
   isFirstLaunchOnboardingPending(): Promise<boolean>
   finishFirstLaunchOnboarding(createDefaultProject: boolean): Promise<string | null>
+  /** The first launch's default project folder, when it exists. */
+  defaultProjectDirectory(): Promise<string | null>
   checkAppExists(appName: string): Promise<boolean>
   resolveAppPath(appName: string): Promise<string | null>
   /** The namespaces the preload read before the page ran; `createDesktopStorage` serves each first read from it. */

@@ -15,7 +15,7 @@ import { Inline, OptionList, SettingsPage, Stack, Text } from "@molly/quiet-kit"
 import { ForgeIcon } from "@molly/quiet-kit/icons"
 
 // The places a person chooses from and the pull request's popover: the place chip with its popover (the kit's `Popover` panel
-// above the chip, the recent folders as an `OptionList` with hints, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
+// above the chip, the recent projects as an `OptionList` with hints, `ChoiceList` rows that choose on a click, fields, the list of bases), the git chip of the top bar with its
 // popover (no pull request, a pull request with checks and reviews, the confirmation before a merge), and the option list.
 // One popover is open per story where the story opens it; the place chip opens on a click. `?globals=theme:dark|light`.
 
@@ -28,49 +28,48 @@ export default {
 const BRANCHES = ["main", "dev", "release-2", "fix/vpn-timeout", "feature/split-tunnel", "chore/deps"]
 
 const RECENT = [
-  { id: "acme-kit", name: "acme-kit", hint: "~/dev/work/clients/acme-kit/acme-kit", clip: "start" as const },
-  { id: "fix-vpn", name: "fix-vpn", hint: "Worktree of acme-kit" },
-  { id: "ssl-pinning", name: "ssl-pinning", hint: "Worktree of acme-kit" },
+  { id: "acme-kit", name: "acme-kit", hint: "~/dev/work/clients/acme-kit/acme-kit · +2 folders · worktree", clip: "start" as const },
   { id: "molly", name: "molly", hint: "~/dev/molly", clip: "start" as const },
   { id: "acme-app", name: "acme-app", hint: "~/dev/work/acme-app", clip: "start" as const },
   { id: "acme-core", name: "acme-core", hint: "~/dev/acme-core", clip: "start" as const },
   { id: "acme-proxy", name: "acme-proxy", hint: "~/dev/vendor/acme-proxy", clip: "start" as const },
   { id: "dotfiles", name: "dotfiles", hint: "~/dotfiles", clip: "start" as const },
   { id: "notes", name: "notes", hint: "~/Documents/notes", clip: "start" as const },
+  { id: "kitten-infra", name: "kitten-infra", hint: "~/dev/kitten-infra", clip: "start" as const },
+  { id: "acme-docs", name: "acme-docs", hint: "~/dev/work/acme-docs", clip: "start" as const },
 ]
 
-function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: boolean; count?: number } = {}): QuietPlaceModel {
-  const [state, setState] = createStore<{ mode: QuietPlaceModel["mode"]; folder: string; newBranch: string; base?: string; existing: string; env: string }>({
+const EXTRA = ["~/dev/acme-core", "~/dev/vendor/acme-proxy"]
+
+function placeModel(overrides: Partial<QuietPlaceModel> & { withProject?: boolean; count?: number } = {}): QuietPlaceModel {
+  const [state, setState] = createStore<{ mode: QuietPlaceModel["mode"]; folder: string; newBranch: string; base?: string; existing: string; removed: string[] }>({
     mode: overrides.mode ?? "folder",
     folder: "acme-kit",
     newBranch: "",
     base: undefined,
     existing: "fix-vpn",
-    env: "",
+    removed: [],
   })
 
-  const environments = [
-    { id: "env-1", name: "acme-kit connect", hint: "acme-kit · Worktree · +2 folders" },
-    { id: "env-2", name: "acme-app", hint: "acme-app · Local" },
-  ]
-
   // `mode` only seeds the state: spreading it over the model would replace the getter with its start value.
-  const { withEnvironments, count = 4, mode: _start, ...rest } = overrides
+  const { withProject, count = 4, mode: _start, ...rest } = overrides
+
+  const kept = () => (withProject && state.folder === "acme-kit" ? EXTRA.filter((path) => !state.removed.includes(path)) : [])
 
   return {
     get label() {
       return Match.value(state.mode).pipe(
-        Match.when("environment", () => environments.find((row) => row.id === state.env)?.name ?? ""),
         Match.when("existing", () => state.existing),
         Match.orElse(() => state.folder),
       )
     },
     get tail() {
-      return Match.value(state.mode).pipe(
+      const place = Match.value(state.mode).pipe(
         Match.when("new", () => (state.newBranch.trim() ? state.newBranch.trim() : "new worktree")),
-        Match.when("environment", () => "acme-kit"),
         Match.orElse(() => "main"),
       )
+
+      return kept().length > 0 ? `${place} · +${kept().length} ${kept().length === 1 ? "folder" : "folders"}` : place
     },
     get mode() {
       return state.mode
@@ -78,11 +77,12 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
     copy: {
       title: "Where to work",
       trigger: "Where the session runs",
-      recent: "Recent folders",
-      search: "Search folders",
-      searchEmpty: "No folders found",
+      recent: "Projects",
+      search: "Search projects",
+      searchEmpty: "No projects found",
       browse: "Choose folder\u2026",
       worktree: "Worktree",
+      folder: "No worktree",
       fresh: "New worktree",
       existing: "Existing worktree",
       branchLabel: "Branch",
@@ -98,19 +98,9 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
       },
     },
     get recent() {
-      const here = Match.value(state.mode).pipe(
-        Match.when("folder", () => state.folder),
-        Match.when("existing", () => state.existing),
-        Match.orElse(() => undefined),
-      )
-
-      return RECENT.slice(0, count).map((row) => ({ ...row, selected: row.id === here }))
+      return RECENT.slice(0, count).map((row) => ({ ...row, selected: row.id === state.folder }))
     },
-    onRecent: (id) => {
-      const worktree = id === "fix-vpn" || id === "ssl-pinning"
-
-      setState(worktree ? { mode: "existing", existing: id, env: "" } : { mode: "folder", folder: id, env: "" })
-    },
+    onRecent: (id) => setState({ mode: "folder", folder: id, removed: [] }),
     onBrowse() {},
     get newBranch() {
       return state.newBranch
@@ -125,28 +115,30 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
       ]
     },
     runIn: true,
-    environments: withEnvironments
-      ? {
-          title: "Environments",
-          get rows() {
-            return environments.map((row) => ({ ...row, selected: row.id === state.env }))
-          },
-          onSelect: (id: string) => setState({ env: id, mode: "environment" }),
-          get summary() {
-            return state.env === "env-1" ? "acme-kit, acme-core (acme-kit-core), acme-proxy" : undefined
-          },
-          get hasWorktree() {
-            return state.env === "env-1"
-          },
-          get worktree() {
-            return state.env === "env-1" ? { label: "Worktree from dev", skipped: false, toggle: "Skip it", onToggle() {} } : undefined
-          },
-          save: { label: "Save current as environment\u2026", namePlaceholder: "Name", suggested: "acme-kit", confirm: "Save", cancel: "Cancel", busy: false, onSave() {} },
-          manage: { label: "Manage environments\u2026", onSelect() {} },
-        }
-      : undefined,
-    onNew: () => setState({ mode: "new", env: "" }),
-    onExisting: (id) => setState({ mode: "existing", existing: id, env: "" }),
+    get project() {
+      if (!withProject) return undefined
+      const extra = state.folder === "acme-kit" ? EXTRA : []
+
+      return {
+        foldersTitle: extra.length > 0 ? `+${extra.length} folders` : undefined,
+        folders: extra.map((path) => {
+          const keep = !state.removed.includes(path)
+
+          return {
+            path,
+            name: path.split("/").at(-1) ?? path,
+            kept: keep,
+            toggle: keep ? "Leave out" : "Include",
+            onToggle: () => setState("removed", keep ? [...state.removed, path] : state.removed.filter((item) => item !== path)),
+          }
+        }),
+        save: { label: "Save as project settings", busy: false, onSave() {} },
+        settings: { label: "Project settings\u2026", onOpen() {} },
+      }
+    },
+    onFolder: () => setState({ mode: "folder" }),
+    onNew: () => setState({ mode: "new" }),
+    onExisting: (id) => setState({ mode: "existing", existing: id }),
     onNewBranch: (name) => setState("newBranch", name),
     branches: async (search) => {
       await new Promise((done) => setTimeout(done, 200))
@@ -158,8 +150,8 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withEnvironments?: b
   }
 }
 
-function PlaceLab(props: { environments?: boolean; mode?: QuietPlaceModel["mode"]; low?: boolean; recent?: number }) {
-  const place = placeModel({ withEnvironments: props.environments, mode: props.mode, count: props.recent })
+function PlaceLab(props: { project?: boolean; mode?: QuietPlaceModel["mode"]; low?: boolean; recent?: number }) {
+  const place = placeModel({ withProject: props.project, mode: props.mode, count: props.recent })
 
   return (
     <DialogLabRuntime>
@@ -174,20 +166,20 @@ function PlaceLab(props: { environments?: boolean; mode?: QuietPlaceModel["mode"
   )
 }
 
-/** The place chip, closed. Click it: the popover opens above it with the recent folders, the worktree choices and the way to any folder. */
+/** The place chip, closed. Click it: the popover opens above it with the recent projects, the worktree choices and the way to any folder. */
 export const Place = { render: () => <PlaceLab /> }
 
-/** More recent folders than fit: the list asks for a search, and rows carry where they are. */
-export const PlaceManyFolders = { render: () => <PlaceLab recent={9} environments /> }
+/** More recent projects than fit: the list asks for a search, and rows carry where they are and what their settings add. */
+export const PlaceManyFolders = { render: () => <PlaceLab recent={9} project /> }
 
 /** With "New worktree" chosen: the branch field, the base and its list. */
 export const PlaceNewWorktree = { render: () => <PlaceLab mode="new" /> }
 
-/** With saved environments at the foot: each names its repository; choosing one shows its folders, the worktree line, the branch. */
-export const PlaceEnvironments = { render: () => <PlaceLab environments /> }
+/** A project with extra folders: each can be left out for this session; the settings can be saved or opened. */
+export const PlaceProject = { render: () => <PlaceLab project /> }
 
 /** A chip low in a short window: the popover scrolls inside the room above it. */
-export const PlaceLow = { render: () => <PlaceLab environments mode="new" low /> }
+export const PlaceLow = { render: () => <PlaceLab project mode="new" low /> }
 
 // ---- the git chip ----
 

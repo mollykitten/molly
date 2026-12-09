@@ -561,11 +561,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "មិនអាចលុបកន្លែងធ្វើការសកម្មបានទេ។",
   "settings.workspaces.delete.blocked.linked":
     "សម័យដែលបានភ្ជាប់នឹងនៅតែមាន ប៉ុន្តែថតការងាររបស់វានឹងត្រូវបានលុបជាអចិន្ត្រៃយ៍។",
-  "settings.workspaces.default.title": "បរិស្ថានលំនាំដើម",
-  "settings.workspaces.default.description": "ជ្រើសកន្លែងដែលសម័យថ្មីចាប់ផ្តើម",
-  "settings.workspaces.default.lastUsed": "បានប្រើចុងក្រោយតាមគម្រោង",
-  "settings.workspaces.default.local": "ថតមូលដ្ឋាន",
-  "settings.workspaces.default.new": "កន្លែងធ្វើការថ្មី",
   "workspace.onboarding.title": "ញែកសម័យដោយប្រើកន្លែងធ្វើការ",
   "workspace.onboarding.description": "នីមួយៗមាន checkout ផ្ទាល់ខ្លួន ដូច្នេះមិនរំខានឃ្លាំងមូលដ្ឋានរបស់អ្នកទេ",
   "session.summary.basedOn": "ផ្អែកលើ {{branch}}",

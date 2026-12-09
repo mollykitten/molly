@@ -773,11 +773,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Der aktive Arbeitsbereich kann nicht gelöscht werden.",
   "settings.workspaces.delete.blocked.linked":
     "Verknüpfte Sitzungen bleiben bestehen, ihr Arbeitsverzeichnis wird jedoch dauerhaft entfernt.",
-  "settings.workspaces.default.title": "Standardumgebung",
-  "settings.workspaces.default.description": "Wählen Sie, wo neue Sitzungen beginnen",
-  "settings.workspaces.default.lastUsed": "Zuletzt pro Projekt verwendet",
-  "settings.workspaces.default.local": "Lokales Verzeichnis",
-  "settings.workspaces.default.new": "Neuer Arbeitsbereich",
   "workspace.onboarding.title": "Isolieren Sie Sitzungen mit Arbeitsbereichen",
   "workspace.onboarding.description":
     "Jeder erhält seinen eigenen Checkout, sodass Ihr lokales Repository nicht beeinträchtigt wird",

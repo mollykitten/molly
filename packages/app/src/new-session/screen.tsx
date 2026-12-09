@@ -4,16 +4,21 @@ import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createResource, createSignal, on, untrack } from "solid-js"
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { sameDirectory } from "@opencode/util/path"
+import { MollyProjects } from "@opencode/schema/molly-projects"
 import { useServerSDK } from "@/runtime/server/client"
+import { useData } from "@/runtime/server/current"
+import { useLanguage } from "@/runtime/i18n/language"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { chosen, withoutWorktrees } from "@/quiet/environments/picker"
-import { choiceOf, choose, skipsWorktrees, skipWorktrees } from "@/quiet/environments/choice"
+import { modelOf, settingsOf, wantsWorktree } from "@/quiet/projects/picker"
+import { markWorktreeApplied, removedFolders, toggleFolder, worktreeApplied } from "@/quiet/projects/draft"
+import { projectsClient } from "@/quiet/projects/client"
+import { announceMigration } from "@/quiet/projects/migration"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
 import { NewSessionView } from "./view"
-import { failure } from "@/quiet/environments/deps"
+import { failure } from "@/quiet/projects/deps"
 import { createNewSessionWorkspaceController } from "./workspace/controller"
 import { useNewSessionCommands } from "./commands"
 import { createDraftMcpControls } from "./mcp"
@@ -41,26 +46,38 @@ export default function NewSessionPage(props: { draftId: string }) {
 
   const [newBranch, setNewBranch] = createSignal("")
 
-  // The saved environments, when the server answers for them (a server without them hides the picker, nothing else).
+  // The project settings, when the server answers for them (a server without them hides that part of the popover, nothing else).
   const serverSDK = useServerSDK()
   const folder = useWorkspaceLocation()
+  const data = useData()
+  const language = useLanguage()
 
-  const [environments, { refetch: reloadEnvironments }] = createResource(
+  const [projects, { refetch: reloadProjects }] = createResource(
     () => folder().directory,
     (directory) =>
       serverSDK.api
-        .rpc(MollyEnvironments.Definition)
+        .rpc(MollyProjects.Definition)
         .list({}, { location: { directory } })
         .catch(() => undefined),
   )
 
-  const environment = () => {
-    const list = environments.latest
-    const picked = chosen(list, choiceOf(props.draftId))
-    const current = picked && skipsWorktrees(props.draftId) ? withoutWorktrees(picked) : picked
+  // Read only once it has answered: the start screen shows without the project part until then, never a Suspense blank.
+  const list = () => (projects.state === "ready" || projects.state === "refreshing" ? projects.latest : undefined)
 
-    return current && list ? { environment: current, prefix: list.branchPrefix } : undefined
+  const projectID = () => data.location.info({ directory: folder().directory })?.project.id
+
+  const projectStart = () => {
+    const current = list()
+    const id = projectID()
+
+    return current ? { settings: settingsOf(current, id), removed: id ? removedFolders(props.draftId, id) : [], prefix: current.branchPrefix } : undefined
   }
+
+  createEffect(() => {
+    const current = list()
+
+    if (current) announceMigration(current, projectsClient(serverSDK.api, untrack(() => folder().directory)), language)
+  })
 
   const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
 
@@ -76,7 +93,12 @@ export default function NewSessionPage(props: { draftId: string }) {
     root: workspace.project.root,
     branch: workspace.bar.branch,
     newBranch,
-    environment,
+    project: projectStart,
+    projectModel: () => {
+      const current = list()
+
+      return current ? modelOf(current, projectID()) : undefined
+    },
     submitted: workspace.selection.remember,
     mcp,
     start,
@@ -91,19 +113,41 @@ export default function NewSessionPage(props: { draftId: string }) {
   const [placeAsked, setPlaceAsked] = createSignal(false)
   const openPlace = () => setPlaceAsked(true)
 
+  // The project's worktree default goes on the draft once for each project it lands in: a new worktree when the settings
+  // (or the defaults) ask for one, the folder itself otherwise. A worktree that exists (the last place's, or one picked)
+  // stays, and so does whatever the person chooses afterwards.
+  createEffect(() => {
+    const id = projectID()
+    const current = list()
+    const tab = draftTab()
+
+    if (!id || !current || !tab || !workspace.bar.visible()) return
+
+    untrack(() => {
+      if (worktreeApplied(props.draftId, id)) return
+      markWorktreeApplied(props.draftId, id)
+      const selected = tab.worktree
+
+      if (selected && selected !== "main" && selected !== "create" && !sameDirectory(selected, tab.directory)) return
+
+      if (wantsWorktree(current, id)) tabs.updateDraft(props.draftId, { worktree: "create", branch: settingsOf(current, id)?.branch })
+      else if (selected === "create") tabs.updateDraft(props.draftId, { worktree: "main", branch: undefined })
+    })
+  })
+
   // The place this draft is in becomes the last place: `/` and New session open the next draft there. A draft the
   // fallback opened (the last place's server was not ready) keeps that place until the user moves it.
   createEffect(() => {
     const tab = draftTab()
 
     if (!tab) return
-    const environment = choiceOf(props.draftId)
+    const id = projectID()
 
     const place = {
       server: tab.server,
       directory: tab.directory,
       worktree: keptWorktree(workspace.selection.value()),
-      environment: environment === "local" ? undefined : environment,
+      projectID: id,
     }
 
     if (keepsFallback(props.draftId, place)) return
@@ -175,20 +219,29 @@ export default function NewSessionPage(props: { draftId: string }) {
           openRequest={{ pending: placeAsked, take: () => setPlaceAsked(false) }}
           newBranch={newBranch}
           setNewBranch={setNewBranch}
-          environment={{
-            list: () => environments.latest,
-            selected: () => choiceOf(props.draftId),
-            select: (id) => choose(props.draftId, id),
-            withoutWorktrees: () => skipsWorktrees(props.draftId),
-            setWithoutWorktrees: (skip) => skipWorktrees(props.draftId, skip),
-            reload: () => void reloadEnvironments(),
-            save: async (input) => {
-              const saved = await serverSDK.api
-                .rpc(MollyEnvironments.Definition)
-                .save({ environment: input }, { location: { directory: folder().directory } })
-                .catch((error: unknown) => Promise.reject(new Error(failure(error))))
-              await reloadEnvironments()
-              choose(props.draftId, saved.id)
+          settings={{
+            list,
+            projectID,
+            removed: () => {
+              const id = projectID()
+
+              return id ? removedFolders(props.draftId, id) : []
+            },
+            toggle: (path) => {
+              const id = projectID()
+
+              if (id) toggleFolder(props.draftId, id, path)
+            },
+            reload: () => void reloadProjects(),
+            save: async (settings) => {
+              const id = projectID()
+
+              if (!id) return
+              await serverSDK.api
+                .rpc(MollyProjects.Definition)
+                .save({ projectID: id, settings }, { location: { directory: folder().directory } })
+                .catch((error: Parameters<typeof failure>[0]) => Promise.reject(new Error(failure(error))))
+              await reloadProjects()
             },
           }}
         />

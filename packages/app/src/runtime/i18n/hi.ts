@@ -568,11 +568,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "सक्रिय वर्कस्पेस हटाया नहीं जा सकता।",
   "settings.workspaces.delete.blocked.linked":
     "जुड़े सेशन बने रहेंगे, लेकिन उनकी कार्यशील निर्देशिका स्थायी रूप से हटा दी जाएगी।",
-  "settings.workspaces.default.title": "डिफ़ॉल्ट परिवेश",
-  "settings.workspaces.default.description": "चुनें कि नए सेशन कहाँ शुरू हों",
-  "settings.workspaces.default.lastUsed": "हर प्रोजेक्ट में अंतिम बार उपयोग किया गया",
-  "settings.workspaces.default.local": "स्थानीय निर्देशिका",
-  "settings.workspaces.default.new": "नया वर्कस्पेस",
   "workspace.onboarding.title": "वर्कस्पेस से सेशन अलग रखें",
   "workspace.onboarding.description":
     "हर सेशन को अपना चेकआउट मिलता है, इसलिए आपकी स्थानीय रिपॉजिटरी में कोई हस्तक्षेप नहीं होता",

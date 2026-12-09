@@ -532,11 +532,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Virkna workspace kann ikki strikast.",
   "settings.workspaces.delete.blocked.linked":
     "Knýttar setur verða varðveittar, men arbeiðsmappan hjá teimum verður strikað fyri altíð.",
-  "settings.workspaces.default.title": "Forsett umhvørvi",
-  "settings.workspaces.default.description": "Vel, hvar nýggjar setur byrja",
-  "settings.workspaces.default.lastUsed": "Seinast brúkt fyri hvørja verkætlan",
-  "settings.workspaces.default.local": "Lokal mappa",
-  "settings.workspaces.default.new": "Nýtt workspace",
   "workspace.onboarding.title": "Avbyrg setur við workspaces",
   "workspace.onboarding.description": "Hvør seta fær sítt egna checkout, so einki órógvar lokalu goymsluna",
   "session.summary.basedOn": "Grundað á {{branch}}",

@@ -5,7 +5,7 @@ import { SettingsServerDataScope } from "@/settings/server-scope"
 import { useSettingsSurface } from "@/settings/surface"
 import { EmptyState, SettingsPage } from "@molly/quiet-kit"
 import { createClaudeImportData } from "./data"
-import { closeClaudeImport } from "./open"
+import { claudeImportTab, closeClaudeImport } from "./open"
 import { QuietClaudeImport } from "./panel"
 
 function Status() {
@@ -21,7 +21,7 @@ function Status() {
 function ClaudeImportBody() {
   const data = createClaudeImportData()
 
-  return <QuietClaudeImport {...data} onClose={closeClaudeImport} />
+  return <QuietClaudeImport {...data} initialTab={claudeImportTab()} onClose={closeClaudeImport} />
 }
 
 /**

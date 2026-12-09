@@ -578,7 +578,7 @@ export function createEngine(deps: Deps) {
     return boundaryHarnessPaths({ env, home, data })
   }
 
-  /** The extra folders of the session's environment, as the server recorded them; none outside one. */
+  /** The extra folders of the session's project, as the server recorded them; none when it has none. */
   const extraRoots = (sessionID: string | undefined) =>
     sessionID === undefined ? [] : readSessionFolders({ sessionID, env, home }).folders
 
@@ -822,7 +822,7 @@ export function createEngine(deps: Deps) {
         if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
       }
       try {
-        // An environment's extra folders are writable like the worktree, with the same protections around each of them.
+        // A project's extra folders are writable like the worktree, with the same protections around each of them.
         const sessionID = owner?.sessionID ?? invocation.sessionID
         // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
         // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").

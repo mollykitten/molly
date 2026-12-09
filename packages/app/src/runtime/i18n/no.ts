@@ -815,11 +815,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Det aktive arbeidsområdet kan ikke slettes.",
   "settings.workspaces.delete.blocked.linked":
     "Koblede økter forblir, men arbeidskatalogen deres vil bli permanent fjernet.",
-  "settings.workspaces.default.title": "Standard miljø",
-  "settings.workspaces.default.description": "Velg hvor nye økter starter",
-  "settings.workspaces.default.lastUsed": "Sist brukt per prosjekt",
-  "settings.workspaces.default.local": "Lokal katalog",
-  "settings.workspaces.default.new": "Ny arbeidsplass",
   "workspace.onboarding.title": "Isoler økter med arbeidsområder",
   "workspace.onboarding.description": "Hver får sin egen checkout, slik at ingenting forstyrrer det lokale depotet",
   "session.summary.basedOn": "Basert på {{branch}}",

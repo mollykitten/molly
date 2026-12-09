@@ -1,8 +1,8 @@
-// A sub-session takes its parent's environment, on the REAL app, server and sandbox, on temporary git repositories. A saved
-// environment (a main folder with a worktree, one extra repository with its own worktree, one extra plain folder) starts a
+// A sub-session takes its parent's folders, on the REAL app, server and sandbox, on temporary git repositories. A project
+// with settings (a main folder with a worktree, one extra repository with its own worktree, one extra plain folder) starts a
 // real session through the UI; a scripted model then makes that session call `session_start`. The sub-session must get a
-// worktree of its own for the extra repository and nothing of the plain folder, be bound to those worktrees only, show the
-// environment in the Inspector, and take every worktree back through its own archive dialog.
+// worktree of its own for the extra repository and nothing of the plain folder, be bound to those worktrees only, show its
+// project in the Inspector, and take every worktree back through its own archive dialog.
 //
 // The app has to run under an isolated home (`script/molly-smoke-launch.sh <root> --app <Molly Beta.app>` with
 // OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT), with the mock model as its provider and onboarding done; see the header of
@@ -79,24 +79,21 @@ const mock = spawn("node", [join(here, "../../../script/molly-mock-model.mjs"), 
 })
 process.on("exit", () => mock.kill())
 
-// 3. The environment, saved through the server's RPC (what the Settings page does).
+// 3. The project's settings, saved through the server's RPC (what the Settings page does).
 const rpc = (method, input) =>
-  call("POST", `/api/rpc/molly.environments/${method}?location%5Bdirectory%5D=${encodeURIComponent(main)}`, { input })
-await call("POST", "/api/session", { title: `Anchor ${tag}`, location: { directory: main } })
+  call("POST", `/api/rpc/molly.projects/${method}?location%5Bdirectory%5D=${encodeURIComponent(main)}`, { input })
+const anchor = (await call("POST", "/api/session", { title: `Anchor ${tag}`, location: { directory: main } })).body
 let ready = false
 for (let tries = 0; tries < 30 && !ready; tries++) {
   ready = (await rpc("list", {}).then(() => true, () => false)) || (await new Promise((resolve) => setTimeout(() => resolve(false), 1000)))
 }
 const saved = (
   await rpc("save", {
-    environment: {
-      name: NAME,
-      target: { kind: "local", cwd: main, additionalFolders: [core, box], folderSettings: { [core]: { worktree: true, branch: "main" } } },
-      settings: { worktree: true, branch: "main" },
-    },
+    projectID: anchor.projectID,
+    settings: { additionalFolders: [core, box], folderSettings: { [core]: { worktree: true, branch: "main" } }, worktree: true, branch: "main" },
   })
 ).body.output
-expect(!!saved?.id, `the environment is saved (${NAME})`)
+expect(saved?.projectID === anchor.projectID, `the project settings are saved (${NAME})`)
 
 const browser = await chromium.connectOverCDP(process.env.CDP ?? "http://127.0.0.1:19477")
 const page = browser.contexts()[0].pages()[0]
@@ -118,14 +115,12 @@ const reload = async (scheme) => {
   }
 }
 
-// 4. Start the parent in the environment through the UI and ask for a worker.
+// 4. Start the parent in the project through the UI and ask for a worker.
 await reload("dark")
 await page.getByRole("button", { name: "New session" }).first().click()
 await page.waitForTimeout(1500)
 await page.locator('[data-quiet="sidebar"]').getByText(main.split("/").at(-1), { exact: true }).first().click()
 await page.waitForTimeout(2500)
-await page.locator('[data-action="prompt-worktree"]').click()
-await page.locator(`[data-quiet="env-row"][data-env="${saved.id}"]`).click()
 await page.locator('[data-component="composer-editor"]').click()
 await page.keyboard.type("Start a worker for the docs")
 await page.locator('[data-action="composer-submit"]').click()
@@ -160,7 +155,6 @@ if (child && parent) {
   expect(git(treeMain, "symbolic-ref", "--short", "HEAD") === link.branch, `the child's main worktree is on ${link.branch}`)
   const copied = link.environment?.folders?.find((item) => item.own)
   expect(!!copied && git(realpathSync(copied.directory), "symbolic-ref", "--short", "HEAD") === link.branch, "the extra repository got a worktree on the same branch")
-  expect(link.environment?.name === NAME, `the link names the parent's environment (${link.environment?.name})`)
   expect(link.environment?.skipped?.length === 1, "the plain folder is recorded as not copied")
   const recorded = child.metadata?.["molly.worktrees"] ?? []
   expect(recorded.length === 2, `both worktrees are recorded for the archive dialog (${recorded.length})`)
@@ -175,7 +169,7 @@ if (child && parent) {
   await page.locator('[data-quiet="folders"]').waitFor({ timeout: 30000 })
   const text = await page.locator('[data-quiet="inspector"]').innerText().catch(() => page.locator("body").innerText())
   expect(/Started by/.test(text), "the Inspector says who started the sub-session")
-  expect(text.includes(NAME), "and names the environment")
+  expect(text.includes(main.split("/").at(-1)), "and names the project")
   expect(/Worktrees\s+Its own/.test(text.replace(/\n+/g, " ")), "and says its worktrees are its own")
   expect(/Not copied, not a git repository/.test(text), "and says which folder was not copied")
   const names = await page.locator('[data-quiet="folders"] [data-state]').allInnerTexts()

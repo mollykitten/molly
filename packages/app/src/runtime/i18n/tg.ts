@@ -565,11 +565,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Фазои кории фаъолро нест кардан мумкин нест.",
   "settings.workspaces.delete.blocked.linked":
     "Сессияҳои пайваст боқӣ мемонанд, аммо феҳристи кории онҳо ба таври доимӣ нест карда мешавад.",
-  "settings.workspaces.default.title": "Муҳити пешфарз",
-  "settings.workspaces.default.description": "Интихоб кунед, ки сессияҳои нав дар куҷо оғоз шаванд",
-  "settings.workspaces.default.lastUsed": "Охирин истифодашуда барои ҳар лоиҳа",
-  "settings.workspaces.default.local": "Феҳристи маҳаллӣ",
-  "settings.workspaces.default.new": "Фазои кории нав",
   "workspace.onboarding.title": "Сессияҳоро бо фазоҳои корӣ ҷудо кунед",
   "workspace.onboarding.description":
     "Ҳар кадом checkout-и худро дорад, бинобар ин ҳеҷ чиз ба анбори маҳаллии шумо халал намерасонад",

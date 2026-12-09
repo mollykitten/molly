@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations" | "inbox"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "usage" | "environments" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "usage" | "projects" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 /**
  * What a session's dot says, the first that is true: it asks the user (`waiting`), it failed (`failed`), it works (`working`,
@@ -260,7 +260,7 @@ export type QuietTopbarModel =
       place?: { name: string; branch?: string }
       /** The branch and pull request of the session: a chip with a popover, built once by the session screen. Replaces `place`. */
       git?: JSX.Element
-      /** The extra folders of the session's environment: how many, and their names for the tooltip. */
+      /** The extra folders the session got from its project's settings: how many, and their names for the tooltip. */
       folders?: { count: number; names: string }
       sandbox: boolean
       checks: QuietChecks

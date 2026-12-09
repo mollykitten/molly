@@ -5,7 +5,7 @@
 //   CDP=http://127.0.0.1:19333 node quiet-fidelity/real-settings-grid.mjs     (start the app as README.md says)
 //   OUT=<dir>  also writes a picture of every page in every theme.
 //
-// Pages whose data comes from the server (Safety, Bench, Models, Extensions, Providers, Environments) are measured as the
+// Pages whose data comes from the server (Safety, Bench, Models, Extensions, Providers, Projects) are measured as the
 // server answers; a page that shows only its loading or error line has no blocks to measure and fails the check on purpose.
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -25,7 +25,7 @@ const expect = (ok, message) => {
   if (!ok) failures.push(message)
 }
 
-const PAGES = ["Appearance", "Models", "Usage", "Environments", "Providers", "Extensions", "Shortcuts", "Safety", "Bench", "About"]
+const PAGES = ["Appearance", "Models", "Usage", "Projects", "Providers", "Extensions", "Shortcuts", "Safety", "Bench", "About"]
 const TOLERANCE = 1
 
 const reload = async (scheme) => {

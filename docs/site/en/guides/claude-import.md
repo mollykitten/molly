@@ -24,7 +24,7 @@ Every item is a copy that lives in Molly's own folder, `~/.molly`.
 | `~/.claude/skills/` and the skills of plugins you turned on | Skills, copied whole. |
 | Global MCP servers from `~/.claude.json` and Claude Desktop | MCP servers for all projects. |
 | MCP servers of a single project | The project's `opencode.json`. Molly asks for your approval when that project opens. |
-| Claude Desktop session presets | The **Presets** tab in **Settings → Environments**. |
+| Claude Desktop session presets | The settings of the project the preset's folder belongs to, replacing what it had. **Settings → Projects** has the same import as **Import presets from Claude**. |
 
 A server that holds a secret is not written into a project file. Secrets inside MCP items stay hidden on screen: you see only the variable names.
 

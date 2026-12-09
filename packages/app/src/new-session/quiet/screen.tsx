@@ -12,7 +12,7 @@ import { QuietHome, type QuietQuickAction } from "./home"
 /** The start screen on real data: the real composer in the Quiet card, the place chip in its toolbar. */
 export function QuietNewSession(props: {
   composer: ComposerModel
-  /** The place chip (folder, worktree or environment); rendered first in the composer's toolbar. */
+  /** The place chip (project, folder or worktree); rendered first in the composer's toolbar. */
   location: () => JSX.Element
   quickActions?: readonly QuietQuickAction[]
   /** Replaces the status line's parts (fixtures). */

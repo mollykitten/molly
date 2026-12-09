@@ -17,7 +17,7 @@ export default {
   "team.ready": "Готова",
   "team.failed": "Сбой",
   "team.unavailable": "Нет модели",
-  // folders of an environment (molly)
+  // the extra folders from a project's settings (molly)
   "folders.title": "Папки",
   "folders.main": "main",
   "repos.title": "Репозитории",
@@ -33,7 +33,7 @@ export default {
   "linked.title": "Связанные сессии",
   "linked.parent": "Запущена из",
   "linked.empty": "Нет связанных сессий",
-  "linked.environment": "Окружение",
+  "linked.project": "Проект",
   "linked.worktrees": "Worktree",
   "linked.worktrees.own": "Свои",
   "linked.worktrees.shared": "Родителя",

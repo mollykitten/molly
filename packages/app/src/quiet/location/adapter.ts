@@ -3,13 +3,15 @@ import type { PromptProject } from "@/new-session/project/selector"
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { checkBranchName, directoryLabel, type BranchNameProblem } from "@/new-session/workspace/plan"
 import { createMemo, createSignal } from "solid-js"
-import type { MollyEnvironments } from "@opencode/schema/molly-environments"
-import { chosen, fromDraft, rows, suggestedName, worktreeLine } from "@/quiet/environments/picker"
-import { failure } from "@/quiet/environments/deps"
-import type { QuietEnvironmentsModel, QuietPlaceMode, QuietPlaceModel } from "./model"
-import { folderName, foldersLine, projectName, recentPlaces, repoOf } from "./places"
+import type { List, ProjectSettings } from "@/quiet/projects/client"
+import { badges, draftSettings, keptFolders, settingsOf } from "@/quiet/projects/picker"
+import { failure } from "@/quiet/projects/deps"
+import type { QuietPlaceMode, QuietPlaceModel, QuietProjectModel } from "./model"
+import { folderName, projectName, recentPlaces } from "./places"
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
+
+type Plural = (key: string, count: number) => string
 
 /** The reason `typed` is not a branch name, or nothing while it is empty (the name then comes from the task) or fine. */
 export function branchProblem(typed: string): BranchNameProblem | undefined {
@@ -19,10 +21,10 @@ export function branchProblem(typed: string): BranchNameProblem | undefined {
   return checked.ok ? undefined : checked.reason
 }
 
-/** What the place chip reads and changes of the new-session workspace controller. */
 /** An ask to open the place popover: `pending` until the popover `take`s it. */
 export type OpenRequest = { pending: () => boolean; take: () => void }
 
+/** What the place chip reads and changes of the new-session workspace controller. */
 export type PlaceWorkspace = {
   selection: Pick<NewSessionWorkspaceController["selection"], "value" | "set" | "picked" | "branch">
   project: Pick<NewSessionWorkspaceController["project"], "root" | "workspaces">
@@ -33,7 +35,7 @@ export type PlaceWorkspace = {
 export type QuietPlaceInput = {
   /** The project the draft is in; absent before there is any. */
   project?: PromptProject
-  /** Every project this client can start in, used first, then by recent activity. */
+  /** Every project this client can start in. */
   projects: () => readonly PromptProject[]
   /** The draft's server, when several are listed (the projects then carry theirs). */
   server?: string
@@ -44,6 +46,8 @@ export type QuietPlaceInput = {
   newBranch: () => string
   setNewBranch: (name: string) => void
   t: Translate
+  /** Count-sensitive copy (`language.plural`). */
+  plural: Plural
   /** Moves the draft to a folder of a project; `workspace` is "main" or the folder the session runs in. */
   moveTo: (directory: string, server: string | undefined, workspace: string) => void
   /** Opens the system's folder dialog. */
@@ -53,19 +57,17 @@ export type QuietPlaceInput = {
   onDone: () => void
   /** A pending ask for the popover from the project search key, taken once the popover opens. */
   openRequest?: OpenRequest
-  /** The saved environments, when the server answers for them. */
-  environment?: {
-    list: () => MollyEnvironments.List | undefined
-    /** The id of the chosen one, or `local` for none. */
-    selected: () => string
-    select: (id: string) => void
-    /** The worktrees of the chosen environment are skipped for this session only. */
-    withoutWorktrees: () => boolean
-    setWithoutWorktrees: (skip: boolean) => void
+  /** The project settings, when the server answers for them. */
+  settings?: {
+    list: () => List | undefined
+    /** The extra folders the draft leaves out of its project's. */
+    removed: () => readonly string[]
+    toggle: (path: string) => void
     reload: () => void
-    /** Saves an environment and chooses it. Rejects with the server's own words. */
-    save: (input: MollyEnvironments.EnvironmentInput) => Promise<void>
-    manage: () => void
+    /** Saves the draft's project's settings. Rejects with the server's own words. */
+    save: (settings: ProjectSettings) => Promise<void>
+    /** Opens Settings → Projects on the draft's project. */
+    open: () => void
   }
 }
 
@@ -75,12 +77,7 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
   const value = () => workspace.selection.value()
   const isWorktree = (directory: string) => workspace.project.workspaces().some((item) => sameDirectory(item, directory))
 
-  const env = input.environment
-  const active = () => (env ? chosen(env.list(), env.selected()) : undefined)
-
   const mode = (): QuietPlaceMode => {
-    if (active()) return "environment"
-
     if (!input.project) return "none"
     const current = value()
 
@@ -91,132 +88,87 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
     return isWorktree(current) ? "existing" : "folder"
   }
 
-  // The folder the session runs in, for the recent list's mark: the checkout, a folder inside it, or a worktree.
-  const place = () => {
-    const current = value()
+  const settingsFor = (project: PromptProject) => settingsOf(input.settings?.list(), project.id)
 
-    if (mode() === "folder") return current === "main" ? workspace.project.root() : current
-
-    if (mode() === "existing") return current
-
-    return undefined
-  }
-
-  const repo = (path: string) => {
-    const owner = repoOf(path, input.projects())
-
-    return owner ? projectName(owner) : undefined
-  }
+  const marks = (project: PromptProject) =>
+    badges(settingsFor(project), {
+      worktree: t("quiet.projects.badge.worktree"),
+      folders: (count) => input.plural("quiet.projects.badge.folders", count),
+    })
 
   const recent = createMemo(() =>
     recentPlaces({
       projects: input.projects(),
-      current: place() !== undefined ? { server: input.server, directory: place()! } : undefined,
-      worktreeOf: (name) => t("quiet.place.worktreeOf", { repo: name }),
+      current: input.project ? { server: input.server, directory: input.project.worktree } : undefined,
+      marks,
     }),
   )
+
+  const current = () => (input.project ? settingsFor(input.project) : undefined)
+  const kept = () => keptFolders(current(), input.settings?.removed() ?? [])
 
   const [saving, setSaving] = createSignal(false)
   const [saveError, setSaveError] = createSignal<string>()
 
-  const labels = () => ({
-    worktree: t("quiet.env.hint.worktree"),
-    local: t("quiet.env.hint.local"),
-    folders: (count: number) => t(count === 1 ? "quiet.env.folders.one" : "quiet.env.folders.many", { count }),
+  const project = (settings: NonNullable<QuietPlaceInput["settings"]>): QuietProjectModel => ({
+    get foldersTitle() {
+      const count = current()?.additionalFolders.length ?? 0
+
+      return count > 0 ? input.plural("quiet.projects.badge.folders", count) : undefined
+    },
+    get folders() {
+      return (current()?.additionalFolders ?? []).map((path) => {
+        const keep = kept().some((item) => sameDirectory(item, path))
+
+        return {
+          path,
+          name: folderName(path),
+          kept: keep,
+          toggle: keep ? t("quiet.projects.place.leaveOut") : t("quiet.projects.place.include"),
+          onToggle: () => settings.toggle(path),
+        }
+      })
+    },
+    save: {
+      label: t("quiet.projects.place.save"),
+      get busy() {
+        return saving()
+      },
+      get error() {
+        return saveError()
+      },
+      onSave: () => {
+        setSaving(true)
+        setSaveError(undefined)
+        void settings
+          .save(draftSettings({ current: current(), kept: kept(), worktree: value() === "create", base: workspace.selection.picked() }))
+          .catch((error: Parameters<typeof failure>[0]) => setSaveError(failure(error)))
+          .finally(() => setSaving(false))
+      },
+    },
+    settings: { label: t("quiet.projects.place.settings"), onOpen: settings.open },
+    onOpen: settings.reload,
   })
 
-  const environments: QuietEnvironmentsModel | undefined = env
-    ? {
-        title: t("quiet.env.title"),
-        get rows() {
-          return rows({ list: env.list(), selected: env.selected(), labels: labels(), repo })
-        },
-        onSelect: env.select,
-        get summary() {
-          const current = active()
-
-          return current ? foldersLine(current.target, repo) : undefined
-        },
-        get hasWorktree() {
-          const current = active()
-
-          return (
-            !!current &&
-            !env.withoutWorktrees() &&
-            (current.settings.worktree || Object.values(current.target.folderSettings).some((item) => item.worktree === true))
-          )
-        },
-        get worktree() {
-          const current = active()
-
-          const line = current
-            ? worktreeLine(current, {
-                from: (base) => t("quiet.env.worktree.from", { base }),
-                current: t("quiet.env.worktree.current"),
-                extras: t("quiet.env.worktree.extras"),
-              })
-            : undefined
-
-          if (!line) return undefined
-          const skipped = env.withoutWorktrees()
-
-          return {
-            label: skipped ? t("quiet.env.worktree.skipped") : line,
-            skipped,
-            toggle: skipped ? t("quiet.env.worktree.use") : t("quiet.env.worktree.skip"),
-            onToggle: () => env.setWithoutWorktrees(!skipped),
-          }
-        },
-        save: {
-          label: t("quiet.env.save"),
-          namePlaceholder: t("quiet.env.save.name"),
-          get suggested() {
-            return suggestedName(place() ?? input.directory(), env.list())
-          },
-          confirm: t("quiet.env.save.confirm"),
-          cancel: t("quiet.env.save.cancel"),
-          get busy() {
-            return saving()
-          },
-          get error() {
-            return saveError()
-          },
-          onSave: (name) => {
-            setSaving(true)
-            setSaveError(undefined)
-            void env
-              .save(
-                fromDraft({
-                  name,
-                  cwd: mode() === "folder" ? place()! : workspace.project.root(),
-                  worktree: mode() === "new",
-                  base: workspace.selection.picked(),
-                }),
-              )
-              .catch((error: unknown) => setSaveError(failure(error)))
-              .finally(() => setSaving(false))
-          },
-        },
-        manage: { label: t("quiet.env.manage"), onSelect: env.manage },
-        onOpen: env.reload,
-      }
-    : undefined
-
   const branch = () => workspace.bar.checkout()?.branch
+
+  const folders = () => {
+    const count = kept().length
+
+    return count > 0 ? input.plural("quiet.projects.badge.folders", count) : undefined
+  }
 
   return {
     get runIn() {
       return !!input.project && input.worktrees()
     },
-    environments,
+    get project() {
+      return input.project && input.project.id && input.settings ? project(input.settings) : undefined
+    },
     get mode() {
       return mode()
     },
     get label() {
-      const current = active()
-
-      if (current) return current.name
-
       if (!input.project) return t("quiet.place.choose")
 
       const selection = value()
@@ -228,15 +180,12 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
       return projectName(input.project)
     },
     get tail() {
-      const current = active()
-
-      if (current) return repo(current.target.cwd) ?? folderName(current.target.cwd)
-
       if (!input.project) return undefined
 
-      if (mode() === "new") return checkBranchName(input.newBranch()).ok ? input.newBranch().trim() : t("quiet.place.newTail")
+      const place = mode() === "new" ? (checkBranchName(input.newBranch()).ok ? input.newBranch().trim() : t("quiet.place.newTail")) : branch()
+      const parts = [place, folders()].filter((part): part is string => !!part)
 
-      return branch()
+      return parts.length > 0 ? parts.join(" · ") : undefined
     },
     get recent() {
       return recent()
@@ -244,18 +193,8 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
     onRecent: (id) => {
       const row = recent().find((item) => item.id === id)
 
-      if (!row) return
-      env?.select("local")
-      const target = row.worktree ?? "main"
-
-      const here =
-        !!input.project &&
-        row.project.server?.key === input.project.server?.key &&
-        sameDirectory(row.project.worktree, input.project.worktree) &&
-        sameDirectory(input.directory(), row.project.worktree)
-
-      if (here) workspace.selection.set(target)
-      else input.moveTo(row.project.worktree, row.project.server?.key, target)
+      if (!row || row.selected) return
+      input.moveTo(row.project.worktree, row.project.server?.key, "main")
     },
     onBrowse: input.browse,
     get newBranch() {
@@ -274,11 +213,12 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
     copy: {
       title: t("quiet.place.title"),
       trigger: t("quiet.place.trigger"),
-      recent: t("quiet.place.recent"),
-      search: t("quiet.place.search"),
-      searchEmpty: t("quiet.place.searchEmpty"),
+      recent: t("quiet.projects.place.list"),
+      search: t("quiet.projects.place.search"),
+      searchEmpty: t("quiet.projects.place.searchEmpty"),
       browse: t("quiet.place.browse"),
       worktree: t("quiet.place.worktree"),
+      folder: t("quiet.projects.place.noWorktree"),
       fresh: t("quiet.place.new"),
       existing: t("quiet.place.existing"),
       existingEmpty: t("quiet.place.existingEmpty"),
@@ -295,14 +235,14 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
         return reason ? t(`quiet.place.problem.${reason}`) : undefined
       },
     },
-    onNew: () => {
-      env?.select("local")
-      workspace.selection.set("create")
+    // The folder itself: the checkout, or the folder inside it the draft was opened in.
+    onFolder: () => {
+      const directory = input.directory()
+
+      workspace.selection.set(input.project && !sameDirectory(directory, workspace.project.root()) ? directory : "main")
     },
-    onExisting: (id) => {
-      env?.select("local")
-      workspace.selection.set(id)
-    },
+    onNew: () => workspace.selection.set("create"),
+    onExisting: (id) => workspace.selection.set(id),
     onNewBranch: input.setNewBranch,
     branches: (search, signal) => workspace.branches(search, signal),
     onBase: (next) => workspace.selection.branch(next),

@@ -1,6 +1,6 @@
 import { Frame } from "./fixture/frame"
 import { extensionsNav } from "./fixture/extensions"
-import { presets as desktopPresets } from "./environments/fixture"
+import { presets as desktopPresets } from "./projects/fixture"
 import { QuietClaudeImport } from "./claude-import/panel"
 import { createClaudeImportController } from "./claude-import/controller"
 import type { ClaudeImportDeps } from "./claude-import/driver"

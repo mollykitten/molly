@@ -103,9 +103,6 @@ export function sessionPlace(input: { directory: string; root: string | undefine
 /** The key of the session metadata that lists the worktrees the session was started in. */
 export const WORKTREES_KEY = "molly.worktrees"
 
-/** Metadata of a session started in a saved environment: `{ id, name }`. Display only; a sub-session it starts shows the name. */
-export const ENVIRONMENT_KEY = "molly.environment"
-
 export type CreatedWorktree = { readonly directory: string; readonly branch?: string }
 
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unsafe-dictionary-type -- the metadata of a session and the error of a request are opaque records; this function is where they are read, and anything malformed yields nothing */

@@ -6,7 +6,7 @@ import { Effect } from "effect"
 /**
  * The one place a sub-session asks for a worktree. It calls the worktree API every plugin has (`ctx.worktree.create`),
  * which makes a detached checkout of the parent's HEAD, then puts a branch on it: a pull request needs one. When the
- * Environments work brings its own service with presets and per-folder branches, this is the only function to replace.
+ * Project settings bring their own service with presets and per-folder branches, this is the only function to replace.
  */
 
 export interface Api {

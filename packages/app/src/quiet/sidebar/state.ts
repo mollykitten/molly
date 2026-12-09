@@ -2,7 +2,7 @@ import { batch, createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import type { RpcClient } from "@opencode/client/promise"
 import { MollySidebar } from "@opencode/schema/molly-sidebar"
-import { refusalMessage } from "../environments/client"
+import { refusalMessage } from "../projects/client"
 
 type Rpc = Omit<RpcClient<typeof MollySidebar.Definition>, "events"> & {
   readonly events?: Pick<RpcClient<typeof MollySidebar.Definition>["events"], "on">

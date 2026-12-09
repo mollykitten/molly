@@ -49,21 +49,26 @@ How much of your subscription window is left, what your API keys have spent, and
 | Spend | What Molly counted across all providers, today and this month. |
 | By day, By session | Spend per day and per session. |
 
-## Environments
+## Projects
 
-Where a session starts: the folders it works in, whether it gets its own git worktree, and the model it uses. Pick one in **Where to work** when you start a session. **Local** is built in: its settings apply when you pick a plain folder instead. **New environment** adds your own, and **Import from Claude** copies presets from Claude Desktop. See [Sessions](concepts/sessions.md).
-
-Each environment in the list shows its folders and, below them, **Repository** with the project its main folder belongs to. If extra folders live in other repositories, **Also in** names them.
+A project is a repository: every clone and worktree of one repository is the same project. A folder without git is a project too. The sidebar groups sessions by project, and each project has a name and an icon. **Projects** lists them, opens the editor for each one, and **Import presets from Claude** turns presets from Claude Desktop into project settings. You can also open a project's settings with **Project settings** in the menu of its group in the sidebar. See [Sessions](concepts/sessions.md).
 
 | Field | What it does |
 | --- | --- |
-| Name | The environment's name. Required. |
-| Main folder | The folder the session works in. |
-| Worktree | Work in a new git worktree of this folder. |
-| Branch | The branch the worktree starts from. Empty means the current branch. |
-| More folders | Extra folders the session can read and write. |
-| Model, Effort | Override the model and effort for sessions in this environment. |
+| Name | How the project appears in the sidebar and in **Where to work**. |
+| Worktree | Start new sessions in their own git worktree of the main folder. You can still turn it off for one session. |
+| Branch | The branch a new worktree starts from. Empty means the current branch. |
+| More folders | Extra folders sessions of this project can read and write. Each has its own worktree switch and branch. |
+| Model, Effort | The model and effort a new draft starts with, unless you pick your own. |
 
+Extra folders are writable for the agent, so add only folders you want it to change. An imported preset replaces the settings of the project its folder belongs to.
+
+**Where to start a new session** decides where **New session** opens: in the **Last project** you worked in, or in **Default Project** (`~/Documents/Default Project`). When that folder is gone, it opens in the last project.
+
+The branch prefix (`molly`) is one setting for all projects.
+
+!!! note "Environments are gone"
+    Earlier versions had environments. Molly moved each one into the project of its main folder once and showed a notice. If several environments pointed at one repository, the one used last was kept; the others are in `~/.molly/environments.json.bak`, and `~/.molly/projects-migration.json` lists what happened to each.
 ## Providers
 
 The services your models run on. Molly stores a key on this computer and sends it only to the provider it belongs to. **Connected** lists what you have, with a **Disconnect** button. **Connect a provider** takes an API key from the provider's own account page. For Claude Agent, run `claude auth login` in a terminal first. See [Models](getting-started/models.md).
@@ -117,6 +122,7 @@ Molly keeps your own setup in `~/.molly`. Set `MOLLY_HOME` to move it. Settings 
 | `agents/<id>.md` | Your own agents | **About → Import from Claude Code**, approved under **Extensions → Needs review** |
 | `extensions/approved.json`, `extensions/disabled.json` | What you approved and what is turned off | **Extensions** |
 | `AGENTS.md` | Instructions for every session | **About → Import from Claude Code** |
+| `projects.json` | Project settings: extra folders, worktree, branch, model | **Projects** |
 | `sandbox/config.json` | The sandbox | **Safety** |
 | `team/slots.json`, `routing/` | Slots, routing and spend caps | **Models** |
 | `learned/` | What Molly learned | The **Memory** screen |

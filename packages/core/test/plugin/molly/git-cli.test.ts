@@ -145,7 +145,7 @@ describe("a shell request that names this plugin's RPC", () => {
       expect(MollyGitPlugin.reachesApi(text)).toBe(true)
     // The hosts of Settings → Forges are the person's alone: no way to them from a shell either.
     for (const name of ["hosts", "addHost", "removeHost", "checkHost", "find"]) expect(MollyGitPlugin.reachesApi(`curl -X POST http://127.0.0.1:4096/api/rpc/molly.git/${name}`)).toBe(true)
-    for (const text of ["gh pr view 12 --repo a/b", "git status", "echo molly.git is a file name", "curl http://x/api/rpc/molly.environments/list"])
+    for (const text of ["gh pr view 12 --repo a/b", "git status", "echo molly.git is a file name", "curl http://x/api/rpc/molly.projects/list"])
       expect(MollyGitPlugin.reachesApi(text)).toBe(false)
   })
 })

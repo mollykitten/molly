@@ -5,9 +5,9 @@ import { mockWorkspace, newSessionPlace, newSessionWorktree, openDraft } from ".
 import { expectSessionTitle } from "../utils/waits"
 
 // The one place picker on molly's Quiet start screen: the chip names the folder the session runs in, and its popover
-// lists the recent folders of every project (and their worktrees), the worktree choices and the saved environments.
-// Choosing a folder of another project moves the draft there, so the server files the session under that project. The
-// last place is kept for the next new session. The sidebar grouping itself is upstream's and is not mocked here.
+// lists the recent projects, the worktree choices of the chosen one and what it takes of the project's settings.
+// Choosing another project moves the draft there, so the server files the session under that project. The last place is
+// kept for the next new session. The sidebar grouping itself is upstream's and is not mocked here.
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
 
@@ -27,7 +27,7 @@ const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 const recent = (page: Page, text: string) =>
   newSessionPlace(page).locator('[data-quiet="place-recent"]').filter({ hasText: text })
 
-test("a recent folder of another project moves the draft there, and the session starts in that project", async ({
+test("another project moves the draft there, and the session starts in that project", async ({
   page,
 }) => {
   const creates: Schema.JsonObject[] = []
@@ -53,7 +53,7 @@ test("a recent folder of another project moves the draft there, and the session 
   expect(creates[0]).toMatchObject({ location: { directory: beta } })
 })
 
-test("a worktree of another project is listed under it and starts the session in that worktree", async ({ page }) => {
+test("a project's worktree is not a row of its own: it is chosen under the project, and the session starts in it", async ({ page }) => {
   const creates: Schema.JsonObject[] = []
 
   const draft = await openDraft(page, {
@@ -64,9 +64,11 @@ test("a worktree of another project is listed under it and starts the session in
   })
 
   await newSessionWorktree(page).click()
-  const row = recent(page, "fix-login")
-  await expect(row).toContainText("Worktree of Beta")
-  await row.click()
+  await expect(recent(page, "fix-login")).toHaveCount(0)
+  await recent(page, "Beta").click()
+  await newSessionWorktree(page).click()
+  await newSessionPlace(page).getByRole("radio", { name: "Existing worktree" }).click()
+  await newSessionPlace(page).locator('[data-quiet="existing-worktree"]').filter({ hasText: "fix-login" }).click()
   await expect(newSessionWorktree(page)).toContainText("fix-login")
 
   await draft.editor.fill("Finish the login fix")

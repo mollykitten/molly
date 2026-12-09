@@ -165,6 +165,9 @@ type PlatformBase = {
   /** Check if an editor app exists (desktop only) */
   checkAppExists?(appName: string): Promise<boolean>
 
+  /** The folder the first launch created as the default project, when it still exists (desktop only) */
+  defaultProjectDirectory?(): Promise<string | undefined>
+
   /** Read image from clipboard (desktop only) */
   readClipboardImage?(): Promise<File | null>
 

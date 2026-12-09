@@ -6,7 +6,7 @@ import type { QuietNav, QuietSettingsPage } from "../shell/model"
  * Settings has no other pages: upstream's settings shell is gone, and the route (`settings/route.ts`) maps a link to a page that no
  * longer exists to Appearance.
  */
-export const QUIET_SETTINGS_TABS = ["appearance", "models", "usage", "environments", "providers", "forges", "extensions", "shortcuts", "safety", "bench", "about"] as const
+export const QUIET_SETTINGS_TABS = ["appearance", "models", "usage", "projects", "providers", "forges", "extensions", "shortcuts", "safety", "bench", "about"] as const
 
 export function quietSettingsPage(view: SettingsView): QuietSettingsPage {
   return view.tab
@@ -27,7 +27,7 @@ export function quietSettingsNav(page: QuietSettingsPage, label: (key: string) =
       item("appearance", { active: page === "appearance" }),
       item("models", { active: page === "models" }),
       item("usage", { active: page === "usage" }),
-      item("environments", { active: page === "environments" }),
+      item("projects", { active: page === "projects" }),
       item("providers", { active: page === "providers" }),
       item("forges", { active: page === "forges" }),
       item("extensions", { active: page === "extensions" }),

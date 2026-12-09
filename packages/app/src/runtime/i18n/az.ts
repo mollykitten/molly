@@ -570,11 +570,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktiv iş sahəsi silinə bilməz.",
   "settings.workspaces.delete.blocked.linked":
     "Əlaqəli sessiyalar qalacaq, lakin onların iş qovluğu həmişəlik silinəcək.",
-  "settings.workspaces.default.title": "Standart mühit",
-  "settings.workspaces.default.description": "Yeni sessiyaların harada başlayacağını seçin",
-  "settings.workspaces.default.lastUsed": "Hər layihə üzrə son istifadə edilən",
-  "settings.workspaces.default.local": "Yerli qovluq",
-  "settings.workspaces.default.new": "Yeni iş sahəsi",
   "workspace.onboarding.title": "Sessiyaları iş sahələri ilə təcrid edin",
   "workspace.onboarding.description":
     "Hər birinin öz checkout-u var, buna görə heç nə yerli repozitoriyanıza müdaxilə etmir",

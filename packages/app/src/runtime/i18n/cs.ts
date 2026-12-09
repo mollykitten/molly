@@ -569,11 +569,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktivní pracovní prostor nelze smazat.",
   "settings.workspaces.delete.blocked.linked":
     "Propojené relace zůstanou, ale jejich pracovní adresář bude trvale odstraněn.",
-  "settings.workspaces.default.title": "Výchozí prostředí",
-  "settings.workspaces.default.description": "Vyberte, kde začínají nové relace",
-  "settings.workspaces.default.lastUsed": "Naposledy použito na projekt",
-  "settings.workspaces.default.local": "Místní adresář",
-  "settings.workspaces.default.new": "Nový pracovní prostor",
   "workspace.onboarding.title": "Izolujte relace s pracovními prostory",
   "workspace.onboarding.description": "Každá získá vlastní pracovní kopii, takže nic nezasahuje do místního repozitáře",
   "session.summary.basedOn": "Na základě {{branch}}",

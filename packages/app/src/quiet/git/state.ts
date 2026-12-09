@@ -5,7 +5,7 @@ import type { RpcCallOptions, RpcClient } from "@opencode/client/promise"
 import { MollyGit } from "@opencode/schema/molly-git"
 import { MollyReview } from "@opencode/schema/molly-review"
 import { SessionMessage } from "@opencode/schema/session-message"
-import { refusalMessage } from "../environments/client"
+import { refusalMessage } from "../projects/client"
 import { REPLY_SOURCE } from "../adapter/turns"
 import { available, live, prOf, type QuietPr } from "./view"
 

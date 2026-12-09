@@ -7,7 +7,7 @@ Every shell command an agent runs goes through a sandbox. The sandbox limits whe
 
 ## What it limits
 
-- **Writing.** A command can write only inside the session's worktree, the temp folder, cache folders (such as `~/.bun`, `~/go`, `~/.gradle`, `~/.pub-cache` and Xcode's DerivedData), extra folders of the environment, and the git folders a linked worktree needs. Even inside those folders, `.git`, git hooks and config, `.opencode/` and `opencode.json` are not writable.
+- **Writing.** A command can write only inside the session's worktree, the temp folder, cache folders (such as `~/.bun`, `~/go`, `~/.gradle`, `~/.pub-cache` and Xcode's DerivedData), extra folders of the project, and the git folders a linked worktree needs. Even inside those folders, `.git`, git hooks and config, `.opencode/` and `opencode.json` are not writable.
 - **Reading.** Some places are never readable (see below).
 - **Network.** On by default. You can turn it off for agents, and then local servers are blocked as well. Outgoing connections to Molly's own server port are always closed, so an agent cannot call the server's API.
 - **Keychain.** Commands cannot read the system keychain or connect to Docker and SSH agent sockets.

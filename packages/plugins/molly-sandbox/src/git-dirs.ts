@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 
 /**
  * How the engine asks git for a folder's git directories. `git rev-parse` runs synchronously in the hot path of every shell
- * command, so what it costs is bounded here: the session's own root gets the full time, an extra folder of an environment
+ * command, so what it costs is bounded here: the session's own root gets the full time, an extra folder of a project
  * (up to 16 of them) a short one, a failure of an extra folder is remembered much longer, and one that times out makes the
  * other extra folders skip git for a while (their `.git` is still protected by the static answer the engine always adds).
  */
