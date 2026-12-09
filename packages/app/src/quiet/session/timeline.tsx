@@ -224,7 +224,7 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
         <span
           class="q-user-image"
           data-state={media.view().status}
-          style={size()}
+          style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
           role="img"
           aria-busy={media.view().status === "loading" ? "true" : undefined}
           aria-label={
@@ -241,10 +241,9 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
     >
       <Match when={media.view().src}>
         {(src) => (
-          <button
-            type="button"
+          <Button
             class="q-user-image"
-            style={size()}
+            style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
             data-unsized={unsized()}
             aria-label={name()}
             onClick={(event) => {
@@ -253,21 +252,20 @@ function UserImage(props: { file: PromptAttachment; single: boolean }) {
             }}
           >
             <img src={src()} alt="" draggable={false} />
-          </button>
+          </Button>
         )}
       </Match>
       <Match when={media.view().canRetry}>
-        <button
-          type="button"
+        <Button
           class="q-user-image"
           data-state="failed"
-          style={size()}
+          style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
           aria-label={language.t("quiet.message.imageRetry")}
           title={language.t("quiet.message.imageRetry")}
           onClick={() => media.retry()}
         >
           <WarningIcon size={16} />
-        </button>
+        </Button>
       </Match>
     </Switch>
   )

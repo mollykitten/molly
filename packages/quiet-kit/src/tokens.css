@@ -90,6 +90,7 @@
   --qk-measure-title: 540px; /* the title of a session in the top bar */
   --qk-measure-field: 340px;
   --qk-measure-wide: 760px; /* a setup step, a wide table */
+  --qk-measure-thumb: 112px; /* an image attached to a message: the side of its square tile */
   --qk-table-min: 640px; /* below this a table scrolls inside its wrapper */
   --qk-table-min-narrow: 560px;
   --qk-chip-max: 260px; /* a chip's label, longest first: the place, the branch, the repository */

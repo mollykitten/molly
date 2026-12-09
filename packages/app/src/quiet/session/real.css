@@ -32,7 +32,7 @@
 /* The question's footer sits under its card instead of tucking under the card's bottom edge. */
 .q-session-composer [data-component="dock-prompt"][data-kind="question"] [data-slot="question-footer"] {
   margin-block-start: 0;
-  padding-block-start: 8px;
+  padding-block-start: var(--qk-s-2);
 }
 
 /* The side region is the inspector's card. */
