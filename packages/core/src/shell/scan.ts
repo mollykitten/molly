@@ -332,16 +332,17 @@ function finishBashWord(state: BashState) {
 }
 
 // Whether a word's source text, with its expansions already told apart by its cooked and literal text, expands
-// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character (`*`, `?`, `[`) with
-// nothing but `-` before it in the word's value (`*`, `''*`, `\--*`, `-[-]pre=sh`), where a matching file name such as
-// `--pre=sh` would become a flag. A glob after anything else (`src/*.ts`, `foo*`) cannot start a flag.
+// anyway: an unquoted brace expansion (`{a,b}`, `{1..3}`) anywhere, or an unquoted glob character (`*`, `?`, `[`) in a
+// word whose value starts with `-` or with the glob itself (`*`, `''*`, `\--*`, `--p*`, `-[-]pre=sh`), where a matching file
+// name such as `--pre=sh` would become a flag. A word that starts with anything else (`src/*.ts`, `foo*`) cannot be a flag.
 function bashExpandsWord(raw: string) {
   let quote: "'" | '"' | "$'" | undefined
-  // The word's value so far, quotes and escapes removed, while it is only dashes.
-  let dashes = true
+  // How the word's value starts, quotes and escapes removed: nothing yet, a dash (a flag), or anything else.
+  // Widened on purpose: the closure below changes it, which narrowing does not see.
+  let start = "none" as "none" | "dash" | "other"
   let ansiEscape = false
   const value = (char: string) => {
-    if (char !== "-") dashes = false
+    if (start === "none") start = char === "-" ? "dash" : "other"
   }
   const braces: boolean[] = []
   for (let index = 0; index < raw.length; index++) {
@@ -353,6 +354,8 @@ function bashExpandsWord(raw: string) {
     }
     // An ANSI-C escape may decode to a dash (`$'\x2d'`); the rest of that quote is not read, so the value stays as it was.
     if (quote === "$'") {
+      // An escape at the start may decode to a dash: taken as one.
+      if (char === "\\" && !ansiEscape && start === "none") start = "dash"
       if (char === "\\") ansiEscape = true
       if (char === "\\") index++
       else if (char === "'") quote = undefined
@@ -371,7 +374,7 @@ function bashExpandsWord(raw: string) {
       else value(char)
       continue
     }
-    if (dashes && "*?[".includes(char)) return true
+    if (start !== "other" && "*?[".includes(char)) return true
     if (char === "'" || char === '"') {
       quote = char
       continue

@@ -358,6 +358,10 @@ describe("built-in team", () => {
           "rg x \\--*",
           "rg x -*",
           "rg x -[-]pre=sh",
+          "rg x --p*",
+          "rg x --p[r]e=sh",
+          "find . -ex*",
+          "git log --out*",
         ]) {
           expect(`${id}:${command}:${effect(yield* judged(h, id, command))}`).toBe(`${id}:${command}:deny`)
         }

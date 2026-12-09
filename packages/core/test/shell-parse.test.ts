@@ -164,6 +164,10 @@ describe("ShellParse", () => {
       "rg x -[-]pre=sh",
       "rg x '-'-*",
       "rg x $'\\x2d'-*",
+      "rg x --p*",
+      "rg x --p[r]e=sh",
+      "rg x -ex*",
+      "rg -g*.ts x",
     ])
       expect(await expands(command)).toContainEqual(`${command} => rg`)
     for (const command of [
