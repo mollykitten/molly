@@ -7,7 +7,7 @@ import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace } from "../utils/workspace"
 
 // One sidebar in molly's Quiet shell: the same navigation on every screen (Home, a session, a session with its inspector
-// open, Memory, Automations, the board), folded into a strip by hand or when the window is too narrow, and the hand's
+// open, Memory, Automations, the board, which the sidebar's Kanban opens), folded into a strip by hand or when the window is too narrow, and the hand's
 // choice remembered. With ONE_SHOTS set the walk writes a screenshot of every screen, both themes, to that folder.
 
 test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } })
@@ -109,7 +109,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: "board",
     go: async (page) => {
       await openSession(page)
-      await page.locator('[data-quiet="segment"]').getByText("Kanban").click()
+      await page.locator('[data-quiet="sidebar"] [data-quiet="navKanban"]').click()
       await expect(root(page)).toHaveAttribute("data-screen", "board")
     },
   },
@@ -133,7 +133,7 @@ const sidebar = (page: Page) => page.locator('[data-quiet="sidebar"]')
 const slot = (page: Page) => page.locator(".qk-nav-slot")
 
 /** The rows of the sidebar every screen shows, by their e2e keys. */
-const ROWS = ["newSession", "navInbox", "navAutomations", "navMemory", "navFold", "navSettings"]
+const ROWS = ["newSession", "navInbox", "navAutomations", "navMemory", "navKanban", "navFold", "navSettings"]
 
 const rowsOf = async (page: Page) =>
   sidebar(page)
@@ -192,6 +192,27 @@ test.describe("one sidebar", () => {
     await expect(sidebar(page).locator('[data-quiet="navAutomations"]')).toHaveAttribute("aria-current", "page")
     await sidebar(page).getByText(sessions[2]!.title).click()
     await expect(root(page)).toHaveAttribute("data-screen", "session")
+
+    // Kanban opens the board in place of the page; the session's top bar has no switch of its own for it.
+    await expect(page.locator('[data-quiet="topbar"] [data-quiet="segment"]')).toHaveCount(0)
+    const kanban = sidebar(page).locator('[data-quiet="navKanban"]')
+    await kanban.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "board")
+    await expect(kanban).toHaveAttribute("aria-current", "page")
+    await expect(page.locator('[data-quiet="headerTitle"]')).toHaveText("Kanban")
+    // A second press is not a toggle: the board stays.
+    await kanban.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "board")
+    // Inbox leaves the board, and so does Inbox when it is the page under the board.
+    const inbox = sidebar(page).locator('[data-quiet="navInbox"]')
+    await inbox.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "inbox")
+    await expect(inbox).toHaveAttribute("aria-current", "page")
+    await expect(kanban).not.toHaveAttribute("aria-current", "page")
+    await kanban.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "board")
+    await inbox.click()
+    await expect(root(page)).toHaveAttribute("data-screen", "inbox")
   })
 
   test("folding by hand is a strip of the same rows, kept across a reload, and the shortcut opens it again", async ({ page }) => {

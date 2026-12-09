@@ -313,7 +313,6 @@ function GitLab(props: { pr?: QuietPr; confirm?: boolean; problem?: { readonly f
           project: sessionProject,
           sandbox: true,
           checks: "pending",
-          mode: "chat",
           inspector: false,
           git: header,
         }}

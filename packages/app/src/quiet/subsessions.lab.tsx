@@ -116,7 +116,6 @@ function Session(props: {
             project: sessionProject,
             sandbox: true,
             checks: "pending",
-            mode: "chat",
             inspector: !!props.aside,
           }}
           nav={sessionNav}

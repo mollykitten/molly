@@ -94,6 +94,8 @@ export type QuietSearchRow = {
   project: string
   time: number
   archived: boolean
+  /** Its unarchive is on its way. */
+  busy?: boolean
 }
 
 /**
@@ -111,8 +113,20 @@ export type QuietSearch = {
 
 export type QuietSection = { key: string; name: string; server: string }
 
-/** The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly learned. */
-export type QuietPlace = "inbox" | "automations" | "memory"
+/**
+ * An archived session in the Archive section: its row key (server and id), its project's name, when it was archived, and
+ * whether its unarchive is on its way.
+ */
+export type QuietArchiveRow = { key: string; title: string; project: string; archived: number; busy?: boolean }
+
+/** The Archive section at the foot of the list: folded, or open with its rows and the note in their place. */
+export type QuietArchive = { open: boolean; rows: readonly QuietArchiveRow[]; note?: "loading" | "empty" | "failed" }
+
+/**
+ * The places of the app beside the sessions, in the sidebar's order: what waits on the person, the scheduled work, what Molly
+ * learned, and the board of all the work.
+ */
+export type QuietPlace = "inbox" | "automations" | "memory" | "kanban"
 
 /** The places in the sidebar: the one on screen, and how many sessions wait on the person (Inbox's count). */
 /** `waiting`: the sessions that wait on the person; `running`: those at work. The strip counts both on Inbox. */
@@ -125,6 +139,17 @@ export type QuietPlaces = { active?: QuietPlace; waiting: number; running?: numb
 export type QuietFold = { folded: boolean; over: boolean; still: boolean; onToggle: () => void; onClose: () => void }
 
 export const openFold: QuietFold = { folded: false, over: false, still: false, onToggle() {}, onClose() {} }
+
+/**
+ * The open sidebar's width (px) and its handle: `onResize` on every move of a drag and on each key, `onResizeEnd` when the
+ * width is settled (kept), `onReset` back to the default.
+ */
+export type QuietNavWidth = {
+  width: number
+  onResize: (width: number) => void
+  onResizeEnd: () => void
+  onReset: () => void
+}
 
 export type QuietNav =
   | {
@@ -139,6 +164,8 @@ export type QuietNav =
        * (the bar then offers "Unpin"); `server` is the one server they are all on, whose sections the bar can move them to.
        */
       selecting?: { count: number; pinned: boolean; server?: string }
+      /** The archived sessions, under the groups; absent where nothing can be unarchived. */
+      archive?: QuietArchive
     }
   | {
       type: "settings"
@@ -172,6 +199,10 @@ export type QuietSidebarActions = {
   /** Puts a session in a section, or in none. */
   move: (key: string, section: string | undefined) => void
   archive: (key: string) => void
+  /** Brings an archived session back (a search result's or an Archive row's key): it returns to its project. */
+  unarchive: (key: string) => void
+  /** Folds or unfolds the Archive section. */
+  toggleArchive: () => void
   createSection: (name: string) => void
   renameSection: (key: string, name: string) => void
   removeSection: (key: string) => void
@@ -219,8 +250,6 @@ export type QuietTopbarModel =
       suffix?: string
       action?: { label: string; onSelect: () => void }
     }
-  /** The board (08): the Chat/Kanban segment alone, centered. */
-  | { type: "board"; mode: "chat" | "kanban"; onMode?: (mode: "chat" | "kanban") => void }
   /** A page of its own: the title, a muted suffix after it, and a note on the right ("Memory · Molly", "Last review 11:58"). */
   | { type: "page"; title: string; suffix: string; note?: string }
   | {
@@ -235,10 +264,8 @@ export type QuietTopbarModel =
       folders?: { count: number; names: string }
       sandbox: boolean
       checks: QuietChecks
-      mode: "chat" | "kanban"
       inspector: boolean
       /** Replaces the built-in sandbox and checks marks, e.g. the plugin slot of the header. */
       status?: JSX.Element
-      onMode?: (mode: "chat" | "kanban") => void
       onInspector?: () => void
     }

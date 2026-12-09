@@ -56,6 +56,7 @@
   /* shell geometry: sidebar rows, the top bar, the transcript column, the sidebar widths */
   --qk-nav-row: 36px; /* project, recent, settings rows */
   --qk-nav-row-tall: 38px; /* a session row */
+  --qk-nav-row-meta: 44px; /* a session row with a second line: 4 + the title's 20 + the line's 16 + 4 */
   --qk-topbar: 48px;
   --qk-topbar-compact: 40px; /* the top bar on a board or a page */
   --qk-transcript: 720px;

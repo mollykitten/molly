@@ -406,15 +406,16 @@ test("a pin older than the index window is loaded by id, and one the server lost
   await open(page, sidebar, {
     sessions: many,
     // The server's answer for an id it has no session for.
-    routes: (loaded) =>
-      loaded.route(/\/api\/session\/ses_lost$/, (route) =>
+    routes: async (loaded) => {
+      await loaded.route(/\/api\/session\/ses_lost$/, (route) =>
         route.fulfill({
           status: 404,
           // SAFETY: the server's wire body for a missing session, which the client decodes into its own error.
           // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
           json: { _tag: "SessionNotFoundError", sessionID: "ses_lost", message: "Session not found: ses_lost" },
         }),
-      ),
+      )
+    },
   })
 
   const pinned = list(page).locator('[data-quiet="pinned"]')
@@ -435,4 +436,185 @@ test("a pin older than the index window is loaded by id, and one the server lost
 
   await expect(pinned.getByText("Session not found")).toHaveCount(0)
   expect(sidebar.state.pinned).toEqual([OLD])
+})
+
+// The heading of a project's group is a 28px row with a chevron and the project's name. The name once sat at the top of the row
+// while the chevron stayed centered; the two share a center, and this is the one place a measurement is the contract.
+test("a project's name is centered on its chevron", async ({ page }) => {
+  await open(page, fixture())
+
+  const group = list(page)
+    .locator('[data-quiet="group"]')
+    .filter({ has: page.locator(".qk-nav-section-label", { hasText: new RegExp(`^${PROJECTS[0]}$`) }) })
+
+  await expect(group).toHaveCount(1)
+
+  // Measured once both are laid out: a box the heading has not drawn yet is all zeros, and two zeros share a center too.
+  const offset = () =>
+    group.locator(".qk-nav-section-toggle").evaluate((toggle) => {
+      const chevron = toggle.querySelector(".qk-nav-section-chevron")?.getBoundingClientRect()
+      const label = toggle.querySelector(".qk-nav-section-label")?.getBoundingClientRect()
+
+      if (!chevron?.height || !label?.height) return Number.POSITIVE_INFINITY
+
+      return Math.abs(chevron.top + chevron.height / 2 - (label.top + label.height / 2))
+    })
+
+  await expect(group.locator(".qk-nav-section-label")).toBeVisible()
+  await expect
+    .poll(offset)
+    .toBeLessThanOrEqual(1)
+})
+
+test("the sidebar's edge drags its width, which a reload keeps, and Home takes it to the narrowest", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, fixture())
+
+  const handle = page.getByRole("separator", { name: "Resize sidebar" })
+  const sidebar = page.locator('[data-quiet="sidebar"]')
+  const width = async () => (await sidebar.boundingBox())?.width ?? 0
+
+  await expect(handle).toHaveAttribute("aria-valuenow", "238")
+
+  const before = await width()
+  const box = await handle.boundingBox()
+
+  if (!box) throw new Error("the sidebar's handle has no box")
+
+  // The page lies over the outer half of the 6px handle, so the pointer takes it by its inner half.
+  const x = box.x + box.width / 4
+  const y = box.y + box.height / 2
+
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y, { steps: 4 })
+  await page.mouse.move(x + 80, y, { steps: 4 })
+  await page.mouse.up()
+
+  await expect.poll(() => handle.getAttribute("aria-valuenow").then(Number)).toBeGreaterThan(260)
+
+  const dragged = await handle.getAttribute("aria-valuenow")
+
+  await expect.poll(width).toBeGreaterThan(before + 20)
+
+  const after = await width()
+
+  await page.reload()
+  await expectSessionTitle(page, sessions[0]!.title)
+  await expect(handle).toHaveAttribute("aria-valuenow", dragged!)
+  await expect.poll(width).toBe(after)
+
+  await handle.focus()
+  await page.keyboard.press("Home")
+  await expect(handle).toHaveAttribute("aria-valuenow", "200")
+})
+
+test("an archived session comes back from the Archive section and from its search hit", async ({ page }) => {
+  // Two of acme-kit's sessions were archived: one is brought back from the folded section at the foot of the list, the other
+  // from the search, which finds archived sessions too.
+  const FROM_LIST = 13
+  const FROM_SEARCH = 17
+  const ARCHIVED = 1_700_000_000_000 + 100 * 60_000
+
+  const held = sessions.map((item, index) =>
+    index === FROM_LIST || index === FROM_SEARCH ? { ...item, time: { ...item.time, archived: ARCHIVED + index } } : item,
+  )
+
+  const sidebar = fakeSidebar({
+    titles: { [id(FROM_SEARCH)]: title(FROM_SEARCH) },
+    directories: { [id(FROM_SEARCH)]: sessions[FROM_SEARCH]!.directory },
+    transcripts: { [id(FROM_SEARCH)]: [{ messageID: "msg_sb_archived", text: "The walrus was archived." }] },
+    archived: [id(FROM_SEARCH)],
+  })
+
+  const unarchived = (index: number) =>
+    page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" &&
+        new URL(request.url()).pathname.endsWith(`/session/${id(index)}`) &&
+        request.postDataJSON()?.archived === false,
+    )
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await open(page, sidebar, { sessions: held })
+
+  const group = list(page)
+    .locator('[data-quiet="group"]')
+    .filter({ has: page.locator(".qk-nav-section-label", { hasText: new RegExp(`^${PROJECTS[1]}$`) }) })
+
+  await expect(group.getByRole("link", { name: title(5) })).toBeVisible()
+  await expect(list(page).getByText(title(FROM_LIST), { exact: true })).toHaveCount(0)
+
+  // Folded until it is opened, and then it asks the server for the archived sessions.
+  const archive = list(page).locator('[data-quiet="archive"]')
+  const toggle = archive.getByRole("button", { name: "Archive" })
+
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(archive.locator('[data-quiet="archivedSession"]')).toHaveCount(0)
+
+  const listed = page.waitForRequest(
+    (request) =>
+      request.method() === "GET" &&
+      /\/api\/session\?/.test(request.url()) &&
+      new URL(request.url()).searchParams.get("archived") === "true",
+  )
+
+  await toggle.click()
+  await listed
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+  const row = archive.locator(".qk-session", { hasText: title(FROM_LIST) })
+
+  await expect(archive.locator('[data-quiet="archivedSession"]')).toHaveCount(2)
+  await expect(row).toContainText(PROJECTS[1]!)
+
+  await row.hover()
+  await row.getByRole("button", { name: "Session actions" }).click()
+
+  const fromList = unarchived(FROM_LIST)
+
+  await page.getByRole("menuitem", { name: "Unarchive" }).click()
+  await fromList
+
+  await expect(row).toHaveCount(0)
+  await expect(archive.locator('[data-quiet="archivedSession"]')).toHaveCount(1)
+  // Back in its project's list.
+  await expect(group.getByRole("link", { name: title(FROM_LIST) })).toBeVisible()
+
+  // The search marks the archived hit and offers to bring it back; the hit stays and no longer says it is archived.
+  await page.locator('[data-quiet="sidebarSearch"] input').fill("walrus")
+
+  const hit = page.locator(".qk-result-item", { hasText: title(FROM_SEARCH) })
+
+  await expect(hit).toHaveCount(1)
+  await expect(hit.locator('[data-quiet="searchResult"]')).toContainText("Archived")
+
+  const fromSearch = unarchived(FROM_SEARCH)
+
+  // The action shows over the end of the hit while the pointer is on it.
+  await hit.hover()
+  await hit.getByRole("button", { name: "Unarchive" }).click()
+  await fromSearch
+
+  await expect(hit.getByRole("button", { name: "Unarchive" })).toHaveCount(0)
+  await expect(hit.locator('[data-quiet="searchResult"]')).not.toContainText("Archived")
+})
+
+test("a session's worktree sits on a second line under its title, which keeps the first line", async ({ page }) => {
+  // A session of acme-kit, a project the server lists, that runs in a worktree of its own.
+  const made = sessions.map((item, index) => (index === 13 ? { ...item, directory: WT } : item))
+
+  await open(page, fixture(), { sessions: made })
+
+  const row = list(page).locator(".qk-session", { hasText: title(13) })
+  const plain = list(page).locator(".qk-session", { hasText: title(17) })
+
+  await expect(row.locator('[data-quiet="sessionPlace"]')).toHaveText("fix-vpn")
+  // The title has the first line to itself; the worktree is on the second, not beside the title.
+  await expect(row.locator(".qk-nav-text")).toHaveText(title(13))
+  await expect(row.locator(".qk-nav-sub [data-quiet='sessionPlace']")).toHaveCount(1)
+  await expect(row.locator(".qk-nav-trailing [data-quiet='sessionPlace']")).toHaveCount(0)
+  // A row with nothing to say under its title has no second line.
+  await expect(plain).toHaveCount(1)
+  await expect(plain.locator(".qk-nav-sub")).toHaveCount(0)
 })

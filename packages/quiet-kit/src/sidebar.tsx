@@ -1,5 +1,6 @@
-import { createSignal, For, Show, type JSX } from "solid-js"
+import { children, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { CheckIcon, ChevronRightIcon, CloseIcon, MoreIcon, SearchIcon } from "./icons"
+import { LinkButton } from "./layout"
 import { Menu } from "./overlay"
 import { IconButton, NavItem, StatusDot } from "./shell"
 import { runs, stepIn, type Range } from "./sidebar-logic"
@@ -152,10 +153,12 @@ export function NavSection(
               <span class="qk-nav-section-chevron" aria-hidden="true">
                 <ChevronRightIcon size={12} />
               </span>
-              <span class="qk-nav-section-label">{props.title}</span>
-              <Show when={props.count !== undefined && !props.expanded}>
-                <span class="qk-nav-section-count">{props.count}</span>
-              </Show>
+              <span class="qk-nav-section-text">
+                <span class="qk-nav-section-label">{props.title}</span>
+                <Show when={props.count !== undefined && !props.expanded}>
+                  <span class="qk-nav-section-count">{props.count}</span>
+                </Show>
+              </span>
             </button>
           }
         >
@@ -202,6 +205,8 @@ export function SessionItem(
     muted?: boolean
     leading?: JSX.Element
     trailing?: JSX.Element
+    /** The second line under the title: the session's worktree, plan and pull request, an archived session's project. */
+    meta?: JSX.Element
     select?: { checked: boolean }
     menu?: { label: string; items: MenuItems }
     title?: string
@@ -212,6 +217,7 @@ export function SessionItem(
   const [open, setOpen] = createSignal(false)
   const selecting = () => props.select !== undefined
   const marked = () => !selecting() && (props.trailing !== undefined || props.unread !== undefined)
+  const meta = children(() => props.meta)
 
   return (
     <div
@@ -220,6 +226,7 @@ export function SessionItem(
       data-checked={props.select?.checked ? "" : undefined}
       data-menu={props.menu && !selecting() ? "" : undefined}
       data-open={open() ? "" : undefined}
+      data-meta={meta() ? "" : undefined}
     >
       <NavItem
         size="tall"
@@ -250,6 +257,7 @@ export function SessionItem(
             </>
           ) : undefined
         }
+        meta={meta()}
         onClick={props.onClick}
       >
         {props.children}
@@ -330,7 +338,11 @@ export function NavResults(props: Quiet & { label: string; onExit?: () => void; 
   )
 }
 
-/** One hit of a search: the session's title, the line the words were found in, and where it lives. */
+/**
+ * One hit of a search: the session's title, the line the words were found in, and where it lives. `action` is a text action at
+ * the end of its last line (an archived hit's "Unarchive"): shown on hover and focus, the next Tab stop after the row. When the
+ * action goes away with what it did, the row keeps the focus instead of the page.
+ */
 export function SearchResult(
   props: Quiet & {
     title: string
@@ -341,25 +353,63 @@ export function SearchResult(
     meta?: JSX.Element
     /** Quieter: the session is archived. */
     dim?: boolean
+    /** `busy` while what it started is on its way: it says so and keeps the focus, and a click asks nothing more. */
+    action?: { label: string; busy?: boolean; onClick: () => void }
     onClick: () => void
   },
 ) {
+  let row: HTMLButtonElement | undefined
+
   return (
-    <button type="button" class="qk-result" data-dim={props.dim ? "" : undefined} data-quiet={props.quiet} onClick={() => props.onClick()}>
-      <span class="qk-result-title">
-        <Highlight text={props.title} ranges={props.titleRanges} />
-      </span>
-      <Show when={props.snippet}>
-        {(snippet) => (
-          <span class="qk-result-snippet">
-            <Highlight text={snippet()} ranges={props.snippetRanges} />
-          </span>
-        )}
+    <div class="qk-result-item" data-action={props.action ? "" : undefined}>
+      <button
+        ref={row}
+        type="button"
+        class="qk-result"
+        data-dim={props.dim ? "" : undefined}
+        data-quiet={props.quiet}
+        onClick={() => props.onClick()}
+      >
+        <span class="qk-result-title">
+          <Highlight text={props.title} ranges={props.titleRanges} />
+        </span>
+        <Show when={props.snippet}>
+          {(snippet) => (
+            <span class="qk-result-snippet">
+              <Highlight text={snippet()} ranges={props.snippetRanges} />
+            </span>
+          )}
+        </Show>
+        <Show when={props.meta}>
+          <span class="qk-result-meta">{props.meta}</span>
+        </Show>
+      </button>
+      <Show when={props.action}>
+        {(action) => {
+          let slot: HTMLDivElement | undefined
+
+          // Runs before the action leaves the page, while it still holds the focus.
+          onCleanup(() => {
+            if (slot?.contains(document.activeElement)) row?.focus({ preventScroll: true })
+          })
+
+          return (
+            <div ref={slot} class="qk-result-actions">
+              <LinkButton
+                tone="muted"
+                aria-busy={action().busy ? true : undefined}
+                aria-disabled={action().busy ? true : undefined}
+                onClick={() => {
+                  if (!action().busy) action().onClick()
+                }}
+              >
+                {action().label}
+              </LinkButton>
+            </div>
+          )
+        }}
       </Show>
-      <Show when={props.meta}>
-        <span class="qk-result-meta">{props.meta}</span>
-      </Show>
-    </button>
+    </div>
   )
 }
 

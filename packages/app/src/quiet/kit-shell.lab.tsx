@@ -15,7 +15,6 @@ import {
   NavItem,
   NavMeta,
   Scrim,
-  Segmented,
   Sheet,
   SideNav,
   Stack,
@@ -25,7 +24,6 @@ import {
   Text,
   TopBar,
   TopBarEnd,
-  TopBarHold,
   TopBarMuted,
   TopBarNote,
   TopBarSpacer,
@@ -387,21 +385,6 @@ function SheetDemo() {
 }
 
 function TopBars() {
-  const [mode, setMode] = createSignal<"chat" | "kanban">("chat")
-
-  const modes = () => (
-    <Segmented
-      label="Mode"
-      size="sm"
-      value={mode()}
-      onChange={setMode}
-      items={[
-        { value: "chat", label: "Chat" },
-        { value: "kanban", label: "Kanban" },
-      ]}
-    />
-  )
-
   return (
     <Stack gap={3}>
       <div style={frame()}>
@@ -423,14 +406,6 @@ function TopBars() {
         </TopBar>
       </div>
       <div style={frame()}>
-        <TopBar variant="board" quiet="topbarBoard">
-          <TopBarWindow emulate />
-          <TopBarSpacer />
-          {modes()}
-          <TopBarHold />
-        </TopBar>
-      </div>
-      <div style={frame()}>
         <TopBar variant="page" quiet="topbarPage">
           <TopBarWindow emulate />
           <TopBarTitle>
@@ -448,7 +423,6 @@ function TopBars() {
           <TopBarStatus>
             <StatusText icon={<StatusDot tone="ok" />}>Checks passed</StatusText>
           </TopBarStatus>
-          {modes()}
           <IconButton label="Open the inspector" pressed quiet="inspectorToggle">
             <InspectorIcon size={18} />
           </IconButton>
@@ -634,7 +608,7 @@ function Everything() {
       <Block title="Sheet and scrim" note="the sidebar and the inspector of a narrow window; docked is the wide window's way.">
         <SheetDemo />
       </Block>
-      <Block title="Top bar" note="label (40px, mono), title, board, page, session, settings; 48px otherwise.">
+      <Block title="Top bar" note="label (40px, mono), title, page, session, settings; 48px otherwise.">
         <TopBars />
       </Block>
       <Block title="Link tabs" note="a nav of links, the current one underlined.">

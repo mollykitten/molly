@@ -1,14 +1,32 @@
-import { createMemo, createSignal } from "solid-js"
+import { batch, createMemo, createSignal } from "solid-js"
 import { arrange } from "../sidebar/arrange"
-import { noNavActions, type QuietNav, type QuietNavActions, type QuietSearch, type QuietSearchRow, type QuietSessionRow } from "../shell/model"
+import {
+  noNavActions,
+  type QuietArchive,
+  type QuietNav,
+  type QuietNavActions,
+  type QuietSearch,
+  type QuietSearchRow,
+  type QuietSessionRow,
+} from "../shell/model"
 
 // The sidebar of many sessions on fixtures: a few dozen sessions across four projects with pins, sections, unread marks and every
 // status, and the same arrangement (`arrange`) the app uses, so the Lab shows what the real sidebar draws. The actions work on
-// local signals: pin, unread, move, archive, folds, select mode and a search over made-up transcripts.
+// local signals: pin, unread, move, archive and unarchive, folds, the Archive section, select mode and a search over made-up
+// transcripts.
 
 type Mark = QuietSessionRow["mark"]
 
-type Fake = { id: string; title: string; project: string; mark: Mark; unread?: boolean; lines: string[] }
+type Fake = {
+  id: string
+  title: string
+  project: string
+  mark: Mark
+  unread?: boolean
+  lines: string[]
+  place?: string
+  progress?: QuietSessionRow["progress"]
+}
 
 const PROJECTS = ["molly", "acme-kit", "acme-core", "acme-app"] as const
 
@@ -87,6 +105,9 @@ function build(count: number): Fake[] {
         mark,
         unread: mark === "done" || mark === "failed" || at % 11 === 4,
         lines: [LINES[at % LINES.length]!, LINES[(at + 2) % LINES.length]!],
+        // Some sessions run in a worktree and some have a plan: the marks that share the row with the title.
+        place: at % 5 === 1 ? `${project}-0-3-${at}-feedback` : undefined,
+        progress: at % 4 === 0 ? { done: at % 7, total: 6, live: mark === "working" || mark === "waiting" || mark === "active" } : undefined,
       })
       at += 1
     }
@@ -94,6 +115,14 @@ function build(count: number): Fake[] {
 
   return out
 }
+
+/** Sessions in the archive at the start, newest archived first; one of them mentions the walrus, so a search finds it there. */
+const ARCHIVED: Fake[] = [
+  { id: "a0", title: "Walrus config loader", project: "acme-core", mark: "none", lines: ["The walrus loader moved into the tunnel service."] },
+  { id: "a1", title: "Old onboarding flow", project: "acme-app", mark: "none", lines: ["The first screen asked for the server address."] },
+  { id: "a2", title: "Spike: tray icon on Linux", project: "acme-kit", mark: "none", lines: ["AppIndicator needs a fallback on GNOME."] },
+  { id: "a3", title: "Release notes for 2.3", project: "molly", mark: "none", lines: ["Search over transcripts ships behind a flag."] },
+]
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 
@@ -123,6 +152,8 @@ export type SidebarFixtureOptions = {
   folded?: string[]
   /** The list as it was before sections, pins and search: a group per project, the newest eight each, no actions. For comparison. */
   legacy?: boolean
+  /** The Archive section starts open. */
+  archiveOpen?: boolean
 }
 
 export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
@@ -141,6 +172,8 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
   const [query, setQuery] = createSignal(options.query ?? "")
   const [selecting, setSelecting] = createSignal(options.selecting ?? false)
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set(options.selected ?? []))
+  const [archived, setArchived] = createSignal<Fake[]>(ARCHIVED)
+  const [archiveOpen, setArchiveOpen] = createSignal(options.archiveOpen ?? false)
 
   const flip = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set)
@@ -172,6 +205,8 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
     key: item.id,
     title: item.title,
     mark: item.mark,
+    place: item.place,
+    progress: item.progress,
     unread: unread().has(item.id),
     pinned: pins().includes(item.id),
     section: placement()[item.id] ? `section\nlocal\n${placement()[item.id]}` : undefined,
@@ -188,7 +223,7 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
 
     if (status === "off" || status === "failed") return { query: query(), status, results: [], truncated: false }
 
-    const results = sessions().flatMap((item, index): QuietSearchRow[] => {
+    const results = [...archived(), ...sessions()].flatMap((item, index): QuietSearchRow[] => {
       const titleRanges = marks(item.title, text)
       const line = item.lines.find((candidate) => marks(candidate, text).length > 0)
 
@@ -204,7 +239,7 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
           snippetRanges: line ? marks(line, text) : undefined,
           project: item.project,
           time: Date.now() - (index + 1) * 3_600_000 * 7,
-          archived: false,
+          archived: archived().includes(item),
         },
       ]
     })
@@ -231,6 +266,14 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
     })),
   }))
 
+  const archive = createMemo<QuietArchive>(() => {
+    if (!archiveOpen()) return { open: false, rows: [] }
+
+    const rows = archived().map((item, index) => ({ key: item.id, title: item.title, project: item.project, archived: Date.now() - index * 86_400_000 }))
+
+    return { open: true, rows, note: rows.length === 0 ? "empty" : undefined }
+  })
+
   const full = createMemo<QuietNav>(() => ({
     type: "groups",
     groups: arranged().map((group) => ({
@@ -248,18 +291,35 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
     selecting: selecting()
       ? { count: selected().size, pinned: [...selected()].length > 0 && [...selected()].every((id) => pins().includes(id)), server: "local" }
       : undefined,
+    archive: archive(),
   }))
 
   const nav = () => (options.legacy ? legacy() : full())
 
   const sectionId = (key: string | undefined) => key?.split("\n")[2]
 
+  // Archived sessions move to the top of the archive; an unarchived one goes back to the top of its project.
   const removeIds = (ids: Iterable<string>) => {
     const gone = new Set(ids)
 
+    setArchived((list) => [...sessions().filter((item) => gone.has(item.id)), ...list])
     setSessions((list) => list.filter((item) => !gone.has(item.id)))
     setSelected(new Set<string>())
   }
+
+  // Answers a moment later, as the server does: the row's menu has closed and handed the focus back by then.
+  const unarchive = (key: string) =>
+    setTimeout(() => {
+      const item = archived().find((candidate) => candidate.id === key)
+
+      if (!item) return
+
+      // One write: in between, the session would be in neither list and its search hit would be remounted.
+      batch(() => {
+        setArchived((list) => list.filter((candidate) => candidate !== item))
+        setSessions((list) => [item, ...list])
+      })
+    }, 200)
 
   const actions: QuietNavActions = {
     ...noNavActions,
@@ -282,6 +342,8 @@ export function createSidebarFixture(options: SidebarFixtureOptions = {}) {
         return id ? { ...rest, [key]: id } : rest
       }),
       archive: (key) => removeIds([key]),
+      unarchive,
+      toggleArchive: () => setArchiveOpen((open) => !open),
       createSection: (name) => setSections((list) => [...list, { id: `n${list.length}`, name, collapsed: false }]),
       renameSection: (key, name) => setSections((list) => list.map((item) => (item.id === sectionId(key) ? { ...item, name } : item))),
       removeSection: (key) => setSections((list) => list.filter((item) => item.id !== sectionId(key))),
