@@ -1,0 +1,192 @@
+{
+  "trials": [
+    {
+      "arm": "molly",
+      "task": "fix-git",
+      "repeat": 1,
+      "trial": "fix-git__uMV78NY",
+      "reward": 1.0,
+      "exception": null,
+      "cost": 0.0065646702,
+      "tokens": {
+        "input": 20758,
+        "output": 1343,
+        "reasoning": 547,
+        "cache_read": 105472,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 50.389125,
+      "total_seconds": 77.664107
+    },
+    {
+      "arm": "molly",
+      "task": "openssl-selfsigned-cert",
+      "repeat": 1,
+      "trial": "openssl-selfsigned-cert__27zqduf",
+      "reward": 0.0,
+      "exception": null,
+      "cost": 0.046056510720000006,
+      "tokens": {
+        "input": 47129,
+        "output": 10995,
+        "reasoning": 0,
+        "cache_read": 1378304,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 246.424772,
+      "total_seconds": 278.333776
+    },
+    {
+      "arm": "molly",
+      "task": "regex-log",
+      "repeat": 1,
+      "trial": "regex-log__W8X2c7T",
+      "reward": 1.0,
+      "exception": null,
+      "cost": 0.00782010108,
+      "tokens": {
+        "input": 27188,
+        "output": 8113,
+        "reasoning": 0,
+        "cache_read": 221184,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 96.330462,
+      "total_seconds": 148.147683
+    },
+    {
+      "arm": "stock",
+      "task": "fix-git",
+      "repeat": 1,
+      "trial": "fix-git__xbspAxn",
+      "reward": 1.0,
+      "exception": null,
+      "cost": 0.005119280099999999,
+      "tokens": {
+        "input": 13599,
+        "output": 1544,
+        "reasoning": 763,
+        "cache_read": 76288,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 34.318531,
+      "total_seconds": 62.34965
+    },
+    {
+      "arm": "stock",
+      "task": "openssl-selfsigned-cert",
+      "repeat": 1,
+      "trial": "openssl-selfsigned-cert__5sALRNL",
+      "reward": 1.0,
+      "exception": null,
+      "cost": 0.007089370199999999,
+      "tokens": {
+        "input": 12599,
+        "output": 2348,
+        "reasoning": 1359,
+        "cache_read": 110080,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 39.776095,
+      "total_seconds": 71.461416
+    },
+    {
+      "arm": "stock",
+      "task": "regex-log",
+      "repeat": 1,
+      "trial": "regex-log__S9BJd6k",
+      "reward": 1.0,
+      "exception": null,
+      "cost": 0.01550274957,
+      "tokens": {
+        "input": 16987,
+        "output": 7461,
+        "reasoning": 18973,
+        "cache_read": 38144,
+        "cache_write": 0
+      },
+      "child_sessions": 0,
+      "models": [
+        "openrouter/deepseek/deepseek-v4-flash"
+      ],
+      "agent_seconds": 218.994777,
+      "total_seconds": 270.870281
+    }
+  ],
+  "table": {
+    "both pass": [
+      "fix-git#r1",
+      "regex-log#r1"
+    ],
+    "only molly": [],
+    "only stock": [
+      "openssl-selfsigned-cert#r1"
+    ],
+    "both fail": []
+  },
+  "dropped": [],
+  "per_arm": {
+    "stock": {
+      "pass_rate_by_repeat": [
+        1.0
+      ],
+      "pass_rate_mean": 1.0,
+      "pass_rate_spread": [
+        1.0,
+        1.0
+      ],
+      "cost_total": 0.02771139987,
+      "cost_per_trial": 0.00923713329,
+      "tokens_total": {
+        "input": 43185,
+        "output": 11353,
+        "reasoning": 21095,
+        "cache_read": 224512,
+        "cache_write": 0
+      },
+      "agent_seconds_mean": 97.69646766666666
+    },
+    "molly": {
+      "pass_rate_by_repeat": [
+        0.6666666666666666
+      ],
+      "pass_rate_mean": 0.6666666666666666,
+      "pass_rate_spread": [
+        0.6666666666666666,
+        0.6666666666666666
+      ],
+      "cost_total": 0.060441282000000006,
+      "cost_per_trial": 0.020147094,
+      "tokens_total": {
+        "input": 95075,
+        "output": 20451,
+        "reasoning": 547,
+        "cache_read": 1704960,
+        "cache_write": 0
+      },
+      "agent_seconds_mean": 131.04811966666665
+    }
+  },
+  "sign_test_p": 1.0,
+  "n_pairs": 3
+}
