@@ -23,7 +23,8 @@ test("no automations shows the empty state", async ({ mount, page }) => {
   await mount("quiet-shell--automations-empty")
 
   await expect(page.locator('[data-quiet="automationsEmpty"]')).toContainText("No automations yet")
-  await expect(page.locator('[data-quiet="heading"]')).toContainText("0 active, 0 paused")
+  // With nothing to count the heading shows no "0 active, 0 paused" line (#118).
+  await expect(page.locator('[data-quiet="heading"]')).not.toContainText("active")
   await expect(page.locator('[data-quiet="automationsError"]')).toHaveCount(0)
 })
 

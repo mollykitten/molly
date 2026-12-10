@@ -44,7 +44,7 @@ const states = {
   // The screens with a mockup, at the narrow width only (the compare suite measures them wide).
   "narrow-session": { id: "quiet-shell--session", narrowOnly: true, layout: true },
   "narrow-inspector": { id: "quiet-shell--inspector", narrowOnly: true, layout: true },
-  "narrow-board": { id: "quiet-shell--kanban", narrowOnly: true, layout: true, segment: true },
+  "narrow-board": { id: "quiet-shell--kanban", narrowOnly: true, layout: true },
   "narrow-automations": { id: "quiet-shell--automations", narrowOnly: true, layout: true },
   "narrow-memory": { id: "quiet-memory--memory", narrowOnly: true, layout: true, aside: true },
   "narrow-memory-history": { id: "quiet-memory--memory", narrowOnly: true, layout: true, aside: true, openAside: true },
@@ -97,7 +97,7 @@ try {
         }
 
         const found = await page.evaluate(
-          ({ notice, card, openNav, narrowOnly, segment, aside, openAside, layout, connect, about }) => {
+          ({ notice, card, openNav, narrowOnly, aside, openAside, layout, connect, about }) => {
             const problems = []
             const doc = document.documentElement
             const vw = innerWidth
@@ -209,11 +209,6 @@ try {
               else if (!el.querySelector("button")) problems.push("no action on the card")
             }
 
-            if (segment) {
-              const seg = document.querySelector('[data-quiet="segment"]')
-              if (!seg || getComputedStyle(seg).display === "none") problems.push("the board's Chat/Kanban segment is hidden")
-            }
-
             if (aside) {
               const toggle = document.querySelector('[data-quiet="asideToggle"]')
               if (!toggle) problems.push("no aside toggle at this width")
@@ -227,7 +222,7 @@ try {
               }
             }
 
-            if (narrowOnly && !segment && !aside && !layout) {
+            if (narrowOnly && !aside && !layout) {
               const toggle = document.querySelector('[data-quiet="navFold"]')
               if (!toggle) problems.push("no fold button at this width")
               const nav = document.querySelector('nav.qk-sidenav[data-variant="app"]')
@@ -250,7 +245,6 @@ try {
             card: state.card,
             openNav: !!state.openNav,
             narrowOnly: !!state.narrowOnly,
-            segment: !!state.segment,
             aside: !!state.aside,
             openAside: !!state.openAside,
             layout: !!state.layout,

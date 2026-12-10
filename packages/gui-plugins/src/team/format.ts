@@ -9,6 +9,22 @@ export function formatCost(value: number): string {
   return `$${value.toFixed(0)}`
 }
 
+/**
+ * What a spend on a plan with no per-token price reads: its tokens and the plan's label, `1.2M tokens · subscription`,
+ * or the label alone before anything was spent.
+ * When part of it was paid elsewhere, the money leads: `$0.42 · subscription · 1.9M tokens`.
+ */
+export function planSpend(cost: number, tokens: number, label: { plan: string; tokens: (count: string) => string }): string {
+  const used = label.tokens(formatTokens(tokens))
+
+  // A role on the plan that was never called has spent nothing: the label alone says how it would pay.
+  if (cost <= 0 && tokens <= 0) return label.plan
+
+  if (cost <= 0) return `${used} · ${label.plan}`
+
+  return `${formatCost(cost)} · ${label.plan} · ${used}`
+}
+
 /** A token count as `842`, `12.4k` or `1.3M`. */
 export function formatTokens(value: number): string {
   if (value < 1000) return String(Math.round(value))

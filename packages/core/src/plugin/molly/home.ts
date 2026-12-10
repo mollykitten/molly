@@ -17,8 +17,18 @@ export function links(env: Record<string, string | undefined> = process.env): st
   return path.join(dir(env), "links")
 }
 
-/** The environments (session presets) live in this one file. Agents may never write here. */
-export function environments(env: Record<string, string | undefined> = process.env): string {
+/** The settings of each project, the defaults and the branch prefix live in this one file. Agents may never write here. */
+export function projects(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "projects.json")
+}
+
+/** What the one-time move from environments to projects carried over and left out, and whether the window showed it. */
+export function projectsMigration(env: Record<string, string | undefined> = process.env): string {
+  return path.join(dir(env), "projects-migration.json")
+}
+
+/** The file of the environments that came before project settings; only the move to projects reads it, once. */
+export function legacyEnvironments(env: Record<string, string | undefined> = process.env): string {
   return path.join(dir(env), "environments.json")
 }
 

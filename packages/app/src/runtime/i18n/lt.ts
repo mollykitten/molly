@@ -541,11 +541,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktyvios darbo srities ištrinti negalima.",
   "settings.workspaces.delete.blocked.linked":
     "Susieti seansai išliks, tačiau jų darbinis katalogas bus pašalintas visam laikui.",
-  "settings.workspaces.default.title": "Numatytoji aplinka",
-  "settings.workspaces.default.description": "Pasirinkite, kur pradėti naujus seansus",
-  "settings.workspaces.default.lastUsed": "Paskutinė naudota kiekviename projekte",
-  "settings.workspaces.default.local": "Vietinis katalogas",
-  "settings.workspaces.default.new": "Nauja darbo sritis",
   "workspace.onboarding.title": "Izoliuokite seansus darbo srityse",
   "workspace.onboarding.description":
     "Kiekvienas seansas turi atskirą darbinę kopiją, todėl niekas netrukdo vietinei saugyklai",

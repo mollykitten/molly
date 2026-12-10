@@ -40,6 +40,76 @@
   white-space: pre-line;
 }
 
+/* Images the person attached, over the text of their bubble. A message's only image keeps its proportions (its box is set
+ * from code, in --q-image-width and --q-image-height); two or more are square tiles. Every box has its size before the image
+ * loads. A tile that opens the preview or retries is a kit Button, so the focus ring and the press are the kit's. */
+.q-user-images {
+  display: grid;
+  grid-template-columns: repeat(3, var(--qk-measure-thumb));
+  gap: var(--qk-s-1);
+}
+
+.q-user-images[data-columns="1"] {
+  grid-template-columns: auto;
+}
+
+.q-user-images[data-columns="2"] {
+  grid-template-columns: repeat(2, var(--qk-measure-thumb));
+}
+
+.q-user-images[data-text] {
+  margin-bottom: var(--qk-s-2);
+}
+
+.q-user-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--q-image-width, var(--qk-measure-thumb));
+  height: var(--q-image-height, var(--qk-measure-thumb));
+  padding: 0;
+  border: 0;
+  border-radius: var(--qk-radius-lg);
+  overflow: hidden;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+.q-root .qk-button.q-user-image {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--qk-radius-lg);
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: zoom-in;
+}
+
+/* the tile keeps its surface under the pointer: the kit's hover tint is for a button with a label */
+.q-root .qk-button.q-user-image[data-variant]:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+
+.q-root .qk-button.q-user-image[data-state="failed"] {
+  cursor: pointer;
+}
+
+.q-user-image:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: 2px;
+}
+
+.q-user-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.q-user-image[data-unsized] img {
+  object-fit: contain;
+}
+
 .q-code {
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-small);

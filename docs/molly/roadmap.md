@@ -26,7 +26,7 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 - Brain, roles and advisor (#8). See `team.md`.
 - Sub-sessions started by the brain, nested in the sidebar (#39).
 - Where a session runs: a new worktree per session, safe removal on archive; notifications and the Dock badge (#37). See `session-worktrees.md`.
-- Environments: named setups like Claude Desktop presets, extra writable folders with their own worktree and branch, import from Claude (#41). See `environments.md`.
+- Project settings (were environments, #41): extra writable folders with their own worktree and branch, worktree and base branch defaults, default model and effort, import of Claude Desktop presets, one-time migration of old environments. See `projects.md`.
 - Linked repos: read many, edit one (#19). See `linked-repos.md`.
 
 ### Self-improvement
@@ -40,7 +40,7 @@ Update this file when a PR lands or a priority changes. A session that picks up 
 - Markdown in assistant replies, remote images as links (#33).
 - Kanban and the automations inbox (#16). See `board.md`.
 - Changes tab (diff, revert file or hunk) and a user terminal (#38). See `review-and-terminal.md`.
-- Settings: Appearance, Models, Providers, Extensions, Shortcuts, Environments, Safety, Bench, About (#14, #34, #36). See `extensions.md`.
+- Settings: Appearance, Models, Providers, Extensions, Shortcuts, Projects, Safety, Bench, About (#14, #34, #36). See `extensions.md`.
 - Design steps 1–4: panel, `design_*` tools, the `design` agent, comments into the composer, Design mode (#6, #17).
 
 ### Setup and import
@@ -76,7 +76,7 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
 
 0. **Defaults on OpenRouter, no Claude** (user's decision, 2026-12-06). Out of the box, one OpenRouter key gives the brain, every slot, the team roles and the Auto reviewer a model, and the app's defaults name no Claude model; Claude Agent is an option for people with a subscription, mapped to Claude but not a default. Models, prices and reasons: `models-settings.md` ("Defaults out of the box"); spend warnings by default (no hard cap unless the person sets one) and the Auto reviewer's privacy routing (`data_collection: deny`): `routing-and-spend.md`, `models-settings.md`. Data, copy and the OpenRouter provider plugin are done; the UI half (OpenRouter block first in onboarding, the "Connect OpenRouter" hint on the Models page) waits for the `molly-ui-kit` rebuild. The choice rests on the public catalog and leaderboards, not on a measured run: replace it with `bench/` results.
 1. **Plan mode in the Shift+Tab cycle**, as in Claude Code: read-only work, a plan the user approves, then execution. The permission modes it joins (Manual, Accept edits, Auto, Bypass) are done (#47); the cycle skips Bypass until it is chosen from the menu.
-2. Sub-sessions inherit the parent's environment. Today a child gets a worktree of the main folder only, not of the extra folders.
+2. Sub-sessions inherit the parent's extra folders. Today a child gets a worktree of the main folder only, not of the extra folders.
 3. A week of real use next to Claude Desktop, then fix what gets in the way. Owner: the user.
 4. **Onboarding, and moving everything over from Claude Code.** A proper first-run flow: welcome, connect a model (OpenRouter first, an API key;
    the Claude subscription through `claude auth login` as an option), pick projects, default permission mode, theme. Then an
@@ -105,7 +105,7 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
 13. Design: versions (step 5), Share (step 6), clean-room rewrites of the skill's reference pages (format, view-state, print, diagrams, craft, questions, shaders, brand; see `packages/plugin-design/skill/TODO.md`), a Settings entry for sending comments automatically, the raw `{{…}}` text in comment chips, the composer wrapping with the Design panel open. Brief ready; starts when the user says so.
 14. What went with upstream's UI and is not back: interface language, servers and SSH, session tabs, mobile layout.
 15. Russian localization.
-16. Environments: setup script, environment variables, network policy; SSH and cloud targets.
+16. Project settings: setup script, environment variables, network policy; SSH and cloud targets.
 17. Self-improvement: system prompt amendments (the "v14 → v15" screen, left out of the first version on purpose) and a measurement that the loop helps.
 18. Remote access from the phone (Claude's Remote Control has no Molly counterpart yet).
 

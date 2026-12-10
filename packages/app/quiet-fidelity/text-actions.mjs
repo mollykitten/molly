@@ -16,9 +16,9 @@ const STORIES = [
   { id: "quiet-kit-controls--controls" },
   { id: "quiet-kit-places--git-pr", click: '[data-quiet="gitTrigger"]' },
   { id: "quiet-kit-places--git-review-found", click: '[data-quiet="gitTrigger"]' },
-  { id: "quiet-kit-places--place-environments", click: '[data-action="prompt-worktree"]' },
+  { id: "quiet-kit-places--place-project", click: '[data-action="prompt-worktree"]' },
   { id: "quiet-notices--first-run-clone-form" },
-  { id: "quiet-settings-environments--environments-editor" },
+  { id: "quiet-settings-projects--projects-editor" },
   { id: "quiet-shell--automations" },
   { id: "quiet-settings-usage--plenty" },
 ]

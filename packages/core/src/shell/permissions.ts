@@ -49,15 +49,47 @@ export const requests = Effect.fnUntraced(function* <E>(
     access.resolve({ path: directory, base: input.target, kind: "directory" }),
   )
   const external = FileAccess.externalDirectoryRequest([input.target, ...directories])
+  const expands = expansions(parsed.commands)
   const command =
     parsed.commands.length > 0 || input.once
       ? {
           action: "shell",
-          resources: parsed.commands.length > 0 ? parsed.commands.map((command) => command.resource) : [input.command],
-          save: parsed.commands.map((command) => command.save),
+          resources: parsed.commands.length > 0 ? resources(parsed.commands) : [input.command],
+          save: saved(parsed.commands),
+          ...(expands.length > 0 ? { metadata: { expands } } : {}),
         }
       : undefined
   return [external, command].flatMap((request) =>
     request ? [{ ...request, save: input.once ? undefined : request.save }] : [],
   )
 })
+
+/**
+ * What "Always" saves: each command's pattern and, when its parsed words are a resource too, theirs, so the next run
+ * passes both and the card does not come back.
+ */
+export function saved(commands: ShellParse.Result["commands"]) {
+  return commands.flatMap((command) =>
+    command.wordsSave === undefined ? [command.save] : [command.save, command.wordsSave],
+  )
+}
+
+/**
+ * The names of the commands with an argument that expands as it runs (`rg y "$x"`, `find . {-delete,}`, `rg x *`), for
+ * rules that a word known only then could slip past, such as a read-only role's guard on `rg --pre`. The shell request
+ * carries them as `metadata.expands`.
+ */
+export function expansions(commands: ShellParse.Result["commands"]) {
+  return [...new Set(commands.flatMap((command) => (command.expands === undefined ? [] : [command.expands])))]
+}
+
+/**
+ * The resources a shell rule is matched against: each command's source text and, when quotes, tabs or escaped newlines
+ * change how it reads, its parsed words too, so `rg x "--pre=sh"` cannot hide a word from a deny pattern. Every
+ * resource must be allowed, so the extra one only makes a command stricter. The source text stays first, for the card.
+ */
+export function resources(commands: ShellParse.Result["commands"]) {
+  return commands.flatMap((command) =>
+    command.words === undefined ? [command.resource] : [command.resource, command.words],
+  )
+}

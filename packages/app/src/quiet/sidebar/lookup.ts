@@ -76,5 +76,19 @@ export function createSessionLookup<Ctx, S extends { time: { archived?: number }
       asked.add(key)
       put(key, { state: "archived" })
     },
+    /** A session unarchived through the sidebar: it is asked about again, so a pin or a section older than the index gets its row back. */
+    unarchived: (key: string) => {
+      if (looked().get(key)?.state !== "archived") return
+
+      asked.delete(key)
+      setLooked((current) => {
+        const next = new Map(current)
+
+        next.delete(key)
+
+        return next
+      })
+      setRound((value) => value + 1)
+    },
   }
 }

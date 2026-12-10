@@ -52,8 +52,11 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
   const config = load(channel)
   expect(config.appId).toBe(appId)
   expect(config.productName).toBe(productName)
-  // Molly has no update feed, and its protocol is not OpenCode's, so it can run beside an installed OpenCode.app.
-  expect(config.publish).toBeNull()
+  // Only prod updates, from Molly's own published GitHub releases; the preview channels have no feed. The protocol is
+  // not OpenCode's, so Molly can run beside an installed OpenCode.app.
+  expect(config.publish).toEqual(
+    channel === "prod" ? { provider: "github", owner: "mollykitten", repo: "molly", releaseType: "release" } : null,
+  )
   expect(config.protocols).toEqual({ name: "Molly", schemes: ["molly"] })
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // The executable must never end in `.desktop`: libappimage resolves the

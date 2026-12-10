@@ -4,9 +4,10 @@ run-name: "molly release ${{ inputs.version || github.ref_name }}"
 # Builds Molly for macOS (arm64) and, when the signing secrets exist, signs and notarizes it; otherwise the DMG is built
 # unsigned and says so in the job summary and the release notes. Setup and the signing details: docs/molly/release.md.
 #
-# This workflow publishes nothing to upstream's channels: no npm, no R2, no Homebrew, no update feed. Its only output
-# is an artifact and, on request, a DRAFT release of this repository. The build and signing logic lives in
-# script/molly-release.sh, the same script you run on your own Mac when Actions minutes run out.
+# This workflow publishes nothing to upstream's channels: no npm, no R2, no Homebrew. Its only output is an artifact
+# and, on request, a DRAFT release of this repository. The release carries Molly's own update feed (the zip, its
+# .blockmap and latest-mac.yml); installed apps see it only once you publish the draft. The build and signing logic
+# lives in script/molly-release.sh, the same script you run on your own Mac when Actions minutes run out.
 #
 # Triggers: a tag `molly-v<version>` (a draft release with the DMG), or a manual run (a version and whether to draft
 # a release are inputs). A manual run needs this file on the default branch and is only accepted on the default branch
@@ -101,7 +102,13 @@ jobs:
           else
             version="${INPUT_VERSION:-0.0.0-ci.$RUN_NUMBER}"
           fi
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$ ]]; then
+          # No build metadata (+...): electron-updater's semver comparison ignores it, so 0.4.0+2 would never update
+          # 0.4.0, and the + would end up in the update feed's file names and download URLs.
+          if [[ "$version" == *+* ]]; then
+            echo "::error::'$version' carries build metadata (+...). electron-updater ignores it when comparing versions and it would end up in the release file names; use a version like 0.4.1 or 0.4.1-rc.1"
+            exit 1
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$version' is not a version like 0.1.0 or 0.2.0-rc.1 (a tag must be molly-v<version>)"
             exit 1
           fi
@@ -226,6 +233,12 @@ jobs:
           security delete-keychain "$keychain" 2> /dev/null || true
           rm -f "$RUNNER_TEMP"/molly-signing*
 
+      # After the keychain is gone on purpose: the block map comes from app-builder-lib, repository code.
+      - name: Update feed
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: script/molly-release.sh feed --version "$VERSION" --out "$RUNNER_TEMP/molly-out"
+
       - name: Result
         id: result
         run: echo "state=$(cat "$RUNNER_TEMP/molly-out/state")" >> "$GITHUB_OUTPUT"
@@ -237,6 +250,9 @@ jobs:
           path: |
             ${{ runner.temp }}/molly-out/*.dmg
             ${{ runner.temp }}/molly-out/*.dmg.sha256
+            ${{ runner.temp }}/molly-out/*-mac.zip
+            ${{ runner.temp }}/molly-out/*-mac.zip.blockmap
+            ${{ runner.temp }}/molly-out/latest-mac.yml
             ${{ runner.temp }}/molly-out/summary.md
           if-no-files-found: error
           retention-days: 14
@@ -281,7 +297,17 @@ jobs:
           shasum -a 256 -c ./*.dmg.sha256
           dmg="$(basename ./*.dmg)"
           sha="$(cut -d ' ' -f 1 "$dmg.sha256")"
+          zip="$(basename ./*-mac.zip)"
+          # The feed file must name the zip it ships with.
+          grep -qx "path: $zip" latest-mac.yml
           cd ..
+          # The update feed: electron-updater reads latest-mac.yml and downloads the zip, or only its changed blocks.
+          # Only a signed build carries it: Squirrel.Mac refuses an unsigned update. Leaving the feed out does not make an
+          # unsigned draft harmless, though: published, it becomes the latest release, and every installed app's update
+          # check then fails (no latest-mac.yml in it) until the next signed release is published.
+          keep=("$dmg" "$dmg.sha256")
+          [ "$STATE" = signed ] && keep+=("$zip" "$zip.blockmap" latest-mac.yml)
+          files=("${keep[@]/#/dmg/}")
 
           if [ "$STATE" = signed ]; then
             signing="This build is signed with a Developer ID certificate and notarized by Apple, so it opens without a warning."
@@ -306,19 +332,28 @@ jobs:
           [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
           if gh release view "$tag" > /dev/null 2>&1; then
             [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "::error::$tag is already published; not touching it"; exit 1; }
-            # A re-run may be signed where the first was not, or the other way round: the file name differs by the
-            # "-unsigned" suffix, and the old pair must not stay next to the new one.
+            # A re-run may be signed where the first was not, or the other way round: the file names differ by the
+            # "-unsigned" suffix, and the old files must not stay next to the new ones. latest-mac.yml goes too unless
+            # this run uploads it again, so an unsigned re-run never leaves the signed build's feed behind.
+            exclude=()
+            for name in "${keep[@]}"; do exclude+=(-e "$name"); done
             gh release view "$tag" --json assets --jq '.assets[].name' |
-              { grep -E "^Molly-${VERSION//./\\.}-" || true; } |
-              { grep -v -x -e "$dmg" -e "$dmg.sha256" || true; } |
+              { grep -E -x -e "Molly-${VERSION//./\\.}-.*" -e "latest-mac\.yml" || true; } |
+              { grep -v -x -F "${exclude[@]}" || true; } |
               while IFS= read -r old; do gh release delete-asset "$tag" "$old" --yes; done
-            gh release upload "$tag" "dmg/$dmg" "dmg/$dmg.sha256" --clobber
+            gh release upload "$tag" "${files[@]}" --clobber
             gh release edit "$tag" --notes-file notes.md --title "Molly $VERSION"
           else
-            gh release create "$tag" "dmg/$dmg" "dmg/$dmg.sha256" --draft --title "Molly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" ${flags[@]+"${flags[@]}"}
+            gh release create "$tag" "${files[@]}" --draft --title "Molly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" ${flags[@]+"${flags[@]}"}
           fi
           {
             echo "### Draft release"
             echo
-            echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\`. Review it and publish it on GitHub."
+            if [ "$STATE" = signed ]; then
+              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` and the update feed (\`$zip\`, its blockmap, \`latest-mac.yml\`). Review it and publish it on GitHub: installed apps update once it is published."
+            else
+              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` only. The build is unsigned, so the draft has **no update feed** (no zip, blockmap or \`latest-mac.yml\`): installed apps cannot update from it."
+              echo
+              echo "**Do not publish it.** Published, it becomes the latest release and every installed app's update check fails (no \`latest-mac.yml\`) until the next signed release."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

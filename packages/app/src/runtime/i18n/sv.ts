@@ -751,11 +751,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Den aktiva arbetsytan kan inte tas bort.",
   "settings.workspaces.delete.blocked.linked":
     "Länkade sessioner kommer att finnas kvar, men deras arbetskatalog kommer att tas bort permanent.",
-  "settings.workspaces.default.title": "Standardmiljö",
-  "settings.workspaces.default.description": "Välj var nya sessioner börjar",
-  "settings.workspaces.default.lastUsed": "Senast använd per projekt",
-  "settings.workspaces.default.local": "Lokal katalog",
-  "settings.workspaces.default.new": "Ny arbetsyta",
   "workspace.onboarding.title": "Isolera sessioner med arbetsytor",
   "workspace.onboarding.description": "Varje session får en egen checkout, så inget stör ditt lokala arkiv",
   "session.summary.basedOn": "Baserat på {{branch}}",

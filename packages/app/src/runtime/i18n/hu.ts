@@ -538,11 +538,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Az aktív munkaterület nem törölhető.",
   "settings.workspaces.delete.blocked.linked":
     "A kapcsolt munkamenetek megmaradnak, de a munkakönyvtáruk véglegesen törlődik.",
-  "settings.workspaces.default.title": "Alapértelmezett környezet",
-  "settings.workspaces.default.description": "Válassza ki, hol induljanak az új munkamenetek",
-  "settings.workspaces.default.lastUsed": "Projektenként legutóbb használt",
-  "settings.workspaces.default.local": "Helyi könyvtár",
-  "settings.workspaces.default.new": "Új munkaterület",
   "workspace.onboarding.title": "Munkamenetek elkülönítése munkaterületekkel",
   "workspace.onboarding.description": "Mindegyik saját checkoutot kap, így semmi sem zavarja a helyi adattárat",
   "session.summary.basedOn": "Alapja: {{branch}}",

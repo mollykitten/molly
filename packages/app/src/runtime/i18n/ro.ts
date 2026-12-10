@@ -536,11 +536,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Spațiul de lucru activ nu poate fi șters.",
   "settings.workspaces.delete.blocked.linked":
     "Sesiunile asociate vor rămâne, dar directorul lor de lucru va fi eliminat definitiv.",
-  "settings.workspaces.default.title": "Mediu implicit",
-  "settings.workspaces.default.description": "Alege unde pornesc sesiunile noi",
-  "settings.workspaces.default.lastUsed": "Ultimul folosit pentru fiecare proiect",
-  "settings.workspaces.default.local": "Director local",
-  "settings.workspaces.default.new": "Spațiu de lucru nou",
   "workspace.onboarding.title": "Izolează sesiunile în spații de lucru",
   "workspace.onboarding.description":
     "Fiecare are propria copie de lucru, astfel încât nimic nu interferează cu depozitul local",

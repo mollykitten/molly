@@ -568,11 +568,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Идэвхтэй ажлын талбарыг устгах боломжгүй.",
   "settings.workspaces.delete.blocked.linked":
     "Холбогдсон сессүүд үлдэх боловч тэдгээрийн ажлын хавтас бүрмөсөн устгагдана.",
-  "settings.workspaces.default.title": "Өгөгдмөл орчин",
-  "settings.workspaces.default.description": "Шинэ сессүүд хаана эхлэхийг сонгоно уу",
-  "settings.workspaces.default.lastUsed": "Төсөл бүрд сүүлд ашигласан",
-  "settings.workspaces.default.local": "Дотоод хавтас",
-  "settings.workspaces.default.new": "Шинэ ажлын талбар",
   "workspace.onboarding.title": "Сессүүдийг ажлын талбараар тусгаарлах",
   "workspace.onboarding.description": "Тус бүр өөрийн checkout-той тул таны дотоод хадгалах газарт юу ч саад болохгүй",
   "session.summary.basedOn": "{{branch}} салаанд суурилсан",

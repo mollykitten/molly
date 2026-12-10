@@ -10,7 +10,7 @@ import { QuietAppearancePage } from "./interface"
 import { AboutPage } from "./about-page"
 import { ModelsPage } from "./models-page"
 import { ExtensionsPage } from "./extensions-page"
-import { EnvironmentsPage } from "../environments/environments-page"
+import { ProjectsPage } from "../projects/projects-page"
 import { ClaudeImportPage } from "../claude-import/claude-import-page"
 import { closeClaudeImport, isClaudeImportOpen } from "../claude-import/open"
 import { UsagePage } from "../usage/usage-page"
@@ -26,7 +26,7 @@ const SUFFIX = {
   appearance: undefined,
   models: "quiet.settings.nav.models",
   usage: "quiet.settings.nav.usage",
-  environments: "quiet.settings.nav.environments",
+  projects: "quiet.settings.nav.projects",
   providers: "quiet.settings.nav.providers",
   forges: "quiet.settings.nav.forges",
   about: "quiet.settings.nav.about",
@@ -88,8 +88,8 @@ export function QuietSettingsScreen() {
         <Match when={page() === "usage"}>
           <UsagePage />
         </Match>
-        <Match when={page() === "environments"}>
-          <EnvironmentsPage />
+        <Match when={page() === "projects"}>
+          <ProjectsPage />
         </Match>
         <Match when={page() === "providers"}>
           <ProvidersPage />

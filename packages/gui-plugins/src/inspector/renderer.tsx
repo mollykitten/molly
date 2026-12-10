@@ -5,7 +5,7 @@ import { Sandbox } from "@molly/plugin-sandbox/rpc"
 import { Team } from "@molly/plugin-team/rpc"
 import { Subsessions } from "@molly/plugin-team/sessions/rpc"
 import { Links } from "@opencode/schema/molly-links"
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { MollyProjects } from "@opencode/schema/molly-projects"
 import { MollyPreview } from "@opencode/schema/molly-preview"
 import { Browser } from "@opencode/plugin/gui/browser"
 import {
@@ -42,6 +42,10 @@ const SANDBOX_POLL_MS = 15_000
 
 /** The Team tab of the team plugin: the Details link of the section opens it. */
 const TEAM_TAB = "team:main"
+
+/** The session's project by its name, or by its folder's when it has none. */
+const projectName = (project: MountedSession["project"]) =>
+  project ? project.name || project.worktree.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || project.worktree : undefined
 
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const changes = ctx.use(Changes)
@@ -213,6 +217,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         family: latest.value,
         hadChildren: hadChildren.has(mark),
         permission,
+        project: projectName(session().project),
         onOpen: (id) => ctx.tabs.open({ server: session().server.id, id }, { focus: true }),
       })
     })
@@ -364,14 +369,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // The sample state is for development builds; everything else comes from the real backends. What has no backend
   // yet (the judge, the sandbox, the plan, the context meter) stays absent and its section is left out.
-  /** The folders of a session that runs in an environment with extra folders, with the branch checked out in each. */
+  /** The folders of a session that got extra folders from its project's settings, with the branch checked out in each. */
   const useFolders = (session: () => MountedSession) => {
     const state = createLatest(
       () => ({ server: session().server, directory: session().directory, sessionID: session().id }),
       async (key, signal) => {
         // SAFETY: a failed read means no folders; the empty array only fixes the element type.
         const bound = await key.server.client
-          .rpc(MollyEnvironments.Definition)
+          .rpc(MollyProjects.Definition)
           .folders({ sessionID: key.sessionID }, { location: { directory: key.directory }, signal })
           .then((value) => value.folders)
           .catch(() => [] as readonly string[])

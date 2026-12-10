@@ -572,11 +572,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Активното работно пространство не може да бъде изтрито.",
   "settings.workspaces.delete.blocked.linked":
     "Свързаните сесии ще останат, но тяхната работна директория ще бъде премахната за постоянно.",
-  "settings.workspaces.default.title": "Среда по подразбиране",
-  "settings.workspaces.default.description": "Изберете къде започват новите сесии",
-  "settings.workspaces.default.lastUsed": "Последно използвано за проект",
-  "settings.workspaces.default.local": "Локален указател",
-  "settings.workspaces.default.new": "Ново работно пространство",
   "workspace.onboarding.title": "Изолирайте сесиите с работни пространства",
   "workspace.onboarding.description":
     "Всяко получава собствено работно копие, така че нищо да не пречи на локалното ви хранилище",

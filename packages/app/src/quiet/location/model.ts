@@ -1,25 +1,28 @@
 // The view model of "where does this session run" on the start screen: one chip and its popover. The popover lists the
-// recent folders and repositories, a way to choose any folder, the worktree choices of the chosen repository and the saved
-// environments. The component takes this and nothing else; `adapter.ts` builds it from the new-session controllers and
-// `kit-places.lab.tsx` seeds the Lab.
+// recent projects, a way to choose any folder, and under the chosen project what this session takes of its settings: the
+// worktree choice, the branch, the extra folders, and the ways to save them or open the project's settings. The component
+// takes this and nothing else; `adapter.ts` builds it from the new-session controllers and `kit-places.lab.tsx` seeds the
+// Lab.
 
-export type QuietPlaceMode = "folder" | "new" | "existing" | "environment" | "none"
+export type QuietPlaceMode = "folder" | "new" | "existing" | "none"
 
 export type QuietPlaceCopy = {
   /** "Where to work": the popover's heading and its accessible name. */
   title: string
   /** The trigger's accessible name. */
   trigger: string
-  /** "Recent folders": the recent list's accessible name. */
+  /** "Projects": the recent list's heading and accessible name. */
   recent: string
-  /** "Search folders" */
+  /** "Search projects" */
   search: string
-  /** "No folders found" */
+  /** "No projects found" */
   searchEmpty: string
   /** "Choose folder…" */
   browse: string
   /** "Worktree": the heading over the worktree choices. */
   worktree: string
+  /** "No worktree": the session runs in the folder itself. */
+  folder: string
   /** "New worktree" */
   fresh: string
   existing: string
@@ -39,47 +42,35 @@ export type QuietPlaceCopy = {
   problem?: string
 }
 
-/** One recent folder or worktree. */
-/** `clip` "start" cuts a path hint at its start, so the folders that tell rows apart stay visible. */
+/** One recent project. `clip` "start" cuts a path hint at its start, so the folders that tell rows apart stay visible. */
 export type QuietRecentRow = { id: string; name: string; hint: string; clip?: "start" | "end"; selected: boolean }
 
-/** The saved environments at the foot of the popover, what the chosen one brings, and what to do with the current setup. */
-export type QuietEnvironmentsModel = {
-  /** "Environments" */
-  title: string
-  /** The saved ones, the last one used first; the hint names the repository of the main folder. */
-  rows: readonly { id: string; name: string; hint: string; selected: boolean }[]
-  onSelect: (id: string) => void
-  /** The chosen environment's folders, each with its repository when that is named otherwise; absent while none is chosen. */
-  summary?: string
-  /** The chosen environment makes worktrees (and the person has not skipped them), so the branch name can be typed. */
-  hasWorktree: boolean
-  /** One line about the environment's worktree ("Worktree from dev") and the way to skip it for this session; absent when it has none. */
-  worktree?: { label: string; skipped: boolean; toggle: string; onToggle: () => void }
+/** What the session takes of its project's settings besides the worktree: the extra folders, and saving or editing them. */
+export type QuietProjectModel = {
+  /** "+2 folders": the heading of the extra folders; absent when the project has none. */
+  foldersTitle?: string
+  /** The project's extra folders; one left out is not kept for this session. Adding one is only done in the settings. */
+  folders: readonly { path: string; name: string; kept: boolean; toggle: string; onToggle: () => void }[]
   save: {
     label: string
-    namePlaceholder: string
-    /** Offered as the name when the field opens. */
-    suggested: string
-    confirm: string
-    cancel: string
     busy: boolean
+    /** The server's reason, when the last save was refused. */
     error?: string
-    onSave: (name: string) => void
+    onSave: () => void
   }
-  manage: { label: string; onSelect: () => void }
-  /** The popover opened: the host reads the list again. */
+  settings: { label: string; onOpen: () => void }
+  /** The popover opened: the host reads the settings again. */
   onOpen?: () => void
 }
 
 export type QuietPlaceModel = {
-  /** What the trigger shows: the folder, the worktree or the environment. */
+  /** What the trigger shows: the project, the folder or the worktree. */
   label: string
-  /** Beside the label, quieter: the branch, "new worktree", or an environment's repository. */
+  /** Beside the label, quieter: the branch, "new worktree", or "+2 folders" when the session keeps extra folders. */
   tail?: string
   mode: QuietPlaceMode
   copy: QuietPlaceCopy
-  /** The projects this client knows and their worktrees, used first; the row of the place the session runs in is chosen. */
+  /** The projects this client knows, the latest session first; the draft's project is chosen. */
   recent: readonly QuietRecentRow[]
   onRecent: (id: string) => void
   /** Opens the system's folder dialog; the chosen folder becomes the place. */
@@ -91,8 +82,10 @@ export type QuietPlaceModel = {
   /** The base of a new worktree; absent means the current branch. */
   base?: string
   existing: readonly { id: string; name: string; selected: boolean }[]
-  /** Absent where there is nothing to pick from (no server answer yet). */
-  environments?: QuietEnvironmentsModel
+  /** The project part under the chosen project; absent before the server answers for project settings, or with no project. */
+  project?: QuietProjectModel
+  /** The session runs in the folder itself. */
+  onFolder: () => void
   onNew: () => void
   onExisting: (id: string) => void
   onNewBranch: (name: string) => void

@@ -584,11 +584,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "ลบพื้นที่ทำงานที่ใช้งานอยู่ไม่ได้",
   "settings.workspaces.delete.blocked.linked":
     "เซสชันที่เชื่อมโยงจะยังคงอยู่ แต่ไดเรกทอรีทำงานของเซสชันจะถูกลบอย่างถาวร",
-  "settings.workspaces.default.title": "สภาพแวดล้อมเริ่มต้น",
-  "settings.workspaces.default.description": "เลือกตำแหน่งเริ่มต้นของเซสชันใหม่",
-  "settings.workspaces.default.lastUsed": "ใช้ล่าสุดต่อโปรเจกต์",
-  "settings.workspaces.default.local": "ไดเรกทอรีในเครื่อง",
-  "settings.workspaces.default.new": "พื้นที่ทำงานใหม่",
   "workspace.onboarding.title": "แยกเซสชันด้วยพื้นที่ทำงาน",
   "workspace.onboarding.description": "แต่ละเซสชันจะมี checkout ของตัวเอง จึงไม่รบกวนรีโพซิทอรีในเครื่องของคุณ",
   "session.summary.basedOn": "อิงจาก {{branch}}",

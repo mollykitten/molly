@@ -581,11 +581,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Nie można usunąć aktywnego obszaru roboczego.",
   "settings.workspaces.delete.blocked.linked":
     "Połączone sesje pozostaną, ale ich katalog roboczy zostanie trwale usunięty.",
-  "settings.workspaces.default.title": "Domyślne środowisko",
-  "settings.workspaces.default.description": "Wybierz miejsce rozpoczęcia nowych sesji",
-  "settings.workspaces.default.lastUsed": "Ostatnio użyte w ramach projektu",
-  "settings.workspaces.default.local": "Katalog lokalny",
-  "settings.workspaces.default.new": "Nowy obszar roboczy",
   "workspace.onboarding.title": "Izoluj sesje za pomocą obszarów roboczych",
   "workspace.onboarding.description":
     "Każda otrzymuje własną kopię roboczą, dzięki czemu nic nie koliduje z lokalnym repozytorium",

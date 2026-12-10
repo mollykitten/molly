@@ -10,6 +10,7 @@ import { TeamSlots } from "./slots.js"
 import { ProfileConfig } from "./profile-config.js"
 import { Team } from "./rpc.js"
 import Subsessions, { make as makeSubsessions } from "./sessions/plugin.js"
+import { SubsessionSafety } from "./sessions/safety.js"
 import { TeamState } from "./state.js"
 
 /** A session with its times as plain milliseconds, which is what the Team data reads. */
@@ -91,11 +92,14 @@ export default Plugin.define({
         })
       })
 
-      const available = Effect.fn("TeamPlugin.available")(function* () {
-        const models = yield* ctx.model.list().pipe(
+      const listModels = () =>
+        ctx.model.list().pipe(
           Effect.map((output) => output.data),
           Effect.orElseSucceed(() => []),
         )
+
+      const available = Effect.fn("TeamPlugin.available")(function* () {
+        const models = yield* listModels()
         return new Set(models.map(TeamModels.ref))
       })
 
@@ -178,6 +182,26 @@ export default Plugin.define({
         }).pipe(Effect.ignore),
       )
 
+      // A read-only role may not pass an expansion to rg, find or git: its guards see the words as written, and the
+      // expansion only becomes a word (`--pre=sh`) when the shell runs it. Other agents and other commands are untouched.
+      yield* ctx.permission.hook("evaluate", (event) =>
+        Effect.gen(function* () {
+          if (event.action !== "shell" || event.effect === "deny" || !TeamGuard.expandsGuarded(event.metadata)) return
+          const agent = event.agent ?? (yield* ctx.session.get({ sessionID: event.sessionID })).agent
+          if (agent === undefined || !TeamRoles.byID(agent)?.readOnly) return
+          event.effect = "deny"
+          event.message = TeamGuard.EXPANSION_REFUSAL
+        }).pipe(
+          // The agent could not be read, so the request is not let through without the user.
+          Effect.catchCause(() =>
+            Effect.sync(() => {
+              if (event.effect === "deny") return
+              event.effect = "ask"
+            }),
+          ),
+        ),
+      )
+
       // Verdicts are read from each finished child's last message once per change of that child.
       const reports = new Map<string, { readonly stamp: string; readonly report: string }>()
 
@@ -193,7 +217,13 @@ export default Plugin.define({
           cursor = listed.cursor.next
         }
         const agents = (yield* ctx.agent.list()).data
-        const models = yield* available()
+        // One read of the models serves both the available set and the plans.
+        const listed = yield* listModels()
+        const models = new Set(listed.map(TeamModels.ref))
+        // A model priced only by its catalog price runs on a plan that does not charge per token (a Claude subscription).
+        const plans = new Set(
+          listed.filter((model) => SubsessionSafety.price(model)?.listed === true).map(TeamModels.ref),
+        )
         const defaults = new Map<string, string>()
         const choices = TeamSlots.load().value
         for (const role of TeamRoles.all) {
@@ -244,6 +274,7 @@ export default Plugin.define({
           reports: texts,
           spawned,
           profileFor: profileNamer(ctx.location.directory),
+          planFor: (model) => plans.has(model),
         })
       })
 
@@ -310,5 +341,5 @@ export const guard = Plugin.define({
  */
 export const subsessions = Subsessions
 
-/** The same plugin with the server's half of the parent's environment (`SubsessionEnvironment.Host`) plugged in. */
+/** The same plugin with the server's half of the parent's folders (`SubsessionFolders.Host`) plugged in. */
 export { makeSubsessions }

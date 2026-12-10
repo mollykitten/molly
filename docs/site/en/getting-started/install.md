@@ -28,7 +28,9 @@ It prints the file name and `OK` when the DMG is intact.
 
 ## Update
 
-Molly does not update itself. To update, download the new DMG from the [latest release](https://github.com/mollykitten/molly/releases/latest) and drag the new **Molly** into **Applications**, replacing the old one. [Release notes](../release-notes.md) list what changed in each version.
+Molly updates itself. It checks [GitHub Releases](https://github.com/mollykitten/molly/releases/latest) at start and every six hours, downloads a new version in the background and shows **Update Ready** with **Restart** and **Later**. A later update downloads only the parts that changed, but the first one after a manual install is downloaded whole. Switch the check off, or run it now, in **Settings → About → Updates**. [Release notes](../release-notes.md) list what changed in each version.
+
+Versions 0.3.x cannot update themselves to 0.4.0. Install 0.4.0 once by hand: download the new DMG from the [latest release](https://github.com/mollykitten/molly/releases/latest) and drag the new **Molly** into **Applications**, replacing the old one. From then on updates arrive on their own.
 
 Earlier builds used the app identifier `ai.molly.desktop`; current ones use `software.kitten.molly`. On its first start a current build copies your app data from `~/Library/Application Support/ai.molly.desktop` and leaves the old folder in place, so you can delete it yourself later. Your sessions and settings in `~/.local/share/molly` and `~/.molly` stay where they are. After this update macOS asks again for the permissions Molly uses (Screen Recording, Accessibility, Notifications), and may ask once for access to "Molly Safe Storage" in the Keychain: choose **Always Allow** to keep your browser sign-ins.
 

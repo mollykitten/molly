@@ -6,6 +6,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { QuietLocation } from "@/quiet/location/place"
 import { quietPlaceModel, type OpenRequest, type QuietPlaceInput } from "@/quiet/location/adapter"
 import { useSettingsSurface } from "@/settings/surface"
+import { requestProjectSettings } from "@/quiet/projects/open"
 import type { NewSessionWorkspaceController } from "./workspace/controller"
 import { QuietNewSession } from "./quiet/screen"
 
@@ -18,8 +19,8 @@ type NewSessionViewProps = {
   /** The branch name typed for a new worktree; empty means "from the task". */
   newBranch: () => string
   setNewBranch: (name: string) => void
-  /** The saved environments (the picker); absent in a lab without a server. `manage` is added here. */
-  environment?: Omit<NonNullable<QuietPlaceInput["environment"]>, "manage">
+  /** The project settings of the draft's project; absent in a lab without a server. `open` is added here. */
+  settings?: Omit<NonNullable<QuietPlaceInput["settings"]>, "open"> & { projectID: () => string | undefined }
   project: PromptProjectController
   /** Where the draft can move: the projects, the folder dialog, the draft's server. */
   controls: () => PromptProjectControls
@@ -30,8 +31,8 @@ type NewSessionViewProps = {
   openRequest?: OpenRequest
 }
 
-// molly: the start screen is molly's own (new-session/quiet). Where the session runs is one chip: the folder, the
-// worktree and the saved environment are chosen in its popover, and the project follows from the folder.
+// molly: the start screen is molly's own (new-session/quiet). Where the session runs is one chip: the project, the folder
+// and the worktree are chosen in its popover, with what the session takes of the project's settings.
 export function NewSessionView(props: NewSessionViewProps) {
   const settings = useSettingsSurface()
   const language = useLanguage()
@@ -48,7 +49,10 @@ export function NewSessionView(props: NewSessionViewProps) {
     workspace: props.workspace,
     newBranch: props.newBranch,
     setNewBranch: props.setNewBranch,
+    // SAFETY: the place model asks only for keys of the app's dictionary (`quiet.place.*`, `quiet.projects.*`).
     t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+    // SAFETY: as above; the plural keys it asks for have their `.one` and `.other` forms.
+    plural: (key, count) => language.plural(key as Parameters<typeof language.plural>[0], count),
     moveTo: (directory, server, workspace) => props.controls().select(directory, server, workspace),
     browse: () => props.controls().add(language.t("command.project.open"), props.controls().server),
     worktrees: () => {
@@ -56,10 +60,14 @@ export function NewSessionView(props: NewSessionViewProps) {
 
       return !!project?.id && project.vcs === "git"
     },
-    environment: props.environment && {
-      ...props.environment,
-      // SAFETY: "environments" is the key of the page the Environments settings add.
-      manage: () => settings.open("environments" as Parameters<typeof settings.open>[0]),
+    settings: props.settings && {
+      ...props.settings,
+      open: () => {
+        const projectID = props.settings?.projectID()
+
+        if (projectID) requestProjectSettings(projectID)
+        settings.open("projects")
+      },
     },
     onDone: props.composer.restoreFocus,
     openRequest: props.openRequest,

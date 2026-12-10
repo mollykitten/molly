@@ -50,7 +50,7 @@ written (no `..`, no `.git`, nothing through a symbolic link). The preview endpo
 What is not covered, and the question's wording follows it ("no file changes are *recorded*"):
 
 - files the snapshot does not track (ignored by git, or outside the project);
-- the extra folders of an environment, and any folder other than the session's own;
+- the extra folders of a project, and any folder other than the session's own;
 - a session in a project with snapshots turned off.
 
 ## Files you changed yourself

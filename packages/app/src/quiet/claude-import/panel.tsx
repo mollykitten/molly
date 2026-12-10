@@ -18,16 +18,16 @@ import {
   Tabs,
   Text,
 } from "@molly/quiet-kit"
-import { takeFocus } from "../environments/page"
-import { importable, presetSummary, selectedKeys, type SummaryLabels } from "../environments/view"
-import type { Preset } from "../environments/client"
+import { summaryLabels, takeFocus } from "../projects/page"
+import { importable, presetSummary, selectedKeys } from "../projects/view"
+import type { Preset } from "../projects/client"
 import type { Action, Item, Kind, Report } from "./client"
 import type { ClaudeImportActions } from "./controller"
 import { errorOf, failureOf, isBusy, isLoading, scanOf, selectionOf, type Phase } from "./machine"
 import type { PresetsPhase } from "./presets"
 import { formatDay, formatSize, isLong } from "./format"
 import { ALL_TABS, canReplace, conflictKey, count, countIn, isNew, itemsOf, needsDecision, tickable, undecided, type Tab } from "./view"
-import "../environments/environments.css"
+import "../projects/projects.css"
 import "./claude-import.css"
 
 export type ClaudeImportProps = {
@@ -41,16 +41,6 @@ export type ClaudeImportProps = {
   /** The tab to open on; the Lab opens one directly. */
   initialTab?: Tab
 }
-
-type Translate = ReturnType<typeof useLanguage>["t"]
-
-const summaryLabels = (t: Translate): SummaryLabels => ({
-  projectFolder: t("quiet.environments.summary.projectFolder"),
-  folders: (count) =>
-    t(count === 1 ? "quiet.environments.summary.folder" : "quiet.environments.summary.folders", { count }),
-  worktree: t("quiet.environments.summary.worktree"),
-  direct: t("quiet.environments.summary.direct"),
-})
 
 const isKind = (tab: Tab): tab is Kind => tab !== "presets"
 
@@ -345,9 +335,9 @@ function ItemRow(props: {
         </Badge>
       }
     >
-      <Stack gap={2} class="qe-detail">
+      <Stack gap={2} class="qp-detail">
         <Inline gap={2} wrap align="baseline">
-          <Mono tone="muted" class="qe-wrap">
+          <Mono tone="muted" class="qp-wrap">
             {props.item.source}
           </Mono>
           <Show when={props.item.size > 0}>
@@ -438,7 +428,7 @@ function ItemRow(props: {
               <Text size="small" tone="muted">
                 {t("quiet.claudeImport.project")}
               </Text>
-              <Mono class="qe-wrap">{project().directory}</Mono>
+              <Mono class="qp-wrap">{project().directory}</Mono>
               <Show when={!project().exists}>
                 <Text size="small" tone="warn">
                   {t("quiet.claudeImport.project.missing")}
@@ -518,7 +508,7 @@ function ReportView(props: { report: Report; actions: ClaudeImportActions; onClo
                   </Text>
                 }
                 description={
-                  <Mono tone="muted" class="qe-wrap">
+                  <Mono tone="muted" class="qp-wrap">
                     {done.into}
                   </Mono>
                 }
@@ -596,7 +586,7 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
     <SwitchBlock>
       <Match when={props.phase.type === "idle" || props.phase.type === "loading"}>
         <EmptyState tone="loading" quiet="presetsLoading">
-          {t("quiet.environments.import.loading")}
+          {t("quiet.projects.import.loading")}
         </EmptyState>
       </Match>
 
@@ -607,7 +597,7 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
             quiet="presetsError"
             actions={<LinkButton onClick={props.actions.presets.again}>{t("quiet.claudeImport.retry")}</LinkButton>}
           >
-            {t("quiet.environments.import.failed", { reason: reason() })}
+            {t("quiet.projects.import.failed", { reason: reason() })}
           </Notice>
         )}
       </Match>
@@ -617,15 +607,15 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
           <>
             <Stack gap={1} quiet="presetsLead">
               <Text as="div" size="small" tone="muted">
-                {t("quiet.environments.import.hint")}
+                {t("quiet.projects.import.hint")}
               </Text>
               <Text as="div" size="small" tone="muted">
-                {t("quiet.environments.import.writable")}
+                {t("quiet.projects.import.writable")}
               </Text>
             </Stack>
 
             <Show when={phase().presets.presets.length === 0}>
-              <EmptyState quiet="presetsEmpty">{t("quiet.environments.import.none")}</EmptyState>
+              <EmptyState quiet="presetsEmpty">{t("quiet.projects.import.none")}</EmptyState>
             </Show>
 
             <List divided quiet="presetsList">
@@ -643,7 +633,7 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
 
             <Show when={phase().presets.skipped.length > 0}>
               <Stack gap={1} quiet="presetsSkipped">
-                <Text size="small">{t("quiet.environments.import.skipped", { count: phase().presets.skipped.length })}</Text>
+                <Text size="small">{t("quiet.projects.import.skipped", { count: phase().presets.skipped.length })}</Text>
                 <For each={phase().presets.skipped}>
                   {(item) => (
                     <Text size="small" tone="muted">
@@ -671,7 +661,7 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
               >
                 {phase().type === "importing"
                   ? t("quiet.claudeImport.importing")
-                  : t("quiet.environments.import.go", { count: keys().length })}
+                  : t("quiet.projects.import.go", { count: keys().length })}
               </Button>
             </Inline>
           </>
@@ -682,11 +672,11 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
         {(result) => (
           <Section gap={3} class="qci-report" quiet="presetsResult">
             <Text tone="strong" role="status">
-              {t("quiet.environments.import.done", { count: result().imported })}
+              {t("quiet.projects.import.done", { count: result().imported })}
             </Text>
             <Show when={result().skipped.length > 0}>
               <Stack gap={1} quiet="presetsNotImported">
-                <Text size="small">{t("quiet.environments.import.notImported", { count: result().skipped.length })}</Text>
+                <Text size="small">{t("quiet.projects.import.notImported", { count: result().skipped.length })}</Text>
                 <For each={result().skipped}>
                   {(item) => (
                     <Text size="small" tone="muted">
@@ -712,7 +702,8 @@ function PresetsView(props: { phase: PresetsPhase; actions: ClaudeImportActions;
 }
 
 function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onToggle: () => void }) {
-  const t = useLanguage().t
+  const language = useLanguage()
+  const t = language.t
 
   return (
     <ListItem
@@ -728,29 +719,34 @@ function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onTo
         />
       }
     >
-      <Stack gap={1} class="qe-detail">
-        <Mono tone="muted" class="qe-wrap">
-          {presetSummary(props.preset, summaryLabels(t))}
+      <Stack gap={1} class="qp-detail">
+        <Mono tone="muted" class="qp-wrap">
+          {presetSummary(props.preset, summaryLabels(language))}
         </Mono>
         <Show when={props.preset.account}>
           {(account) => (
-            <Mono tone="muted" class="qe-wrap">
-              {t("quiet.environments.import.account", { account: account() })}
+            <Mono tone="muted" class="qp-wrap">
+              {t("quiet.projects.import.account", { account: account() })}
             </Mono>
           )}
         </Show>
         <Stack gap={1} quiet="presetFolders">
           <Text size="small" tone="muted">
-            {t("quiet.environments.import.folders")}
+            {t("quiet.projects.import.folders")}
           </Text>
           <For each={[props.preset.cwd, ...props.preset.additionalFolders]}>
             {(folder) => (
-              <Mono tone="muted" class="qe-wrap">
+              <Mono tone="muted" class="qp-wrap">
                 {folder}
               </Mono>
             )}
           </For>
         </Stack>
+        <Show when={props.preset.replaces}>
+          <Text size="small" tone="warn" quiet="presetReplaces">
+            {t("quiet.projects.import.replaces")}
+          </Text>
+        </Show>
         <Show when={props.preset.problem}>
           {(problem) => (
             <Text size="small" tone="warn" quiet="presetProblem">
@@ -760,7 +756,7 @@ function PresetRow(props: { preset: Preset; ticked: boolean; busy: boolean; onTo
         </Show>
         <Show when={props.preset.note}>
           {(note) => (
-            <Mono tone="muted" class="qe-wrap" quiet="presetNote">
+            <Mono tone="muted" class="qp-wrap" quiet="presetNote">
               {note()}
             </Mono>
           )}

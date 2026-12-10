@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon } from "@molly/quiet-kit/icons"
+import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon, WarningIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Bubble,
@@ -46,7 +46,14 @@ import type {
   QuietTurnStats,
   Segment,
 } from "./model"
+import type { PromptAttachment } from "@opencode/client/promise"
+import { getFilename } from "@opencode/util/path"
+import { createAttachmentMedia } from "@opencode/session-ui/attachment-media"
+import { resolveAttachmentMediaTarget } from "@opencode/session-ui/attachment-media-machine"
+import { useData } from "@opencode/session-ui/context"
 import { createCopyFeedback, writeClipboard } from "@opencode/session-ui/copy"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { ImagePreview } from "@opencode/ui/image-preview"
 import { showToast } from "@/shell/notifications/toast"
 import { turnLive, turnText } from "./copy"
 import { QuietMarkdown } from "./markdown"
@@ -151,7 +158,9 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
       onCopy={copy.copy}
       actions={
         <>
-          <MessageCopy copy={copy} quiet="userCopy" size={28} />
+          <Show when={turnText(props.turn).trim()}>
+            <MessageCopy copy={copy} quiet="userCopy" size={28} />
+          </Show>
           <Show when={props.turn.rewind}>
             {(rewind) => (
               <IconButton quiet="rewindButton" size={28} label={rewind().label} title={rewind().label} onClick={() => rewind().onSelect()}>
@@ -162,9 +171,116 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
         </>
       }
     >
-      {props.turn.text}
+      <Show when={props.turn.images}>
+        {(images) => <UserImages images={images()} text={!!props.turn.text.trim()} />}
+      </Show>
+      <Show when={props.turn.text.trim()}>{props.turn.text}</Show>
     </Bubble>
   )
+}
+
+/** The longest side of a message's only image, in CSS pixels: a larger one shrinks to it, a smaller one keeps its size. */
+const IMAGE_SIDE = 240
+
+/**
+ * The images attached to the person's message, over its text: one in its own proportions, two or more as square tiles of
+ * a grid. Each box has its size before the image loads, so the row does not move when it arrives.
+ */
+function UserImages(props: { images: readonly PromptAttachment[]; text: boolean }) {
+  return (
+    <div
+      class="q-user-images"
+      data-columns={Math.min(props.images.length, 3)}
+      data-text={props.text ? "" : undefined}
+    >
+      <Index each={props.images}>{(file) => <UserImage file={file()} single={props.images.length === 1} />}</Index>
+    </div>
+  )
+}
+
+/**
+ * One attached image: a button that opens it in the image preview. A stored image the host reads shows an empty tile while
+ * it loads, and a warning that reads it again when the read failed.
+ */
+function UserImage(props: { file: PromptAttachment; single: boolean }) {
+  const language = useLanguage()
+  const data = useData()
+  const dialog = useDialog()
+
+  const target = createMemo(() =>
+    resolveAttachmentMediaTarget(props.file, { peekMedia: data.peekMedia, hasReader: !!data.readMedia }),
+  )
+
+  const media = createAttachmentMedia(target)
+  // The composer names an image by its full path when it has one: show only the file name.
+  const name = () => (props.file.name ? getFilename(props.file.name) : language.t("ui.message.attachment.alt"))
+  const size = () => (props.single ? imageSize(props.file) : undefined)
+  // A single image of unknown size sits in a 4:3 box: it fits inside instead of being cut.
+  const unsized = () => (props.single && !("width" in props.file && props.file.width) ? "" : undefined)
+
+  return (
+    <Switch
+      fallback={
+        <span
+          class="q-user-image"
+          data-state={media.view().status}
+          style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
+          role="img"
+          aria-busy={media.view().status === "loading" ? "true" : undefined}
+          aria-label={
+            media.view().status === "failed"
+              ? language.t("ui.fileMedia.state.error", { kind: language.t("ui.fileMedia.kind.image") })
+              : name()
+          }
+        >
+          <Show when={media.view().status === "failed"}>
+            <WarningIcon size={16} />
+          </Show>
+        </span>
+      }
+    >
+      <Match when={media.view().src}>
+        {(src) => (
+          <Button
+            class="q-user-image"
+            style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
+            data-unsized={unsized()}
+            aria-label={name()}
+            onClick={(event) => {
+              const origin = event.currentTarget
+              dialog.show(() => <ImagePreview src={src()} alt={name()} origin={origin} />)
+            }}
+          >
+            <img src={src()} alt="" draggable={false} />
+          </Button>
+        )}
+      </Match>
+      <Match when={media.view().canRetry}>
+        <Button
+          class="q-user-image"
+          data-state="failed"
+          style={{ "--q-image-width": size()?.width, "--q-image-height": size()?.height }}
+          aria-label={language.t("quiet.message.imageRetry")}
+          title={language.t("quiet.message.imageRetry")}
+          onClick={() => media.retry()}
+        >
+          <WarningIcon size={16} />
+        </Button>
+      </Match>
+    </Switch>
+  )
+}
+
+/** The box of a message's only image: its own proportions within `IMAGE_SIDE`, or a 4:3 box when the size is unknown. */
+function imageSize(file: PromptAttachment) {
+  const width = "width" in file ? file.width : undefined
+  const height = "height" in file ? file.height : undefined
+
+  if (!width || !height) return { width: `${IMAGE_SIDE}px`, height: `${(IMAGE_SIDE * 3) / 4}px` }
+
+  const scale = Math.min(1, IMAGE_SIDE / Math.max(width, height))
+
+  return { width: `${Math.round(width * scale)}px`, height: `${Math.round(height * scale)}px` }
 }
 
 /**

@@ -808,11 +808,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Det aktive arbejdsområde kan ikke slettes.",
   "settings.workspaces.delete.blocked.linked":
     "Linkede sessioner forbliver, men deres arbejdsmappe vil blive permanent fjernet.",
-  "settings.workspaces.default.title": "Standard miljø",
-  "settings.workspaces.default.description": "Vælg, hvor nye sessioner starter",
-  "settings.workspaces.default.lastUsed": "Sidst brugt pr. projekt",
-  "settings.workspaces.default.local": "Lokal vejviser",
-  "settings.workspaces.default.new": "Nyt arbejdsrum",
   "workspace.onboarding.title": "Isoler sessioner med arbejdsområder",
   "workspace.onboarding.description": "Hver får sit eget checkout, så intet forstyrrer dit lokale repository",
   "session.summary.basedOn": "Baseret på {{branch}}",

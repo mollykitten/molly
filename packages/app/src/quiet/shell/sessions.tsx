@@ -3,7 +3,7 @@ import { createSignal, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { NavAction, NavMeta, SessionItem, StatusDot, TreeItem, TreeLeaf, type StatusTone } from "@molly/quiet-kit"
 import { BranchIcon } from "@molly/quiet-kit/icons"
-import type { QuietNavActions, QuietPlanProgress, QuietSection, QuietSessionRow } from "./model"
+import type { QuietArchiveRow, QuietNavActions, QuietPlanProgress, QuietSection, QuietSessionRow } from "./model"
 
 // The sidebar's session rows: a session with its dot and marks, and a session with the sub-sessions it started nested under it.
 
@@ -12,7 +12,7 @@ function prTone(tone: "ok" | "warn" | "bad" | "muted" | "accent"): StatusTone {
   return tone === "bad" ? "failed" : tone
 }
 
-/** "3/6": the steps done of a session's plan, at the end of its row. */
+/** "3/6": the steps done of a session's plan, on its row's second line. */
 function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
   const language = useLanguage()
 
@@ -35,7 +35,7 @@ function ProgressMark(props: { progress: QuietPlanProgress | undefined }) {
   )
 }
 
-/** The worktree a session runs in, in its sidebar row: its folder name beside a branch mark. */
+/** The worktree a session runs in, on its sidebar row's second line: its folder name beside a branch mark. */
 function PlaceMark(props: { place: string | undefined }) {
   const language = useLanguage()
 
@@ -119,7 +119,7 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
       leading={<StatusDot tone={tone()} label={dotLabel()} />}
       select={side() && !props.session.missing && props.session.selected !== undefined ? { checked: props.session.selected } : undefined}
       menu={side() ? { label: language.t("quiet.sidebar.row.menu"), items: items() } : undefined}
-      trailing={
+      meta={
         marked() ? (
           <>
             <PlaceMark place={props.session.place} />
@@ -142,6 +142,41 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
       }}
     >
       {props.session.title}
+    </SessionItem>
+  )
+}
+
+/** An archived session in the Archive section: muted, its project under its title, and a menu that only brings it back. */
+export function ArchivedRow(props: { row: QuietArchiveRow; actions: QuietNavActions }) {
+  const language = useLanguage()
+
+  return (
+    <SessionItem
+      muted
+      quiet="archivedSession"
+      leading={<StatusDot tone="none" />}
+      meta={
+        <NavMeta quiet="archivedProject" clip plain>
+          {props.row.project}
+        </NavMeta>
+      }
+      menu={
+        props.actions.sidebar
+          ? {
+              label: language.t("quiet.sidebar.row.menu"),
+              items: [
+                {
+                  label: language.t("quiet.sidebar.row.unarchive"),
+                  disabled: props.row.busy,
+                  onSelect: () => props.actions.sidebar?.unarchive(props.row.key),
+                },
+              ],
+            }
+          : undefined
+      }
+      onClick={() => props.actions.openSession(props.row.key)}
+    >
+      {props.row.title}
     </SessionItem>
   )
 }
@@ -198,7 +233,7 @@ export function SessionBranch(props: {
           <TreeLeaf
             active={row().active}
             leading={<StatusDot tone={row().status} label={language.t(`quiet.subsessions.status.${row().status}`)} />}
-            trailing={
+            meta={
               row().place || row().progress ? (
                 <>
                   <PlaceMark place={row().place} />

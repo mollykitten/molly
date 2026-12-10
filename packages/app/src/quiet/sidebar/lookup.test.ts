@@ -115,6 +115,27 @@ describe("session lookup", () => {
     })
   })
 
+  test("a pinned session older than the window that is unarchived through the sidebar is asked again and gets its row back", async () => {
+    let archived = true
+
+    await createRoot(async (dispose) => {
+      const lookup = createSessionLookup({ wanted: () => [want("a")], find: async () => session("a", archived ? 5 : undefined) })
+
+      await settle()
+
+      expect(lookup.of("s\0a")).toEqual({ state: "archived" })
+
+      archived = false
+      lookup.unarchived("s\0a")
+
+      await settle()
+
+      expect(lookup.of("s\0a")).toEqual({ state: "found", session: session("a") })
+
+      dispose()
+    })
+  })
+
   test("refresh asks again, and a row that shows stays while the new answer is coming", async () => {
     let archived = false
 

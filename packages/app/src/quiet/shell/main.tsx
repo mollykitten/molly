@@ -21,7 +21,8 @@ import { QuietUsageAlerts } from "../usage/alerts-host"
 import { QuietDataContext } from "./data"
 import { createQuietLayout, QuietLayoutContext } from "./layout"
 import { createSidebarFold } from "./fold"
-import type { QuietPagesNav, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
+import { createSidebarWidth } from "./width"
+import type { QuietPagesNav, QuietPlace, QuietPlaces, QuietScreen, QuietTopbarModel } from "./model"
 import { QuietShell } from "./shell"
 
 /** Folds the one sidebar to its strip and opens it again (⌘\ on a Mac, Ctrl+\ elsewhere). */
@@ -65,10 +66,9 @@ export function QuietMain(props: { children: JSX.Element }) {
     boardOpen() ? "board" : (page.screen() ?? (layout.route().type === "session" ? "session" : "home")),
   )
 
+  // The board is a place of the sidebar, as Inbox is: its name in the bar.
   const topbar = createMemo<QuietTopbarModel>(() =>
-    boardOpen()
-      ? { type: "board", mode: "kanban", onMode: (mode) => mode === "chat" && page.setBoard(false) }
-      : (page.topbar() ?? { type: "label", text: "molly" }),
+    boardOpen() ? { type: "title", text: language.t("quiet.nav.kanban") } : (page.topbar() ?? { type: "label", text: "molly" }),
   )
 
   // Going anywhere else (a card opens its session, the sidebar opens the automations) leaves the board.
@@ -84,6 +84,20 @@ export function QuietMain(props: { children: JSX.Element }) {
   const openSettings = (tab: string) =>
     tab === "back" ? settings.close() : settings.open(tab as Parameters<typeof settings.open>[0])
 
+  // Kanban is a place of the sidebar without a route of its own: it opens the board over the page, and a second press leaves it
+  // open. Any other choice closes it, the page already on screen included (Inbox under the board, the session it came from).
+  const actions = () => {
+    const base = nav.actions(openSettings)
+
+    return {
+      ...base,
+      place: (key: QuietPlace) => (key === "kanban" ? page.setBoard(true) : (page.setBoard(false), base.place(key))),
+      openSession: (key: string) => (page.setBoard(false), base.openSession(key)),
+      newSession: () => (page.setBoard(false), base.newSession()),
+      settings: (key: string) => (page.setBoard(false), base.settings(key)),
+    }
+  }
+
   // One sidebar on every screen; Settings lists its pages in a column of its own, beside the page, with the way back at the foot.
   const pages = createMemo<QuietPagesNav | undefined>(() => {
     const list = screen() === "settings" ? page.nav() : undefined
@@ -98,7 +112,12 @@ export function QuietMain(props: { children: JSX.Element }) {
     const current = screen()
 
     return {
-      active: current === "memory" || current === "automations" || current === "inbox" ? current : undefined,
+      active:
+        current === "board"
+          ? "kanban"
+          : current === "memory" || current === "automations" || current === "inbox"
+            ? current
+            : undefined,
       waiting: waiting(),
       running: running(),
     }
@@ -109,6 +128,8 @@ export function QuietMain(props: { children: JSX.Element }) {
   const fold = createSidebarFold({
     need: () => (boardOpen() ? "board" : screen() === "focus" || !!pages() || !!page.aside() ? "beside" : "page"),
   })
+
+  const navWidth = createSidebarWidth()
 
   command.register("quiet-sidebar", () => [
     {
@@ -164,7 +185,13 @@ export function QuietMain(props: { children: JSX.Element }) {
             onToggle: () => fold.toggle("pointer"),
             onClose: fold.close,
           }}
-          actions={nav.actions(openSettings)}
+          navWidth={{
+            width: navWidth.width(),
+            onResize: navWidth.resize,
+            onResizeEnd: navWidth.commit,
+            onReset: navWidth.reset,
+          }}
+          actions={actions()}
           draggable={windowDragEnabled(platform)}
           background={<PluginSlot at="stage.background" input={{}} />}
           aside={boardOpen() ? undefined : page.aside()}

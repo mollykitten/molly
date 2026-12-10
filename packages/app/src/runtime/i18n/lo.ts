@@ -561,11 +561,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "ບໍ່ສາມາດລຶບພື້ນທີ່ເຮັດວຽກທີ່ກຳລັງໃຊ້ງານຢູ່ໄດ້.",
   "settings.workspaces.delete.blocked.linked":
     "ເຊດຊັນທີ່ເຊື່ອມໂຍງຈະຍັງຢູ່, ແຕ່ໄດເລກະທໍລີເຮັດວຽກຂອງພວກມັນຈະຖືກລຶບຖາວອນ.",
-  "settings.workspaces.default.title": "ສະພາບແວດລ້ອມເລີ່ມຕົ້ນ",
-  "settings.workspaces.default.description": "ເລືອກບ່ອນທີ່ເຊດຊັນໃໝ່ເລີ່ມ",
-  "settings.workspaces.default.lastUsed": "ໃຊ້ຫຼ້າສຸດຕໍ່ໂຄງການ",
-  "settings.workspaces.default.local": "ໄດເລກະທໍລີທ້ອງຖິ່ນ",
-  "settings.workspaces.default.new": "ພື້ນທີ່ເຮັດວຽກໃໝ່",
   "workspace.onboarding.title": "ແຍກເຊດຊັນດ້ວຍພື້ນທີ່ເຮັດວຽກ",
   "workspace.onboarding.description": "ແຕ່ລະອັນມີ checkout ຂອງຕົນເອງ, ຈຶ່ງບໍ່ລົບກວນບ່ອນເກັບຂໍ້ມູນທ້ອງຖິ່ນຂອງທ່ານ",
   "session.summary.basedOn": "ອີງໃສ່ {{branch}}",

@@ -101,14 +101,15 @@ describe("the inspector model", () => {
     expect(quietInspectorModel({ t, chrome: {}, changes: [], linked: undefined })).toEqual({})
   })
 
-  test("a sub-session shows the environment it took: its name, own worktrees or the parent's, and what was left out", () => {
+  test("a sub-session shows its project, its own worktrees or the parent's, and what was left out", () => {
     const own = quietLinkedSection({
       t,
       hadChildren: false,
+      project: "Acme kit",
       family: family({
         parent: linked({ sessionID: "ses_parent", name: "parent", title: "Fix VPN" }),
         environment: {
-          name: "Acme kit",
+          name: null,
           shared: false,
           folders: [{ origin: "/wt/acme-core", directory: "/wt/acme-core-2", branch: "molly/x", own: true }],
           skipped: [{ directory: "/Users/me/notes/", reason: "x" }],
@@ -116,11 +117,11 @@ describe("the inspector model", () => {
       }),
     })
 
-    expect(own?.environment?.details).toEqual([
-      { label: "Environment", value: "Acme kit" },
+    expect(own?.setup?.details).toEqual([
+      { label: "Project", value: "Acme kit" },
       { label: "Worktrees", value: "Its own" },
     ])
-    expect(own?.environment?.skipped).toBe("Not copied, not a git repository: notes")
+    expect(own?.setup?.skipped).toBe("Not copied, not a git repository: notes")
 
     // A child that shares the parent's folders: what the text says of them follows the mode the child has now.
     const sharedIn = (permission?: Parameters<typeof quietLinkedSection>[0]["permission"]) =>
@@ -131,17 +132,17 @@ describe("the inspector model", () => {
         family: family({ parent: linked({ name: "parent" }), environment: { name: null, shared: true, folders: [], skipped: [] } }),
       })
 
-    expect(sharedIn("plan")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, read only" }])
-    expect(sharedIn("plan")?.environment?.skipped).toBeUndefined()
+    expect(sharedIn("plan")?.setup?.details).toEqual([{ label: "Worktrees", value: "The parent's, read only" }])
+    expect(sharedIn("plan")?.setup?.skipped).toBeUndefined()
     // After the user changed it, the text no longer claims "read only".
-    expect(sharedIn("bypass")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, in bypass permissions mode" }])
-    expect(sharedIn("manual")?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's, in manual mode" }])
+    expect(sharedIn("bypass")?.setup?.details).toEqual([{ label: "Worktrees", value: "The parent's, in bypass permissions mode" }])
+    expect(sharedIn("manual")?.setup?.details).toEqual([{ label: "Worktrees", value: "The parent's, in manual mode" }])
     // Until the mode is known it says whose folders they are and nothing about writing.
-    expect(sharedIn()?.environment?.details).toEqual([{ label: "Worktrees", value: "The parent's" }])
+    expect(sharedIn()?.setup?.details).toEqual([{ label: "Worktrees", value: "The parent's" }])
   })
 
-  test("a sub-session that took nothing to show, and a session that is nobody's child, show no environment", () => {
-    expect(quietLinkedSection({ t, hadChildren: false, family: family({ parent: linked({ name: "parent" }), environment: null }) })?.environment).toBeUndefined()
-    expect(quietLinkedSection({ t, hadChildren: true, family: family({ children: [linked()] }) })?.environment).toBeUndefined()
+  test("a sub-session that took nothing to show, and a session that is nobody's child, show no setup", () => {
+    expect(quietLinkedSection({ t, hadChildren: false, family: family({ parent: linked({ name: "parent" }), environment: null }) })?.setup).toBeUndefined()
+    expect(quietLinkedSection({ t, hadChildren: true, family: family({ children: [linked()] }) })?.setup).toBeUndefined()
   })
 })

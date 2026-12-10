@@ -80,5 +80,13 @@ export function createSidebarSearch(input: {
     }),
   )
 
-  return { query, setQuery, state }
+  /** A session unarchived from its hit: the row stays where it is and no longer says it is archived. */
+  const unarchived = (key: string) =>
+    setState((current) =>
+      current.results.some((row) => row.key === key && row.archived)
+        ? { ...current, results: current.results.map((row) => (row.key === key ? { ...row, archived: false } : row)) }
+        : current,
+    )
+
+  return { query, setQuery, state, unarchived }
 }

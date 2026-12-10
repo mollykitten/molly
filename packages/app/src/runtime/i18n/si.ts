@@ -565,11 +565,6 @@ export const dict = {
     "පහත පෙන්වා ඇති ඒකාබද්ධ නොකළ වෙනස්කම්ද ඇතුළුව වැඩබිම් නාමාවලිය සහ ශාඛාව ස්ථිරව ඉවත් කෙරේ.",
   "settings.workspaces.delete.blocked.active": "සක්‍රිය වැඩබිම මැකිය නොහැක.",
   "settings.workspaces.delete.blocked.linked": "සබැඳි සැසි පවතිනු ඇත, නමුත් ඒවායේ වැඩ කරන නාමාවලිය ස්ථිරව ඉවත් කෙරේ.",
-  "settings.workspaces.default.title": "පෙරනිමි පරිසරය",
-  "settings.workspaces.default.description": "නව සැසි ආරම්භ වන ස්ථානය තෝරන්න",
-  "settings.workspaces.default.lastUsed": "ව්‍යාපෘතියකට අවසන් වරට භාවිත කළ එක",
-  "settings.workspaces.default.local": "දේශීය නාමාවලිය",
-  "settings.workspaces.default.new": "නව වැඩබිම",
   "workspace.onboarding.title": "වැඩබිම් භාවිතයෙන් සැසි වෙන් කරන්න",
   "workspace.onboarding.description":
     "එක් එක් සැසියට තමන්ගේම චෙක්අවුට් එකක් ලැබෙන බැවින් ඔබේ දේශීය කේත ගබඩාවට බාධාවක් නොවේ",

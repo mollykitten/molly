@@ -56,7 +56,7 @@ through a stop-slop pass with these rules; examples are real strings from `ru.ts
    MCP-авторизацию."
 4. **An error says what happened and what to do, without apologies.** "Не удалось …", never "Произошла ошибка при …".
    "Произошла ошибка при загрузке приложения" → "Не удалось загрузить приложение". Add the next step only when there
-   is one: "Не удалось прочитать файл сред. Изменить здесь ничего нельзя, пока вы не исправите его вручную".
+   is one: "Не удалось прочитать файл проектов. Изменить здесь ничего нельзя, пока вы не исправите его вручную".
 5. **Active voice, shorter first.** Drop "будет", "был", "осуществлён" when the verb can carry it on its own.
    "Вход будет удалён" → "Вход удалится". "Скопировано!" → "Скопировано". No success adverbs ("успешно") and no
    intensifiers ("полностью", "просто").
@@ -88,7 +88,7 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | project | проект | |
 | workspace (billing / team) | рабочее пространство | the account-level container, as upstream |
 | worktree | worktree | stays Latin; plural "worktree" does not decline ("два worktree") |
-| environment (Molly: where a session starts) | среда | "Среды" in titles |
+| project settings | настройки проекта | "Проекты" in Settings; the old "environment" (среда) is gone |
 | environment variables | переменные окружения | |
 | folder / directory | папка | |
 | file | файл | |

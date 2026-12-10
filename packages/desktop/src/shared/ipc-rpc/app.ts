@@ -32,6 +32,11 @@ export const AppFinishFirstLaunchOnboarding = Rpc.make("AppFinishFirstLaunchOnbo
   success: Schema.NullOr(Schema.String),
 })
 
+// The first launch's default project folder, when it exists; null otherwise.
+export const AppDefaultProjectDirectory = Rpc.make("AppDefaultProjectDirectory", {
+  success: Schema.NullOr(Schema.String),
+})
+
 export const AppCheckAppExists = Rpc.make("AppCheckAppExists", {
   payload: { appName: Schema.String },
   success: Schema.Boolean,
@@ -114,6 +119,7 @@ export const AppRpcs = RpcGroup.make(
   AppTakeDeepLinks,
   AppIsFirstLaunchOnboardingPending,
   AppFinishFirstLaunchOnboarding,
+  AppDefaultProjectDirectory,
   AppCheckAppExists,
   AppResolveAppPath,
   AppSetBackgroundColor,

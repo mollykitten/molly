@@ -77,9 +77,9 @@ result so the model adapts instead of retrying blindly:
 > credential locations are unreadable). Don't retry it as is: change it to stay inside the worktree. If it really has to
 > go outside, call sandbox_escape with this exact command and the reason; the user decides.
 
-### Extra folders of an environment
+### Extra folders of a project
 
-A session started in an environment (`environments.md`) may also write to that environment's extra folders. The server
+A session may also write to the extra folders saved in its project's settings (`projects.md`). The server
 records them in `$MOLLY_HOME/sandbox/sessions/<sessionID>.json` (`session-folders.ts`); the engine reads the file for the
 session of each command and adds the folders, and the git directories of their repositories, to the writable set, with the
 same denials as around the worktree (git `config` and `hooks`, `.opencode`, `opencode.json`, any nested `.git`) and the
@@ -89,7 +89,7 @@ home directory or a parent of it, is, contains or sits inside `$MOLLY_HOME` or t
 is in the user's `PATH` or holds a folder that is, or is in the home directory under `~/Library`, `~/Applications`, `~/bin` or
 any dot folder (a path with a component that starts with a dot: `~/.ssh`, `~/.agents`, `~/.bun/bin`, ...), so the rule is closed by
 default; the one thing allowed inside those is a worktree the server made, exactly `<data>/worktree/<project>/<name>` with a `.git` file
-(`protectedPlace` in `session-folders.ts`, the details are in `environments.md`). The file is never read from session metadata, is written once for a session that does not exist yet, is
+(`protectedPlace` in `session-folders.ts`, the details are in `projects.md`). The file is never read from session metadata, is written once for a session that does not exist yet, is
 removed when the session is archived or deleted, and `$MOLLY_HOME/sandbox` is write-protected from inside, so a command cannot
 widen its own reach. A session with no file has exactly the reach it had before. The engine's `git rev-parse` for each extra
 folder is bounded (`git-dirs.ts`: a short time-out, a long memory of failures, no waiting for the others after one hangs); the
@@ -106,7 +106,7 @@ Settings → Safety → Default mode (`permissions.defaultMode` in the user's fi
 | mode | what it answers | what it leaves |
 |---|---|---|
 | **Manual** (default) | nothing: every question goes to the user, as before | all of it |
-| **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its environment), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
+| **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its project), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
 | **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
 | **Auto** | a reviewer model decides allow, deny or ask (below); a search of a folder that holds credential locations is refused with the way out | what it is unsure about, a write to harness configuration, dotfiles, hooks or what starts a process outside the profile, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn. The full list is under "What Auto asks the person" |
 | **Bypass permissions** | every question: `allow`, and `sandbox_escape` is granted without a card | harness configuration, anything that starts a process outside the profile (`open -a`, `osascript`, `launchctl`, `crontab`, `at`, `sudo`), hook and IDE task files (`.husky`, `.githooks`, `.envrc`, `.vscode`), dotfiles (`~/.zshrc`, `~/.config/…`, `~/Library/LaunchAgents/…`, which include the config's `plugins`/`agents` directories the server loads at its next start) and credential-folder searches are refused with the reason (there is nobody to ask) |
@@ -138,6 +138,9 @@ An ssh client copied to another path can still run under the profile, but withou
 **Roles with nobody to answer.** The built-in roles (`scout`, `researcher`, `implementer`, `verifier`, `code-reviewer`, `advisor`, `explore`) run in `on`
 (see below) and do **not** take the session's mode: it is the user's answer for the session they talk to, not for a role working inside its turn. Their
 questions stay questions, and what a classifier rule flagged is a `deny` with the reason. (Plan mode still holds for them: it refuses, it does not answer.)
+This holds while a role runs in `on`. With the sandbox off for it (the Developer switch, or `agents.<id>.mode`), a role that is not read-only
+follows its parent's mode at every call like any subagent, so Bypass answers it too. The read-only roles (`scout`, `researcher`, `code-reviewer`,
+`advisor`, `explore`) are never answered by a mode, with the sandbox on or off: their questions stay questions.
 A sub-session the user can answer on (PR #39, started by `session_start`) is an ordinary agent: it follows the starting session's mode, found by the
 marker in its metadata that names its parent (a subagent by its parent link). A session with a mode of its own and a parent gets the
 narrower of the two (Plan, Manual, Accept edits, Auto, Bypass, narrowest first), so a sub-session never runs wider than the session that started it.
@@ -195,7 +198,34 @@ as a question.
   the text, an unknown word) is an `ask`. A `deny` carries the reviewer's reason to the agent (it is told not to retry in another form) and to the user.
 - **Fails closed.** An error, a timeout (`permissions.auto.timeoutMs`, 15 s), an unclear answer, no model, or a session that
   cannot be read is an `ask`: the person decides. The same request is reviewed once while its answer is being asked for and for
-  10 s after (the core evaluates it up to four times); a later request is a new question.
+  10 s after (the core evaluates it up to four times); a later request is a new question, unless it is a read the reviewer allowed in the same context.
+- **An allowed read holds for the session tree.** Only reads are remembered: an `external_directory` or `read` request the reviewer
+  allows is allowed again without a review when the same request comes in the same context from any session of the tree (the root
+  session, found through the parents as for the mode, its subagents and theirs). The context is the key: the action, resources and
+  the core's flags on the request (`metadata`: the one path read, `search`, `cd`), the rule that flagged it and its reason, the
+  shell command that reached the folder, the agent, the worktree, the session's extra folders and the working directory. The same
+  folder reached by another command, as a search instead of a read, or by another agent is a new question. A shell command, an
+  edit, a fetch and every other action are reviewed every time: the reviewer judges them against what the user asked for in this
+  turn, and a `git push --force` allowed once is not allowed thirty turns later. A request a rule of the user or the agent asks
+  about (`asked about`, below) is not remembered either, and a deny or an ask never is. The memory lasts while the tree stays in
+  Auto: the mode of the session asking is read for every request; a session of the tree seen in another mode forgets what Auto
+  allowed in the tree, and so does any mode set on the root since the allow (its mode file is rewritten) or another default mode.
+  Known limit: a root with no mode file that gets one and loses it again between two requests looks unchanged. It is kept in the
+  server's memory (up to 2000 requests) and logged as an allow with "Auto allowed this before in this session tree"
+  (`rule: "mode:auto"`, `source: "auto"`). The rules before the reviewer (the questions below, a deny, a sandbox escape, a fetch
+  that sends data) are checked first, every time.
+- **Reading in a temporary folder or the session's own folders** is allowed without the reviewer: a folder request
+  (`external_directory`) whose folders, or whose one read path (`metadata.read`), are inside `/tmp`, `/var/tmp` or the user's temp
+  folder (the folders themselves included), or inside the session's worktree and the extra folders of its environment (the core
+  asks about those as outside folders); and the read tool on files there. Real paths count, so a `..` or a link out of the folder is
+  judged where it lands. A path that is or holds a credential location, an extra folder that is the home folder or holds it, a path
+  the user wrote an `ask` rule for, a request the rules flagged and a request about another machine still go to the reviewer or the
+  person. Logged as "Auto: reading in a temporary folder." or "Auto: reading in the session's own folders." (`source: "mode"`). A
+  read-only role is not answered by a mode, so it is still asked.
+- **Which part asked.** A shell line is reviewed whole, but often one command in it raised the question (the agent's rules ask about
+  `git push`, not `bun test`). The parts a live rule of the agent or the session asks about (`scoped` in the evaluation, the last rule
+  naming a part decides it) are added to the action as an `asked about: <parts>` line, and to the reason in `decisions.jsonl`
+  ("Asked about: …").
 - **Declines in a row.** After `permissions.auto.maxDenials` (3) declines in a row in one turn (the user's latest message marks the
   turn; an allow resets the run), or 20 declines in the turn, the user is asked, and the count starts over.
 - **Shown.** Every decision is a line in `decisions.jsonl` (`rule: "mode:auto"`, `source: "auto"`) and a quiet line in the
@@ -443,14 +473,14 @@ nodes, so they cannot be renamed, moved away, replaced or removed: the common di
 `objects`, `logs`, `logs/refs`, `logs/refs/heads`, and the directory of a slash branch (`refs/heads/feature` for `feature/x`). A rule
 on the file alone is walked around by `mv .git/refs/heads .git/refs/heads.old` and a fresh directory. Its own admin directory,
 `objects`, the other refs, `logs` and `packed-refs` stay writable. This is the case for **every** session in a linked worktree, not only a
-sub-session: it applies to the worktrees of PR #37 and of environments just the same, in every mode, including the escape profile of
+sub-session: it applies to the worktrees of PR #37 and of project extra folders just the same, in every mode, including the escape profile of
 Bypass and Auto. The reach is read when the profile is built, so a worktree made after a command began is not in that command's profile.
 (`packages/plugins/molly-sandbox/test/sandbox.integration.test.ts` builds real `git worktree add` topologies, with a slash branch, and
 checks the denials and that a commit, `branch` and `branch -D` of the session's own branch still work.)
 
 **A sub-session with worktrees of its own keeps out of the parent's folders in every mode.** The server records the child's family in
 `$MOLLY_HOME/sandbox/family/<sessionID>.json` (`session-family.ts`): the parent's id and the *keep-out* list, which is the parent's
-directory, the extra folders of the parent's environment and the linked repositories the parent approved (at most 64; a longer list
+directory, the extra folders bound to the parent and the linked repositories the parent approved (at most 64; a longer list
 refuses the start, it is never cut). It is written once, before the child exists, from the server's records and not from session metadata,
 in a folder agents cannot write. The engine closes each folder to writes in both profiles, **the escape profile of Bypass and Auto too**
 (which otherwise writes anywhere), and the file tools (`edit`, `write`, `patch`) refuse it:
@@ -486,7 +516,7 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 **The file tools of a sub-session: a kernel boundary on macOS, a path check elsewhere**
 
 - **macOS.** Writes of `edit`, `write`, `patch` (create, update, delete, move), of Code Mode's `Bun.write(…)`, `Bun.file(path).write()`,
-  `.delete()` and `.writer()`, and of `image_generate` / `video_generate` on a sub-session's environment go through a helper that runs
+  `.delete()` and `.writer()`, and of `image_generate` / `video_generate` in a sub-session go through a helper that runs
   under `sandbox-exec` with a minimal profile (`file-boundary.ts` in the sandbox plugin builds it, `core/src/file-boundary.ts` runs it):
   `allow default`, `deny file-write*` on the keep-out folders, `allow file-write*` on the child's own roots inside them. The kernel decides by
   the real path at the moment of the call, so a link swapped in after the check, a link in the middle of the path or a rename race writes

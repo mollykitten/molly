@@ -564,11 +564,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Ruang kerja aktif tidak boleh dipadam.",
   "settings.workspaces.delete.blocked.linked":
     "Sesi terpaut akan kekal, tetapi direktori kerjanya akan dipadamkan secara kekal.",
-  "settings.workspaces.default.title": "Persekitaran lalai",
-  "settings.workspaces.default.description": "Pilih tempat sesi baharu bermula",
-  "settings.workspaces.default.lastUsed": "Terakhir digunakan bagi setiap projek",
-  "settings.workspaces.default.local": "Direktori setempat",
-  "settings.workspaces.default.new": "Ruang kerja baharu",
   "workspace.onboarding.title": "Asingkan sesi dengan ruang kerja",
   "workspace.onboarding.description":
     "Setiap sesi mendapat checkout sendiri, jadi tiada apa-apa yang mengganggu repositori setempat anda",

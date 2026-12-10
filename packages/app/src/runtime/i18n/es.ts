@@ -831,11 +831,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "El espacio de trabajo activo no se puede eliminar.",
   "settings.workspaces.delete.blocked.linked":
     "Las sesiones vinculadas permanecerán, pero su directorio de trabajo se eliminará permanentemente.",
-  "settings.workspaces.default.title": "Entorno predeterminado",
-  "settings.workspaces.default.description": "Elige dónde comienzan las nuevas sesiones",
-  "settings.workspaces.default.lastUsed": "Último usado por proyecto",
-  "settings.workspaces.default.local": "directorio local",
-  "settings.workspaces.default.new": "Nuevo espacio de trabajo",
   "workspace.onboarding.title": "Aislar sesiones con espacios de trabajo",
   "workspace.onboarding.description":
     "Cada uno tiene su propio pago, por lo que nada interfiere con su repositorio local.",

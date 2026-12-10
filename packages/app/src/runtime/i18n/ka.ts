@@ -564,11 +564,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "აქტიური სამუშაო სივრცის წაშლა შეუძლებელია.",
   "settings.workspaces.delete.blocked.linked":
     "დაკავშირებული სესიები დარჩება, მაგრამ მათი სამუშაო საქაღალდე სამუდამოდ წაიშლება.",
-  "settings.workspaces.default.title": "ნაგულისხმევი გარემო",
-  "settings.workspaces.default.description": "აირჩიეთ, სად დაიწყოს ახალი სესიები",
-  "settings.workspaces.default.lastUsed": "ბოლოს გამოყენებული თითოეული პროექტისთვის",
-  "settings.workspaces.default.local": "ადგილობრივი საქაღალდე",
-  "settings.workspaces.default.new": "ახალი სამუშაო სივრცე",
   "workspace.onboarding.title": "სესიების იზოლირება სამუშაო სივრცეებით",
   "workspace.onboarding.description": "თითოეულს საკუთარი checkout აქვს, ამიტომ არაფერი ერევა თქვენს ადგილობრივ საცავში",
   "session.summary.basedOn": "დაფუძნებულია {{branch}} ბრენჩზე",

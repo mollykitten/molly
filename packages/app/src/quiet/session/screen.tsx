@@ -10,10 +10,10 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
-import { MollyEnvironments } from "@opencode/schema/molly-environments"
+import { MollyProjects } from "@opencode/schema/molly-projects"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
 import { Sandbox } from "@molly/plugin-sandbox/rpc"
-import { announcePermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
+import { announcePermissionMode, onPermissionMode } from "@opencode/gui-plugins/inspector/permission-event"
 import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -31,7 +31,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
 import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useQuietLayout, useQuietScreen, useQuietTopbar } from "../shell/layout"
+import { useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody, selectedQuote, type QuietQuote } from "./body"
 import { useCommand } from "@/shell/commands/command"
 import "./real.css"
@@ -73,7 +73,6 @@ export function QuietSessionPanel(props: {
   const language = useLanguage()
   const server = useServer()
   const tabs = useTabs()
-  const quiet = useQuietLayout()
   const session = props.session
 
   // A counted key picks its singular or plural form by the count: "read 1 file", "read 2 files".
@@ -151,7 +150,7 @@ export function QuietSessionPanel(props: {
     return { name: current.name, branch: data.location.vcs.info({ directory: current.directory })?.branch.current }
   })
 
-  // The extra folders of a session that runs in an environment (the server records them for the sandbox).
+  // The extra folders a session got from its project's settings (the server records them for the sandbox).
   const serverSDK = useServerSDK()
 
   const [bound] = createResource(
@@ -162,7 +161,7 @@ export function QuietSessionPanel(props: {
     },
     (key) =>
       serverSDK.api
-        .rpc(MollyEnvironments.Definition)
+        .rpc(MollyProjects.Definition)
         .folders({ sessionID: key.id }, { location: { directory: key.directory } })
         .then((result) => result.folders)
         .catch((): readonly string[] => []),
@@ -431,6 +430,33 @@ export function QuietSessionPanel(props: {
     }
   })
 
+  // The session's permission mode, read only while a subagent of it asks: the card then says why Bypass permissions did not
+  // answer. A change made in this window is announced and read again.
+  const [subagentMode, { refetch: refetchMode }] = createResource(
+    () => {
+      const request = props.requests.permissionRequest()
+      const id = sessionID()
+
+      return request && id && request.sessionID !== id ? { id, request: request.id, directory: session.workspace.directory() } : undefined
+    },
+    (key) =>
+      serverSDK.api
+        .rpc(Sandbox.Definition)
+        .status({ sessionID: key.id }, { location: { directory: key.directory } })
+        .then((status) => status.permissionMode)
+        .catch(() => undefined),
+  )
+
+  onCleanup(
+    onPermissionMode((detail) => {
+      if (detail.sessionID === sessionID()) void refetchMode()
+    }),
+  )
+
+  // Read only once loaded, so the card never suspends on it. The mode is the open session's, whichever request is read.
+  const modeOfSession = () =>
+    subagentMode.state === "ready" || subagentMode.state === "refreshing" ? subagentMode.latest : undefined
+
   const tail = createMemo<readonly QuietBlock[]>(() => {
     const staged = rewound()
 
@@ -449,6 +475,9 @@ export function QuietSessionPanel(props: {
           setMode,
           applySettings,
           responding: props.requests.permissionResponding(),
+          sessionID: sessionID(),
+          agentOf: (id) => data.session.get(id)?.agent,
+          mode: modeOfSession(),
         }),
       }
 
@@ -530,7 +559,6 @@ export function QuietSessionPanel(props: {
       : undefined,
     sandbox: false,
     checks: "none",
-    mode: "chat",
     inspector: props.sideOpen(),
     status: (
       <PluginSlot
@@ -538,7 +566,6 @@ export function QuietSessionPanel(props: {
         input={{ session: props.view(), screen: props.screen, active: true, compact: false }}
       />
     ),
-    onMode: (mode) => mode === "kanban" && quiet?.setBoard(true),
     onInspector: props.toggleSide,
   }))
 

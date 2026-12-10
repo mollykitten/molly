@@ -7,7 +7,7 @@ import type { Action, Choice, Item, Kind, Report, Scan } from "./client"
 
 export const TABS = ["instructions", "agent", "skill", "mcp"] as const satisfies readonly Kind[]
 
-/** The presets tab is not a source of this RPC: it calls the environments import that already exists. */
+/** The presets tab is not a source of this RPC: it calls the projects import (`molly.projects`). */
 export type Tab = (typeof TABS)[number] | "presets"
 
 export const ALL_TABS: readonly Tab[] = [...TABS, "presets"]
@@ -39,6 +39,7 @@ export const canReplace = (item: Item) => !(item.kind === "agent" && item.confli
 /** What a ticked item does unless the user says otherwise: a new one is imported, a changed import is replaced, anything else waits for a choice (`keep-both` is the safe one). */
 export function defaultAction(item: Item): Action {
   if (item.conflict === "changed") return "replace"
+
   if (needsDecision(item)) return "keep-both"
 
   return "import"

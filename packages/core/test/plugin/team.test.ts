@@ -20,6 +20,7 @@ import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
 import { ShellParse } from "@opencode/core/shell/parse"
+import { ShellPermissions } from "@opencode/core/shell/permissions"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
@@ -141,21 +142,51 @@ const harness = Effect.fnUntraced(function* (
     ...(brainPermissions ? { permissions: brainPermissions } : {}),
   })
   const tools = Context.get(services, Tool.Service)
+  const permission = Context.get(services, Permission.Service)
   const agent = (id: string) => agents.find((item) => item.id === id)
-  return { agents, agent, sessions, llm, rpc, brain, tools }
+  return { agents, agent, sessions, llm, rpc, brain, tools, permission, location }
 })
 
-// What the shell tool submits: the parsed commands of the line, each as its own resource, settled together (deny > ask > allow).
+// What the shell tool submits: the parsed commands of the line, each as its own resources, settled together (deny > ask > allow).
 const shell = (id: string, agents: readonly Agent.Info[], command: string) =>
   Effect.promise(() => Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace"))).pipe(
     Effect.map((parsed) =>
       PermissionPolicy.evaluateAll(
         PermissionPolicy.fromRules(agents.find((item) => item.id === id)?.permissions ?? []),
         "shell",
-        parsed.commands.map((item) => item.resource),
+        ShellPermissions.resources(parsed.commands),
       ),
     ),
   )
+
+// The same request through the permission service, so the plugins' evaluate hooks have their say as well: what the
+// shell tool asks with, its resources and its `metadata.expands`. Never waits for the user: an ask comes back as "ask".
+const judged = (
+  h: { readonly permission: Permission.Interface; readonly sessions: Session.Interface; readonly location: Location.Ref },
+  id: string,
+  command: string,
+  program = "/bin/bash",
+) =>
+  Effect.gen(function* () {
+    const parsed = yield* Effect.promise(() => Effect.runPromise(ShellParse.scan(command, program, "/workspace")))
+    const session = yield* h.sessions.create({ location: h.location, agent: Agent.ID.make(id) })
+    const expands = ShellPermissions.expansions(parsed.commands)
+    const input = {
+      sessionID: session.id,
+      agent: Agent.ID.make(id),
+      action: "shell",
+      resources: ShellPermissions.resources(parsed.commands),
+      ...(expands.length > 0 ? { metadata: { expands } } : {}),
+    }
+    const refusal = yield* h.permission.assertNotDenied(input).pipe(
+      Effect.as(undefined),
+      Effect.catchTag("Permission.BlockedError", (error) => Effect.succeed(error.reason ?? "")),
+    )
+    if (refusal !== undefined) return refusal === "" ? "deny" : `deny: ${refusal}`
+    return (yield* h.permission.allows(input)) ? "allow" : "ask"
+  })
+
+const effect = (verdict: string) => verdict.split(":")[0]
 
 const evaluate = (id: string, agents: readonly Agent.Info[], action: string, resource: string) =>
   Permission.evaluate(action, resource, agents.find((item) => item.id === id)?.permissions ?? []).effect
@@ -240,6 +271,122 @@ describe("built-in team", () => {
       expect(yield* verdict("verifier", "bun test")).toBe("allow")
       expect(yield* verdict("implementer", "git push origin main")).toBe("ask")
       expect(yield* verdict("implementer", "bun run format")).toBe("allow")
+    }),
+  )
+
+  e2e.live("read-only roles run chained reading pipelines without asking, and still never write", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          "wc -l src/a.ts && rg -n 'a|b' src | head -5",
+          "wc -l a.ts; rg -n x b.ts | head -20",
+          "rg -c foo src 2>/dev/null | wc -l",
+          "cat a.ts | cut -d: -f1 | nl",
+          "rg x src 2>&1 | tr a-z A-Z | nl",
+          "diff a.ts b.ts; stat a.ts; du -sh src; pwd",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:allow`)
+        }
+        // A write hidden in a reading command is denied for every role.
+        for (const command of [
+          "rg x src > out.txt",
+          "wc -l a.ts 2>err.log",
+          "rg x 2>&1 > out.txt",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:deny`)
+        }
+        // A command off the list, alone, chained or substituted, is never allowed: denied, or asked by the roles that ask.
+        const unlisted = id === "researcher" || id === "code-reviewer" ? "ask" : "deny"
+        for (const command of ["wc -l $(touch x)", "rg x; rm -rf y", "uniq a.txt b.txt", "rg x | sort", "sort \"--compress-program=sh\" a.txt", "echo $HOME", "jq -n env"]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:${unlisted}`)
+        }
+      }
+    }),
+  )
+
+  e2e.live("read-only roles see the parsed words, so quotes, tabs and escapes cannot hide a guarded flag", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          'rg x "--pre=sh"',
+          "rg x '--pre=sh'",
+          'rg x --pr""e=sh',
+          'rg x --pre"="sh',
+          "rg x\t--pre=sh",
+          "rg x \\\n--pre=sh",
+          "find . '-exec' sh -c 'id' \\;",
+          'find . -ex""ec sh \\;',
+          "find .\t-delete",
+          "git log '--output=f'",
+          'git log --out""put=f',
+          "rg x $'--pre=sh'",
+          "rg x $'\\x2d-pre=sh'",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:deny`)
+        }
+        // Quoted arguments that hide nothing still read without asking.
+        for (const command of [
+          "rg -n 'a|b' src",
+          'rg -n "foo bar" src | head -5',
+          "git log --oneline -5",
+          "find . -name '*.ts'",
+          "git diff -- 'packages/a b.ts'",
+        ]) {
+          expect(`${id}:${command}:${yield* shell(id, h.agents, command)}`).toBe(`${id}:${command}:allow`)
+        }
+      }
+    }),
+  )
+
+  e2e.live("read-only roles cannot pass an expansion to rg, find or git, where it could turn into a flag", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      for (const id of ["scout", "advisor", "researcher", "code-reviewer"]) {
+        for (const command of [
+          "find . {-delete,}",
+          "rg x {--pre=sh,.}",
+          'x=--pre=sh; rg y "$x"',
+          "rg y $x",
+          "rg y $(basename /--pre=sh)",
+          "rg y `echo x`",
+          "rg x *",
+          "git log $x",
+          "rg x ''*",
+          'rg x ""*',
+          "rg x \\--*",
+          "rg x -*",
+          "rg x -[-]pre=sh",
+          "rg x --p*",
+          "rg x --p[r]e=sh",
+          "find . -ex*",
+          "git log --out*",
+        ]) {
+          expect(`${id}:${command}:${effect(yield* judged(h, id, command))}`).toBe(`${id}:${command}:deny`)
+        }
+        // An unquoted glob after a flag is refused with the way out in the reason.
+        expect(yield* judged(h, id, "find . -name *.ts")).toContain("Quote a glob")
+        expect(yield* judged(h, id, "find . -name '*.ts'")).toBe("allow")
+        // PowerShell commands are matched by their parsed words too.
+        for (const command of ['rg x "--pre=sh"', "find . '-exec' sh"])
+          expect(`${id}:pwsh ${command}:${effect(yield* judged(h, id, command, "pwsh"))}`).toBe(`${id}:pwsh ${command}:deny`)
+        // Text that only looks like an expansion stays literal, and an expansion passed to another reader is fine.
+        for (const command of [
+          "rg -n '$foo' src",
+          'rg -n "\\${x}" src',
+          "rg -n '{a,b}' src",
+          "rg -n foo src/*.ts",
+          "wc -l $(rg --files src)",
+          "git log --oneline -5",
+          "rg -n foo*",
+        ]) {
+          expect(`${id}:${command}:${yield* judged(h, id, command)}`).toBe(`${id}:${command}:allow`)
+        }
+      }
+      // Other agents keep their own rules: the expansion alone refuses nothing for them.
+      for (const command of ['rg y "$x"', "rg x *"])
+        expect(`implementer:${command}:${effect(yield* judged(h, "implementer", command))}`).not.toBe(`implementer:${command}:deny`)
     }),
   )
 

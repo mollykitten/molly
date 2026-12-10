@@ -33,5 +33,5 @@ If no file changes are recorded after the message, the dialog says **Files stay 
 
 ## Limits
 
-- Files outside the snapshots are not covered: ignored by Git, outside the project, or in a project with snapshots off. The same goes for extra folders of the environment.
+- Files outside the snapshots are not covered: ignored by Git, outside the project, or in a project with snapshots off. The same goes for extra folders of the project.
 - A sub-session still working in the folder blocks the rewind. The dialog **Can't rewind yet** asks you to wait or stop it. A background task of a finished sub-session blocks it too. Use **Stop the tasks** to end it. A task that never ends, such as a dev server, blocks until you stop it. Background tasks of the session itself do not block.

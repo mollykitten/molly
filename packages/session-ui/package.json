@@ -28,6 +28,8 @@
     "./session-diff": "./src/components/session-diff.ts",
     "./message-file": "./src/components/message-file.ts",
     "./attachment-card": "./src/message/attachment-card.tsx",
+    "./attachment-media": "./src/message/attachment-media.ts",
+    "./attachment-media-machine": "./src/message/attachment-media-machine.ts",
     "./comment-card": "./src/message/comment-card.tsx",
     "./markdown-stream": "./src/components/markdown-stream.ts",
     "./markdown-cache": "./src/components/markdown-cache.tsx",

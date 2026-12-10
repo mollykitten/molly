@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { capLine, formatCost, formatTokens } from "./format"
+import { capLine, formatCost, formatTokens, planSpend } from "./format"
 
 describe("formatCost", () => {
   test("keeps small runs visible and rounds larger ones", () => {
@@ -19,6 +19,22 @@ describe("formatTokens", () => {
     expect(formatTokens(64_000)).toBe("64k")
     expect(formatTokens(250_000)).toBe("250k")
     expect(formatTokens(1_300_000)).toBe("1.3M")
+  })
+})
+
+describe("planSpend", () => {
+  const label = { plan: "subscription", tokens: (count: string) => `${count} tokens` }
+
+  test("a spend all on the plan shows tokens and the label, never $0.00", () => {
+    expect(planSpend(0, 1_840_000, label)).toBe("1.8M tokens · subscription")
+  })
+
+  test("nothing spent on the plan reads as the label alone", () => {
+    expect(planSpend(0, 0, label)).toBe("subscription")
+  })
+
+  test("a spend partly paid elsewhere leads with the money", () => {
+    expect(planSpend(0.42, 1_932_500, label)).toBe("$0.42 · subscription · 1.9M tokens")
   })
 })
 

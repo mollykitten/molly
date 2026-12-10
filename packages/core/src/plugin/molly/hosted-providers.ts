@@ -138,8 +138,17 @@ export const subq: Host = {
 
 export const hosts: readonly Host[] = [lutheos, subq]
 
-/** Builds one catalog model from the table, or from the host's fallback for an id it does not know. */
-export function model(host: Host, id: string): Model.Info {
+/** One entry of `/models`: the id, and whether the host says the model reasons. */
+export interface Listed {
+  readonly id: string
+  readonly reasoning?: boolean
+}
+
+/**
+ * Builds one catalog model from the table, or from the host's fallback for an id it does not know. Efforts in the table
+ * win; otherwise a model `/models` marks as reasoning gets the protocol's default efforts.
+ */
+export function model(host: Host, id: string, reasoning?: boolean): Model.Info {
   const providerID = Provider.ID.make(host.id)
   const known = host.models[id]
   const meta: Known = known ?? { ...host.fallback, name: id }
@@ -169,17 +178,18 @@ export function model(host: Host, id: string): Model.Info {
     status: meta.status ?? "active",
     limit: { context: meta.context, output: meta.output },
   }
-  if (!meta.efforts) return base
-  return { ...base, variants: Variant.resolve(base, [{ type: "effort", values: meta.efforts }]) }
+  if (meta.efforts) return { ...base, variants: Variant.resolve(base, [{ type: "effort", values: meta.efforts }]) }
+  if (reasoning) return { ...base, variants: Variant.resolve(base) }
+  return base
 }
 
 /**
  * The host's models: every id `/models` returned (the table's metadata where it knows the id), or the whole table
  * while no list is loaded yet.
  */
-export function models(host: Host, discovered: readonly string[] | undefined): Model.Info[] {
-  const ids = discovered ?? Object.keys(host.models)
-  return ids.filter((id) => !host.skip?.(id)).map((id) => model(host, id))
+export function models(host: Host, discovered: readonly Listed[] | undefined): Model.Info[] {
+  const listed = discovered ?? Object.keys(host.models).map((id): Listed => ({ id }))
+  return listed.filter((item) => !host.skip?.(item.id)).map((item) => model(host, item.id, item.reasoning))
 }
 
 // SubQ fixes the temperature at 1. The chat body the protocol builds carries no other field SubQ is known to reject.
@@ -273,7 +283,18 @@ function seconds(header: string | null) {
 }
 
 const ModelsResponse = Schema.Struct({ data: Schema.Array(Schema.Unknown) })
-const decodeModelID = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.NonEmptyString }))
+const ModelEntry = Schema.Struct({
+  id: Schema.NonEmptyString,
+  reasoning: Schema.optional(Schema.Boolean),
+})
+const decodeModelEntry = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.NonEmptyString,
+    capabilities: Schema.optional(Schema.Struct({ reasoning: Schema.optional(Schema.Boolean) })),
+  }),
+)
+// The cached list: a JSON array of entries sorted by id, kept as a string so a refresh compares by value.
+const decodeListed = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(ModelEntry)))
 
 function fetchModels(http: HttpClient.HttpClient, baseURL: string, apiKey: string, app: App.Info) {
   return http
@@ -288,13 +309,16 @@ function fetchModels(http: HttpClient.HttpClient, baseURL: string, apiKey: strin
       Effect.flatMap(HttpClientResponse.schemaBodyJson(ModelsResponse)),
       // One malformed entry must not discard the whole list.
       Effect.map((response) =>
-        response.data
-          .flatMap((raw) => {
-            const item = Option.getOrUndefined(decodeModelID(raw))
-            return item ? [item.id] : []
-          })
-          .sort()
-          .join("\n"),
+        JSON.stringify(
+          response.data
+            .flatMap((raw): Listed[] => {
+              const item = Option.getOrUndefined(decodeModelEntry(raw))
+              if (!item) return []
+              const reasoning = item.capabilities?.reasoning
+              return [reasoning === undefined ? { id: item.id } : { id: item.id, reasoning }]
+            })
+            .sort((a, b) => a.id.localeCompare(b.id)),
+        ),
       ),
       Effect.timeout("10 seconds"),
     )
@@ -361,7 +385,8 @@ export const Plugin = define({
           const access = IntegrationConnection.key(connection) ?? "settings"
           const ids = yield* cache
             .get({
-              key: `${host.id}:${access}:${SharedCache.fingerprint(apiKey)}:${baseURL}`,
+              // `v2`: entries carry the reasoning flag; a plain id list cached by an older build is not read.
+              key: `${host.id}:${access}:${SharedCache.fingerprint(apiKey)}:${baseURL}:v2`,
               ...options,
               load: fetchModels(http, baseURL, apiKey, ctx.app),
             })
@@ -389,7 +414,7 @@ export const Plugin = define({
       for (const host of hosts) {
         const providerID = Provider.ID.make(host.id)
         const loaded = lists.get(host.id)?.current
-        const discovered = loaded === undefined ? undefined : loaded.split("\n").filter((id) => id !== "")
+        const discovered = loaded === undefined ? undefined : Option.getOrUndefined(decodeListed(loaded))
         editor.add({
           info: {
             ...Provider.Info.empty(providerID),

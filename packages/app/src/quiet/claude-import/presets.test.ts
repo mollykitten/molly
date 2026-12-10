@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { PRESETS_CLOSED, presetsTransition, type PresetsEvent, type PresetsPhase } from "./presets"
-import { presets } from "../environments/fixture"
+import { presets } from "../projects/fixture"
 
 function run(events: PresetsEvent[], from: PresetsPhase = PRESETS_CLOSED) {
   let state = from

@@ -139,7 +139,8 @@ export const Plugin = define({
               ...request,
               sessionID: session.id,
               ...(session.agent ? { agent: session.agent } : {}),
-              metadata: { judge: true, command: run.run },
+              // Keep what the scan found, such as `expands`, beside the judge's own facts.
+              metadata: { ...("metadata" in request ? request.metadata : {}), judge: true, command: run.run },
             }),
           { discard: true },
         )

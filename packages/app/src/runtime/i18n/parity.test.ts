@@ -52,10 +52,10 @@ const STAYS_ENGLISH: readonly Stays[] = [
   {
     reason: "worktree stays Latin (docs/molly/i18n-ru.md)",
     keys: [
-      "quiet.environments.summary.worktree",
-      "quiet.environments.worktree.title",
+      "quiet.projects.summary.worktree",
+      "quiet.projects.worktree.title",
       "quiet.session.worktree",
-      "quiet.env.hint.worktree",
+      "quiet.projects.badge.worktree",
       "quiet.place.worktree",
       "command.category.workspace",
       "session.new.workspace.existingLabel",
@@ -83,7 +83,6 @@ const STAYS_ENGLISH: readonly Stays[] = [
     keys: [
       "dialog.server.add.placeholder",
       "dialog.server.add.namePlaceholder",
-      "quiet.environments.name.placeholder",
       "quiet.clone.placeholder",
       "server.connect.link.placeholder",
     ],

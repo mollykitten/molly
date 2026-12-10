@@ -7,7 +7,7 @@ A session is one conversation between you and Molly's agents about one task in o
 
 ## Start a session
 
-Press **New session** in the rail. The start screen has a field with the hint **Describe a task, or drop a file or screenshot…**. Type the task, attach a file with **Attach a file** and press **Send**.
+Press **New session** in the rail. The start screen has a field with the hint **Describe a task, or drop a file or screenshot…**. Type the task, attach a file with **Attach a file** and press **Send**. Images you attach stay visible in the chat history, in your message bubble.
 
 The composer below the field holds the choices for the session:
 
@@ -17,22 +17,21 @@ The composer below the field holds the choices for the session:
 
 ## Where a session runs
 
-The start screen has one chip, **Where the session runs**. It names the folder and opens **Where to work**. The project comes from the folder, so a session started in a folder of another project lands in that project's group in the sidebar.
+The start screen has one chip, **Where the session runs**. It names the project and opens **Where to work**. A project is a repository, so clones and worktrees of one repository are one project, and a folder without git is a project of its own. The session lands in its project's group in the sidebar.
 
-The popup has three parts:
+**Where to work** has one list, **Projects**: your recent projects, a search field and **Choose folder…** for any folder on disk. Under the chosen project:
 
-| Part | What it holds |
+| Choice | What it does |
 | --- | --- |
-| Folders | Your recent projects, each followed by its worktrees (**Worktree of** a repository). A search field appears when the list is long. **Choose folder…** opens any folder on disk. |
-| Worktree | **New worktree**: Molly makes a git branch and a folder for this session. The field **Branch** stays empty to name the branch after your task, or you type a name. **From** picks the starting branch. **Existing worktree**: the session joins a worktree you already have. Choose neither to work in the folder itself. |
-| **Environments** | Your saved environments. Each row names the repository its main folder belongs to. |
+| Worktree | Yes or no for this session. **Yes**: Molly makes a git branch and a folder for the session. The field **Branch** stays empty to name the branch after your task, or you type a name. The project's settings decide what is chosen at first. |
+| **+N folders** | The project's extra folders. You can leave one out for this session. Add folders only in the project's settings. |
+| **Project settings…** | Opens the project's settings. |
 
 A worktree lives in Molly's data folder, not next to your repository. The branch name is checked against git's rules before the session starts.
 
-An environment stores the main folder, whether the session gets its own worktree, extra folders, the model and the effort level. While one is chosen, the chip shows its name and its repository, and the worktree choice is part of the environment. Choosing a folder leaves the environment. Create environments under **Settings → Environments** (see [Settings](../settings.md)). Extra folders are writable for the agent, so add only folders you want it to change.
+A project's settings hold its extra folders (each with its own worktree and branch), whether new sessions get a worktree of the main folder, the branch it starts from, and the model and effort a new draft starts with when you have not picked your own. Edit them under **Settings → Projects** or with **Project settings** in the menu of the project's group in the sidebar (see [Settings](../settings.md)). Extra folders are writable for the agent, so add only folders you want it to change.
 
-**New session** and the home screen open the next draft where you worked last: the same folder, worktree and environment.
-
+**New session** and the home screen open the next draft in the last project you worked in, or in **Default Project**, as **Where to start a new session** in **Settings → Projects** says.
 A session can also read other repositories you link to the project, with the commands `/link` and `/unlink` or the **Link a repo** button in the Inspector. Agents read and search linked repositories and ask you before any edit there.
 
 ## The team
@@ -50,7 +49,7 @@ A new session starts with the agent `molly`, called the brain. It plans, hands w
 
 Roles work inside the brain's turn and report back with a verdict: **done**, **partial** or **needs an answer**. The `advisor` answers the brain only. No card or command lets you talk to it. If no model fits the advisor, its call is refused and the Team panel shows **Unavailable: no model**.
 
-Change the model of a role or a slot in **Settings → Models**. A role asks for a slot (fast, standard, advisor), not for a model, so changing a slot moves every role of that kind. Open the **Team** tab to see which role is **Running**, **Done** or **Failed**, and which model each one uses.
+Change the model of a role or a slot in **Settings → Models**. A role asks for a slot (fast, standard, advisor), not for a model, so changing a slot moves every role of that kind. Open the **Team** tab to see which role is **Running**, **Done** or **Failed**, and which model each one uses. A role at rest shows **Ready**, and one that has not been called shows **Not called**. On a subscription the spend shows tokens marked **subscription** instead of $0.00.
 
 ## Sub-sessions
 
@@ -64,7 +63,9 @@ Who decides to start it changes what you see:
 
 Sub-sessions sit under their parent in the sidebar with a status dot: **Working**, **Idle**, **Waiting for you** or **Failed**. Open, stop and archive them like any session. The Inspector block **Linked sessions** lists them with their branch and pull request, and a sub-session shows **Started by** its parent.
 
-A sub-session inherits the parent's setup. By default it gets its own worktree of the parent's main folder and of every extra folder of the environment. Uncommitted edits of the parent are not copied, and a folder that is not a git repository is not copied either. The Inspector says so. A sub-session started for reading only shares the parent's folder and starts in Plan mode.
+A sub-session can run on a cheaper model than its parent: the brain may name one when it starts the session. When the parent runs on Opus through a Claude subscription, the sub-session can use Sonnet or Haiku of the same plan. It cannot run on a dearer model, on one whose price is unknown, or on one that charges per token when the parent runs on a plan. Without a choice it uses the parent's model.
+
+A sub-session inherits the parent's folders. By default it gets its own worktree of the parent's main folder and of every extra folder the parent has. Uncommitted edits of the parent are not copied, and a folder that is not a git repository is not copied either. The Inspector says so. A sub-session started for reading only shares the parent's folder and starts in Plan mode.
 
 A sub-session never writes into the parent's folders, extra folders or linked repositories, in any permission mode. Its mode is the narrower of its own and its parent's. Its report returns to the parent, which wakes only when no sibling sub-session is still working.
 
@@ -88,8 +89,12 @@ One list shows all sessions. Groups come in this order: **Pinned**, your own sec
 - A group shows eight sessions, then **Show N more** and **Show fewer**. The open session and sessions waiting for you stay visible, and pinned ones always show in full.
 - A status dot says **Waiting for you**, **Working**, **Failed** or **Finished**. A bold title and a dot at the end mean **Unread**: the agent finished while you were away, or you marked it yourself.
 - The row menu **Session actions** has **Pin**, **Unpin**, **Mark as unread**, **Mark as read**, **Move to** a section, **Remove from section** and **Archive**.
+- Each row has a second line with the session's branch and the progress of its plan. A long title takes the whole first line.
+- The menu of a project's group has **Project settings…** and **New session here**.
 - **New section** makes your own group. Sections collapse, and they belong to one server.
 - **Search sessions** looks through titles and messages of every project on the server, archived sessions included. Type words separated by spaces. A result opens the session at the message. Tool output is not indexed. While the history is still indexing, the field shows the progress.
+
+**Kanban** is an item of the sidebar. It opens the board of all sessions; there is no Chat/Kanban switch any more. Drag the sidebar's right edge to set its width between 200 and 400 px, double-click the edge to reset it, or use the arrow keys when the edge has focus. **Archive** is a section of the sidebar too: it lists archived sessions, and **Unarchive** brings one back.
 
 To act on many sessions, open **List options** and choose **Select sessions**. Each row gets a checkbox, and a bar offers **Pin**, **Unpin**, **Move**, **Archive** and **Done**. Archiving a session takes its sub-sessions along. ++escape++ leaves select mode.
 
@@ -105,7 +110,7 @@ Notifications appear when the window is out of focus or the session is not open:
 
 When a session goes idle, a separate reviewer model from another model family can check the work. It sees the goal, a summary of the changes, the check results and the agent's last message. The summary goes to the reviewer's provider, which by default is the provider of the working model.
 
-By default Molly checks sessions that another session started, such as sub-sessions. The session you talk to is not checked unless you ask for it. Open **Settings → Safety → Checks** to set **Who is checked**: **Executors**, **Always** or **Off**. There you also see the **Reviewer models** and **Rounds before asking you**: the work goes back to the agent that many times, then the question comes to you. A session the reviewer holds back shows **needs you** on the board.
+By default Molly checks sessions that another session started, such as sub-sessions. The session you talk to is not checked unless you ask for it. Open **Settings → Safety → Checks** to set **Who is checked**: **Executors**, **Always** or **Off**. There you also see the **Reviewer models** and **Rounds before asking you**: the work goes back to the agent that many times, then the question comes to you. A session the reviewer holds back shows **needs you** on the **Kanban** board.
 
 !!! note "Project checks"
     A project can list commands in `.molly/verify.json`. A command marked as required blocks "done" until it passes. Molly runs the file only after you trust that exact file, and any later edit asks again.

@@ -5,14 +5,18 @@ import { mockWorkspace } from "../utils/workspace"
 
 // The grid of Settings: every page is a kit column, so they all start at the same left edge, are the same width, keep the
 // same rhythm between blocks, end their controls at the same right edge and use the same title and text size, in both themes.
-// The pages whose data comes from the server (Safety, Bench, Models, Environments) are measured on the real app by
+// The pages whose data comes from the server (Safety, Bench, Models, Projects) are measured on the real app by
 // `quiet-fidelity/real-settings-grid.mjs`; these are the ones the mock workspace answers for.
 
 const PAGES = ["Appearance", "Providers", "Extensions", "Shortcuts", "About"] as const
+
 // A page that is a reading column (`SettingsPage width="prose"`) is narrower on purpose; it still starts at the same edge.
 const PROSE = { About: 640 } as const satisfies Partial<Record<(typeof PAGES)[number], number>>
+
 const TOLERANCE = 1
+
 const GAP = 36
+
 const ROW_PADDING = "11px"
 
 type Found = {
@@ -106,6 +110,7 @@ for (const scheme of ["light", "dark"] as const) {
         expect(one.rowPads.every((pad) => pad === ROW_PADDING), `${name}: one row padding (${one.rowPads.join(", ")})`).toBe(true)
         expect(one.legacy, `${name}: no qs- class`).toBe(0)
 
+        // SAFETY: `name` is one of PAGES; the lookup misses for a page that is not a reading column.
         const width = PROSE[name as keyof typeof PROSE] ?? first.width
 
         expect(near(one.left, first.left) && near(one.width, width), `${name}: column ${one.width} at ${one.left}, expected ${width} at ${first.left}`).toBe(true)

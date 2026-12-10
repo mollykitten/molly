@@ -19,6 +19,10 @@
   --qk-tree-indent: 14px; /* the hairline of a tree, under the parent's dot */
   --qk-dot: 6px;
   --qk-dot-lg: 7px;
+  /* a row with a second line: the title's line (14px; 13px in a sub-session) and the line under it (12px) */
+  --qk-nav-line: 20px;
+  --qk-nav-line-sub: 16px;
+  --qk-nav-sub-line: 16px;
 }
 
 /* ---- sidebar ---- */
@@ -94,11 +98,13 @@
 }
 
 .q-root .qk-sidenav[data-variant="app"] .qk-nav-text,
+.q-root .qk-sidenav[data-variant="app"] .qk-nav-sub,
 .q-root .qk-sidenav[data-variant="app"] .qk-nav-trailing {
   transition: opacity var(--qk-fold-fade) var(--qk-ease);
 }
 
 .q-root .qk-sidenav[data-variant="app"][data-folded] .qk-nav-text,
+.q-root .qk-sidenav[data-variant="app"][data-folded] .qk-nav-sub,
 .q-root .qk-sidenav[data-variant="app"][data-folded] .qk-nav-trailing {
   opacity: 0;
 }
@@ -145,10 +151,39 @@
   }
 }
 
-/* A change from the keyboard is at once: only the fold's own easing is dropped, the rows keep their hover and press. */
+/* The open sidebar's edge: a 6px band over the border that the pointer drags, a hairline on hover and while it is dragged. */
+.q-root .qk-nav-resize {
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.q-root .qk-nav-resize::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(50% - 1px);
+  width: 2px;
+}
+
+.q-root .qk-nav-resize:hover::after,
+.q-root .qk-nav-resize[data-dragging]::after {
+  background: var(--line);
+}
+
+/* Flush against the page's edge, so the ring is inset; it shows and goes at once, like every ring of the kit. */
+.q-root .qk-nav-resize:focus-visible {
+  outline: 2px solid var(--qk-focus);
+  outline-offset: -2px;
+}
+
+/* A drag and a change from the keyboard (a fold, a step of the handle) are at once: only the fold's own easing is dropped, the
+   rows keep their hover and press. */
+.q-root .qk-nav-slot[data-resizing],
 .q-root .qk-nav-slot[data-still],
 .q-root .qk-nav-slot[data-still] > .qk-sidenav,
 .q-root .qk-nav-slot[data-still] .qk-nav-text,
+.q-root .qk-nav-slot[data-still] .qk-nav-sub,
 .q-root .qk-nav-slot[data-still] .qk-nav-trailing,
 .q-root .qk-nav-slot[data-still] .qk-nav-fold > * {
   transition: none;
@@ -158,6 +193,7 @@
   .q-root .qk-nav-slot,
   .q-root .qk-nav-slot[data-over] > .qk-sidenav,
   .q-root .qk-sidenav[data-variant="app"] .qk-nav-text,
+  .q-root .qk-sidenav[data-variant="app"] .qk-nav-sub,
   .q-root .qk-sidenav[data-variant="app"] .qk-nav-trailing,
   .q-root .qk-nav-fold > * {
     transition: none;
@@ -394,6 +430,55 @@
   flex: none;
 }
 
+/* A row with a second line: the title takes the whole width on the first, the marks sit under it. The dot and the end marks
+ * stay on the title's line, and the row's height is the two lines and its 4 above and below. */
+.q-root .qk-nav-item[data-meta] {
+  align-items: flex-start;
+  min-height: var(--qk-nav-row-meta);
+  padding-block: var(--qk-s-1);
+}
+
+.q-root .qk-nav-item[data-size="sub"][data-meta] {
+  --qk-nav-line: var(--qk-nav-line-sub);
+  min-height: var(--qk-control-lg);
+}
+
+.q-root .qk-nav-item[data-meta] > .qk-nav-leading,
+.q-root .qk-nav-item[data-meta] > .qk-nav-trailing {
+  height: var(--qk-nav-line);
+}
+
+.q-root .qk-nav-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.q-root .qk-nav-body > .qk-nav-text {
+  line-height: var(--qk-nav-line);
+}
+
+.q-root .qk-nav-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  height: var(--qk-nav-sub-line);
+  overflow: hidden;
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-nav-sub-line);
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+/* On the second line a worktree's name takes the room the other marks leave, not a fixed width. */
+.q-root .qk-nav-sub .qk-nav-meta[data-clip] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
 /* a small action beside a row */
 
 .q-root .qk-nav-action {
@@ -453,6 +538,12 @@
   pointer-events: auto;
 }
 
+/* A head with a second line keeps its controls on the title's line. */
+.q-root .qk-tree-head:has(> .qk-session[data-meta]) > .qk-tree-controls {
+  inset-block-end: auto;
+  height: calc(var(--qk-nav-line) + var(--qk-s-1) * 2);
+}
+
 .q-root .qk-tree-branch {
   display: flex;
   align-items: center;
@@ -483,6 +574,11 @@
   display: flex;
   align-items: center;
   border-radius: var(--qk-radius-md);
+}
+
+/* A leaf with a second line keeps its pull request on the title's line. */
+.q-root .qk-tree-leaf:has(> .qk-nav-item[data-meta]) {
+  align-items: flex-start;
 }
 
 .q-root .qk-tree-leaf:hover,

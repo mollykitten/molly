@@ -5,7 +5,7 @@ import { Tool } from "@opencode/schema/tool"
 import { isRunSession } from "@opencode/schema/automation"
 import { Clock, Effect, Predicate, Schema, Semaphore, Stream } from "effect"
 import { TeamState } from "../state.js"
-import { SubsessionEnvironment } from "./environment.js"
+import { SubsessionFolders } from "./folders.js"
 import { SubsessionEvaluate } from "./evaluate.js"
 import { SubsessionLink } from "./link.js"
 import { SubsessionNotes } from "./notes.js"
@@ -76,7 +76,7 @@ const StartInput = Schema.Struct({
   }),
   use_worktree: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "True (default): the session gets a worktree and a branch of its own, and a worktree of each extra folder of your environment, so it never writes where you do. False: it works in your folders and starts in Plan mode (it only reads); use it when the task changes nothing.",
+      "True (default): the session gets a worktree and a branch of its own, and a worktree of each extra folder of your project, so it never writes where you do. False: it works in your folders and starts in Plan mode (it only reads); use it when the task changes nothing.",
   }),
   initiation: Schema.Literals(["user_asked", "offer", "own_initiative"]).annotate({
     description:
@@ -133,14 +133,14 @@ const rowText = (row: Row) =>
  * turn ends, the offer and proposal cards, and the permission rules that keep two linked sessions from lending each
  * other authority.
  */
-export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironment.Host, never, R>) => Plugin.define({
+export const make = <R = never>(folders?: Effect.Effect<SubsessionFolders.Host, never, R>) => Plugin.define({
   id: "molly.subsessions",
   effect: (ctx) =>
     Effect.gen(function* () {
-      // The server's half of the parent's environment (its folders, its links, the sandbox's files). Without it a
+      // The server's half of the parent's folders (its extra folders, its links, the sandbox's files). Without it a
       // sub-session gets a worktree of the main folder and nothing else.
-      const host = environment === undefined ? undefined : yield* environment
-      const worktreeApi: SubsessionEnvironment.Worktrees = (projectID) => ({
+      const host = folders === undefined ? undefined : yield* folders
+      const worktreeApi: SubsessionFolders.Worktrees = (projectID) => ({
         create: (value) => ctx.worktree.create(value as never) as never,
         git: SubsessionWorktree.runGit,
         remove: (folder) => ctx.worktree.remove({ projectID, directory: folder, force: true } as never),
@@ -240,12 +240,12 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
         const own = parent.model ? models.get(`${parent.model.providerID}/${parent.model.id}`) : undefined
         const allowed = SubsessionSafety.modelAllowed({
           same: parent.model !== undefined && `${parent.model.providerID}/${parent.model.id}` === key,
-          parent: own ? SubsessionSafety.price(own.cost) : undefined,
-          candidate: SubsessionSafety.price(model.cost),
+          parent: own ? SubsessionSafety.price(own) : undefined,
+          candidate: SubsessionSafety.price(model),
         })
         if (!allowed)
           return yield* failure(
-            `A sub-session may not run on a model that costs more than yours, or one whose price is unknown: "${key}". Leave the model out to use yours.`,
+            `A sub-session may not run on a model that costs more than yours, one whose price is unknown, or one that charges per token when yours runs on a plan: "${key}". Leave the model out to use yours.`,
           )
         return ref
       })
@@ -303,10 +303,10 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
                 )
               : Effect.void
 
-            // What the parent's environment gives the session: its own worktree of each extra folder, or, shared, the
+            // What the parent's folders give the session: its own worktree of each extra folder, or, shared, the
             // parent's folders in Plan mode. A failure here leaves nothing behind, the main worktree included.
-            const given: SubsessionEnvironment.Prepared = host
-              ? yield* SubsessionEnvironment.prepare({
+            const given: SubsessionFolders.Prepared = host
+              ? yield* SubsessionFolders.prepare({
                   host,
                   worktrees: worktreeApi,
                   parent: { id: parent.id, directory: parent.location.directory, projectID: parent.projectID },
@@ -319,10 +319,9 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
                   Effect.mapError((message) => failure(message)),
                   (prepared) => Effect.onError(prepared, () => undoMain),
                 )
-              : SubsessionEnvironment.NONE
-            const environmentName = SubsessionLink.environmentName(parent.metadata?.[SubsessionLink.ENVIRONMENT_KEY])
+              : SubsessionFolders.NONE
             // A sub-session shows what it took when it took something, and always when it shares the parent's folders (Plan mode).
-            const shown = host && (given.folders.length > 0 || given.skipped.length > 0 || environmentName !== undefined || !input.spec.worktree)
+            const shown = host && (given.folders.length > 0 || given.skipped.length > 0 || !input.spec.worktree)
 
             const now = yield* Clock.currentTimeMillis
             const record: SubsessionLink.Link = {
@@ -335,7 +334,7 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
               directory,
               ...(branch ? { branch } : {}),
               ...(shown
-                ? { environment: { ...(environmentName ? { name: environmentName } : {}), folders: given.folders, skipped: given.skipped } }
+                ? { environment: { folders: given.folders, skipped: given.skipped } }
                 : {}),
               created: now,
             }
@@ -348,7 +347,7 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
                 ctx.session.remove({ sessionID }).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.recordKey(parent.id, sessionID)).pipe(Effect.ignore),
                 ctx.storage.remove(SubsessionLink.parentKey(sessionID)).pipe(Effect.ignore),
-                SubsessionEnvironment.takeBack(worktreeApi, given.made).pipe(
+                SubsessionFolders.takeBack(worktreeApi, given.made).pipe(
                   Effect.andThen(host ? host.release({ sessionID, ...(input.spec.worktree ? { directory } : {}) }) : Effect.void),
                   Effect.andThen(undoMain),
                 ),
@@ -402,7 +401,7 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
         [
           `Started the sub-session "${record.name}" (sessionID: ${record.sessionID}) in ${record.directory}${record.branch ? ` on branch ${record.branch}` : ""}.`,
           'You will receive a <session-report> note when it finishes a turn, and you are woken when no linked session is working. DO NOT poll it or duplicate its work.',
-          ...SubsessionEnvironment.describe(record.environment, !record.worktree),
+          ...SubsessionFolders.describe(record.environment, !record.worktree),
           "Work on something that does not overlap, or tell the user briefly what you started and end your turn.",
           "Joining its branch into yours, or archiving it, is for the user to say.",
         ].join("\n")
@@ -712,7 +711,7 @@ export const make = <R = never>(environment?: Effect.Effect<SubsessionEnvironmen
       })
 
       // A sub-session that is deleted keeps no folders, no mode, no family and no inherited links. Archiving takes none of them
-      // away: an un-archived child must find its binding, its Plan mode and its keep-out list as they were (the environments
+      // away: an un-archived child must find its binding, its Plan mode and its keep-out list as they were (the projects
       // plugin leaves a recorded sub-session's files alone on archive for the same reason). A worktree taken back in the archive
       // dialog is noticed by the sandbox, which then refuses the child's commands and says why.
       if (host) {

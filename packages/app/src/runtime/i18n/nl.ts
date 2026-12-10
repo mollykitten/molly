@@ -759,11 +759,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "De actieve werkruimte kan niet worden verwijderd.",
   "settings.workspaces.delete.blocked.linked":
     "Gekoppelde sessies blijven bestaan, maar hun werkmap wordt permanent verwijderd.",
-  "settings.workspaces.default.title": "Standaardomgeving",
-  "settings.workspaces.default.description": "Kies waar nieuwe sessies beginnen",
-  "settings.workspaces.default.lastUsed": "Laatst gebruikt per project",
-  "settings.workspaces.default.local": "Lokale map",
-  "settings.workspaces.default.new": "Nieuwe werkruimte",
   "workspace.onboarding.title": "Isoleer sessies met werkruimten",
   "workspace.onboarding.description":
     "Elke sessie krijgt een eigen checkout, zodat niets de lokale repository verstoort",

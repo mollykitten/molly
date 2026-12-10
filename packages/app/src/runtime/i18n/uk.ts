@@ -649,11 +649,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Активне робоче дерево не можна видалити.",
   "settings.workspaces.delete.blocked.linked":
     "Пов’язані сесії залишаться, але їх робочий каталог буде остаточно видалено.",
-  "settings.workspaces.default.title": "Середовище за замовчуванням",
-  "settings.workspaces.default.description": "Виберіть, де починаються нові сесії",
-  "settings.workspaces.default.lastUsed": "Останнє використання для проєкту",
-  "settings.workspaces.default.local": "Локальний каталог",
-  "settings.workspaces.default.new": "Нове робоче дерево",
   "workspace.onboarding.title": "Ізолюйте сесії за допомогою робочих дерев",
   "workspace.onboarding.description": "Кожна отримує власну робочу копію, тому ніщо не заважає локальному репозиторію",
   "session.summary.basedOn": "За матеріалами {{branch}}",

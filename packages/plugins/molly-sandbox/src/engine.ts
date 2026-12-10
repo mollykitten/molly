@@ -6,7 +6,7 @@ import path from "node:path"
 import { globMatch, load, narrower, resolve, resolveEvery, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
 import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
-import { readSessionMode } from "./session-mode.js"
+import { readSessionMode, sessionModeFile } from "./session-mode.js"
 import { harnessPaths as boundaryHarnessPaths, serverPorts } from "./boundary.js"
 import { canonical, expandHome, isWithin, mollyHome } from "./paths.js"
 import { EXTRA_RETRY_MS, EXTRA_TIMEOUT_MS, ROOT_RETRY_MS, ROOT_TIMEOUT_MS, SLOW_PAUSE_MS, revParseGitDirs, type RevParse } from "./git-dirs.js"
@@ -203,6 +203,12 @@ export function createEngine(deps: Deps) {
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
   /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
   const reviews = new Map<string, { at: number; promise: Promise<Reviewed>; done: boolean }>()
+  /**
+   * What the Auto reviewer allowed, per session tree (the root session, its subagents and theirs): the same request from any
+   * session of the tree is allowed again without a review while the tree is in Auto. Only allows; a deny or an ask is asked again.
+   * `stamp` is the root's mode file as it was when the first allow was kept: a mode set on the root since (even back to Auto) forgets them.
+   */
+  const remembered = new Map<string, { stamp: string; keys: Set<string> }>()
   /** Consecutive Auto declines per session within one turn (the user's latest message marks the turn). */
   const declines = new Map<string, { count: number; total: number; turn?: string }>()
   const gitCache = new Map<string, { dirs: string[]; until: number }>()
@@ -572,7 +578,7 @@ export function createEngine(deps: Deps) {
     return boundaryHarnessPaths({ env, home, data })
   }
 
-  /** The extra folders of the session's environment, as the server recorded them; none outside one. */
+  /** The extra folders of the session's project, as the server recorded them; none when it has none. */
   const extraRoots = (sessionID: string | undefined) =>
     sessionID === undefined ? [] : readSessionFolders({ sessionID, env, home }).folders
 
@@ -816,7 +822,7 @@ export function createEngine(deps: Deps) {
         if (machine && machine !== "local" && config.remoteMachines.includes(machine)) return
       }
       try {
-        // An environment's extra folders are writable like the worktree, with the same protections around each of them.
+        // A project's extra folders are writable like the worktree, with the same protections around each of them.
         const sessionID = owner?.sessionID ?? invocation.sessionID
         // Plan mode: nothing may be written and nothing may leave the machine, whatever the command is. Without an attributed call
         // the session's own mode file decides (a parent's mode needs the call; an unreadable one is not read as "not Plan").
@@ -1216,6 +1222,8 @@ export function createEngine(deps: Deps) {
     if (!ANSWERABLE.has(event.action)) return { effect: "ask" }
     if (c.agent !== undefined && READ_ONLY_AGENTS.has(c.agent)) return { effect: "ask" }
     const mode = await modeOf(event.sessionID, c.config)
+    // What Auto allowed in this tree is not kept past it: a session of the tree seen in another mode forgets it.
+    if (mode !== "auto" && remembered.size > 0) remembered.delete(await treeRoot(event.sessionID))
     // Plan mode answers nothing: what it leaves a question stays one (what it refuses was refused before this).
     if (mode === "manual" || mode === "plan") return { effect: "ask" }
     // An agent with nobody to ask keeps "deny instead of ask", whatever the session's mode: the mode is the user's answer for
@@ -1279,7 +1287,71 @@ export function createEngine(deps: Deps) {
     const odd = fetchHeaders(event).filter((name) => !PLAIN_HEADERS.has(name))
     if (event.action === "webfetch" && odd.length > 0)
       return { effect: "ask", message: `[molly-sandbox] The request carries ${odd.join(", ")}, which can send data Auto cannot judge: you decide.` }
+    const reads = readsInside(c)
+    if (reads) {
+      answered("allow", reads === "temp" ? "Auto: reading in a temporary folder." : "Auto: reading in the session's own folders.", "mode:auto")
+      return { effect: "allow" }
+    }
     return autoReview(c)
+  }
+
+  /**
+   * A read the rules have no opinion on, all of it in one kind of place: a temporary folder (`/tmp`, `/var/tmp`, the user's temp
+   * folder, themselves or inside them), or the session's own folders (the worktree and the extra folders of its environment, which
+   * the core asks about as outside ones). A folder request whose folders are there, or whose one read path is; the read tool on files
+   * there. Real paths, so a `..` or a link out of the folder is judged where it lands. Never a path that holds or is inside a
+   * credential location, not a session folder that is the home folder or holds it, not on another machine, and not where the user
+   * wrote an `ask` for the path.
+   */
+  function readsInside(c: Settle): "temp" | "session" | undefined {
+    const event = c.event
+    if (c.verdict !== undefined || named(event) || remoteSessions.has(event.sessionID)) return undefined
+    const workdir = c.call?.workdir
+    if (workdir !== undefined && MACHINE_PREFIX.test(workdir)) return undefined
+    const paths =
+      event.action === "read"
+        ? [...event.resources]
+        : event.action === "external_directory"
+          ? event.resources.map((resource) => resource.replace(/[\\/]?\*+$/, "") || "/")
+          : []
+    const read = event.action === "external_directory" ? onePathRead(event, paths) : undefined
+    const own = canonical(home)
+    const sessionRoots = [c.rules.root, ...(c.rules.extraRoots ?? [])].map(canonical).filter((dir) => !isWithin(own, dir))
+    const within = (dirs: readonly string[], items: readonly string[]) => items.length > 0 && items.every((item) => placed(item, dirs, c.rules.credentialPaths))
+    for (const [kind, dirs] of [["session", sessionRoots], ["temp", tmpDirs()]] as const)
+      if (within(dirs, paths) || (read !== undefined && within(dirs, [read]))) return kind
+    return undefined
+  }
+
+  /** An absolute path that lands inside one of `dirs` and is clear of every credential location (neither in one nor holding one). */
+  function placed(item: string, dirs: readonly string[], credentials: readonly string[]): boolean {
+    if (!path.isAbsolute(item)) return false
+    const real = canonical(item)
+    return dirs.some((dir) => isWithin(real, dir)) && !credentials.some((credential) => isWithin(real, credential) || isWithin(credential, real))
+  }
+  /** The root of a session's tree: up through its parents, as far as `writtenMode` looks. A parent that cannot be read ends at the session itself. */
+  async function treeRoot(sessionID: string): Promise<string> {
+    let current = sessionID
+    for (let depth = 0; depth < 4; depth++) {
+      let parent: string | undefined
+      try {
+        parent = await parentOf(current)
+      } catch {
+        return sessionID
+      }
+      if (parent === undefined) return current
+      current = parent
+    }
+    return current
+  }
+
+  /**
+   * The parts of a request a live rule of the agent or the session asks about: the last rule that names a part decides it, as
+   * upstream. For a shell line, the commands in it that raised the question (`git push` in `bun test && git push`).
+   */
+  function askedAbout(event: Evaluation): string[] {
+    const rules = event.scoped ?? []
+    return [...new Set(event.resources.filter((resource) => rules.filter((rule) => globMatch(rule.resource, resource)).at(-1)?.effect === "ask"))]
   }
 
   /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
@@ -1308,7 +1380,7 @@ export function createEngine(deps: Deps) {
     let entry = reviews.get(key)
     if (!entry || (entry.done && now() - entry.at > REVIEW_REUSE_MS)) {
       const fresh = { at: now(), done: false, promise: undefined as unknown as Promise<Reviewed> }
-      fresh.promise = reviewOnce(c).finally(() => {
+      fresh.promise = recallOrReview(c).finally(() => {
         fresh.done = true
         fresh.at = now()
       })
@@ -1325,11 +1397,84 @@ export function createEngine(deps: Deps) {
     return { effect: "ask", message: `[molly-sandbox] ${reviewed.reason}` }
   }
 
+  /**
+   * An allow the reviewer gave the same read in the same context in this session tree, or a review. Only reached in Auto (`settle`
+   * reads the mode of the session for every request), so a tree that left Auto is not answered from here.
+   *
+   * Only reads (`external_directory`, `read`) are remembered: they change nothing. A shell command, an edit or a fetch is reviewed
+   * every time, since the reviewer judges it against what the user asked for in this turn, and a `git push --force` allowed once is
+   * not allowed thirty turns later. Nor is a request a rule of the user or the agent asks about.
+   */
+  async function recallOrReview(c: Settle): Promise<Reviewed> {
+    const event = c.event
+    if ((event.action !== "external_directory" && event.action !== "read") || askedAbout(event).length > 0) return reviewOnce(c)
+    const tree = await treeRoot(event.sessionID)
+    const key = rememberKey(c)
+    const stamp = modeStamp(tree, c.config)
+    const kept = remembered.get(tree)
+    if (kept && kept.stamp !== stamp) remembered.delete(tree)
+    if (kept?.stamp === stamp && kept.keys.has(key)) {
+      const reason = "Auto allowed this before in this session tree."
+      log({ kind: "permission", effect: "allow", reason, rule: "mode:auto", action: event.action, resources: event.resources, sessionID: event.sessionID, agent: c.agent, source: "auto" })
+      deps.note?.(event.sessionID, `Auto allowed ${summary(event, c.raw)} (allowed before in this session tree)`, { source: "molly.permission", kind: "auto", decision: "allow", action: event.action })
+      return { decision: "allow", reason }
+    }
+    const reviewed = await reviewOnce(c)
+    if (reviewed.decision !== "allow") return reviewed
+    // The tree may have left Auto while the reviewer was answering: what it allowed then is not kept.
+    if ((await modeOf(event.sessionID, c.config)) !== "auto" || modeStamp(tree, c.config) !== stamp) return reviewed
+    if ([...remembered.values()].reduce((sum, item) => sum + item.keys.size, 0) >= 2000) remembered.clear()
+    const entry = remembered.get(tree) ?? { stamp, keys: new Set<string>() }
+    entry.keys.add(key)
+    remembered.set(tree, entry)
+    return reviewed
+  }
+
+  /**
+   * What the reviewer allowed in: the request and the context it was judged in. The same folder reached by another shell command, as
+   * a search instead of a read, by `cd`, by another agent, from another directory or with other session folders is a new question.
+   */
+  function rememberKey(c: Settle): string {
+    const event = c.event
+    const metadata = Object.entries(event.metadata ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    return JSON.stringify([
+      event.action,
+      event.resources,
+      metadata,
+      c.verdict?.rule ?? null,
+      c.verdict?.reason ?? null,
+      c.call ? c.raw : null,
+      c.agent ?? null,
+      c.rules.root,
+      [...(c.rules.extraRoots ?? [])].sort(),
+      c.rules.cwd ?? root,
+    ])
+  }
+
+  /**
+   * The root's mode as it is now: its mode file (every mode set rewrites it, so a change since shows as another stamp) and the
+   * default mode a session without one follows. A known limit: a root without a mode file that gets one and loses it again
+   * between two requests ("none", then "none") keeps the same stamp; a session of the tree seen outside Auto still forgets
+   * the tree (`settle`).
+   */
+  function modeStamp(sessionID: string, config: Config): string {
+    const file = sessionModeFile(data, sessionID)
+    if (!file) return `${config.defaultPermissionMode}:none`
+    try {
+      const stat = statSync(file)
+      return `${config.defaultPermissionMode}:${stat.ino}:${stat.mtimeMs}:${stat.size}`
+    } catch {
+      return `${config.defaultPermissionMode}:none`
+    }
+  }
+
   async function reviewOnce(c: Settle): Promise<Reviewed> {
     const { event, config } = c
     const sessionID = event.sessionID
+    const askedParts = askedAbout(event)
+    const askedNote = askedParts.length > 0 ? ` Asked about: ${askedParts.join("; ")}.` : ""
     const record_ = (effect: "allow" | "deny" | "ask", reason: string, source: Decision["source"]) =>
-      log({ kind: "permission", effect, reason, rule: "mode:auto", action: event.action, resources: event.resources, sessionID, agent: c.agent, source })
+      log({ kind: "permission", effect, reason: `${reason}${askedNote}`, rule: "mode:auto", action: event.action, resources: event.resources, sessionID, agent: c.agent, source })
     const asked = (reason: string, source: Decision["source"] = "fallback"): Reviewed => {
       record_("ask", reason, source)
       return { decision: "ask", reason }
@@ -1379,6 +1524,8 @@ export function createEngine(deps: Deps) {
       if (read) resources.push(`reads only: ${read.slice(0, REVIEW_ACTION_LIMIT)}`)
       if (c.call) resources.push(`shell command: ${c.raw.slice(0, REVIEW_ACTION_LIMIT)}`)
     }
+    // A shell line is judged whole, but one part of it raised the question (the agent's rules ask about `git push`, not `bun test`).
+    if (askedParts.length > 0) resources.push(`asked about: ${askedParts.join("; ").slice(0, REVIEW_ACTION_LIMIT)}`)
     const reviewed = await askReviewer(ask, { action: event.action, resources, cwd: c.rules.cwd ?? root, root, rule: c.verdict?.reason }, history)
     const text = summary(event, c.raw)
     if (reviewed.decision === "allow") {

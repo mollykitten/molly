@@ -570,11 +570,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "လက်ရှိအသုံးပြုနေသော အလုပ်နေရာကို ဖျက်၍မရပါ။",
   "settings.workspaces.delete.blocked.linked":
     "ချိတ်ဆက်ထားသော စက်ရှင်များ ကျန်ရှိပါမည်၊ သို့သော် ၎င်းတို့၏ အလုပ်လုပ်လမ်းညွှန်ကို အပြီးအပိုင် ဖယ်ရှားပါမည်။",
-  "settings.workspaces.default.title": "မူရင်း ပတ်ဝန်းကျင်",
-  "settings.workspaces.default.description": "စက်ရှင်အသစ်များ စတင်မည့်နေရာကို ရွေးပါ",
-  "settings.workspaces.default.lastUsed": "ပရောဂျက်အလိုက် နောက်ဆုံးအသုံးပြုထားသည်",
-  "settings.workspaces.default.local": "ပြည်တွင်းလမ်းညွှန်",
-  "settings.workspaces.default.new": "အလုပ်နေရာအသစ်",
   "workspace.onboarding.title": "စက်ရှင်များကို အလုပ်နေရာများဖြင့် သီးခြားထားပါ",
   "workspace.onboarding.description":
     "တစ်ခုစီတွင် ကိုယ်ပိုင် checkout ရှိသောကြောင့် သင့် local repository ကို မည်သည့်အရာမှ မနှောင့်ယှက်ပါ",

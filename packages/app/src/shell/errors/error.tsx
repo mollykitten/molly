@@ -289,7 +289,7 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
       return
     }
 
-    // Molly has no updater and sends no reports to a service, so the page never asks for these.
+    // The Quiet crash page has no update buttons and Molly sends no reports to a service, so the page never asks for these.
     if (effect.type !== "logs.export") return
 
     const attempt = effect.attempt

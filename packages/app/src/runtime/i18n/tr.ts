@@ -656,11 +656,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Etkin çalışma alanı silinemez.",
   "settings.workspaces.delete.blocked.linked":
     "Bağlı oturumlar kalacak ancak çalışma dizinleri kalıcı olarak kaldırılacak.",
-  "settings.workspaces.default.title": "Varsayılan ortam",
-  "settings.workspaces.default.description": "Yeni oturumların nerede başlayacağını seçin",
-  "settings.workspaces.default.lastUsed": "Proje başına son kullanılan",
-  "settings.workspaces.default.local": "Yerel dizin",
-  "settings.workspaces.default.new": "Yeni çalışma alanı",
   "workspace.onboarding.title": "Oturumları çalışma alanlarıyla yalıtın",
   "workspace.onboarding.description":
     "Her oturum kendi çalışma kopyasını kullanır, böylece yerel deponuzdaki çalışmalar birbirini etkilemez",

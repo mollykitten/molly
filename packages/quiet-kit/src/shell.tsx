@@ -1,6 +1,7 @@
 import { Match } from "effect"
-import { createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
+import { children, createEffect, createSignal, For, on, onCleanup, Show, splitProps, type JSX } from "solid-js"
 import { Dynamic, Portal } from "solid-js/web"
+import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { BranchIcon, ChevronDownIcon, ChevronRightIcon } from "./icons"
 import { Button } from "./controls"
 import { Mascot } from "./mascot"
@@ -41,8 +42,13 @@ export type NavItemProps = Quiet & {
   /** What the row opens and closes (the fold button: the sidebar). */
   "aria-controls"?: string
   leading?: JSX.Element
-  /** Marks at the end of the row (a count, a plan, a worktree, a pull request). Not for controls: those go beside the link. */
+  /** Marks at the end of the row (a count, the unread dot). Not for controls: those go beside the link. */
   trailing?: JSX.Element
+  /**
+   * A second line under the title, smaller and muted (a worktree, a plan, a pull request, a project): the title keeps the row's
+   * whole width. The row grows to two lines and its dot and end marks stay with the title.
+   */
+  meta?: JSX.Element
   /**
    * A mark on the leading icon, seen when the sidebar is folded to its strip (the open sidebar says it in `trailing`): `true` is a
    * dot, a number is that count (none at 0).
@@ -75,6 +81,7 @@ export function NavItem(props: NavItemProps) {
     "unread",
     "leading",
     "trailing",
+    "meta",
     "badge",
     "badgeTone",
     "tip",
@@ -86,6 +93,7 @@ export function NavItem(props: NavItemProps) {
   ])
 
   const link = () => (own.as ?? "a") === "a"
+  const meta = children(() => own.meta)
   const badge = () => (own.badge === true ? "dot" : typeof own.badge === "number" && own.badge > 0 ? "count" : undefined)
 
   const row = (
@@ -104,6 +112,7 @@ export function NavItem(props: NavItemProps) {
       data-muted={own.muted ? "" : undefined}
       data-foot={own.foot ? "" : undefined}
       data-unread={own.unread ? "" : undefined}
+      data-meta={meta() ? "" : undefined}
       data-quiet={own.quiet}
       onClick={(event: MouseEvent) => {
         // A `#` anchor only stands for "a row": its click is the action, not a jump to the top of the page.
@@ -121,7 +130,12 @@ export function NavItem(props: NavItemProps) {
           </Show>
         </span>
       </Show>
-      <span class="qk-nav-text">{own.children}</span>
+      <Show when={meta()} fallback={<span class="qk-nav-text">{own.children}</span>}>
+        <span class="qk-nav-body">
+          <span class="qk-nav-text">{own.children}</span>
+          <span class="qk-nav-sub">{meta()}</span>
+        </span>
+      </Show>
       <Show when={own.trailing}>
         <span class="qk-nav-trailing">{own.trailing}</span>
       </Show>
@@ -134,7 +148,7 @@ export function NavItem(props: NavItemProps) {
   return <Tip label={own.tip}>{row}</Tip>
 }
 
-/** A small mark at the end of a row: the sub-session count of a project, "3/6" of a plan, a worktree, a pull request. */
+/** A small mark of a row, at its end or on its second line: "3/6" of a plan, a worktree, a pull request. */
 export function NavMeta(
   props: Quiet & {
     /** An icon before the text (a branch). */
@@ -144,7 +158,7 @@ export function NavMeta(
     title?: string
     /** Quieter: a plan the turn left open. */
     dim?: boolean
-    /** Truncated at a fixed width (a worktree's name). */
+    /** Truncated: at a fixed width at a row's end, at the room left on a second line (a worktree's name). */
     clip?: boolean
     /** Proportional text instead of the mono face. */
     plain?: boolean
@@ -223,11 +237,40 @@ export function SideNav(
      */
     over?: boolean
     onClose?: () => void
+    /** `app` only: the open sidebar's width (px), in place of the artboard's. */
+    navWidth?: number
+    /**
+     * `app` only: the handle on the open sidebar's edge. A drag reports each width (`onResize`) and its end (`onResizeEnd`); the
+     * arrow keys step it (Shift: a larger step), Home and End go to `min` and `max`; a double click goes back to the default.
+     */
+    resize?: {
+      label: string
+      min: number
+      max: number
+      onResize: (width: number) => void
+      onResizeEnd: () => void
+      onReset: () => void
+    }
     id?: string
     class?: string
     children: JSX.Element
   },
 ) {
+  // Set by the handle while a drag is under way, or for the frames that draw a step from the keyboard: the width follows the
+  // pointer, or jumps, instead of easing after it.
+  const [resizing, setResizing] = createSignal<"drag" | "key">()
+  let stepFrame = 0
+
+  // Two frames: the first one's style pass still has to see the new width with the easing off.
+  const step = () => {
+    setResizing("key")
+    cancelAnimationFrame(stepFrame)
+    stepFrame = requestAnimationFrame(() => {
+      stepFrame = requestAnimationFrame(() => setResizing((current) => (current === "key" ? undefined : current)))
+    })
+  }
+
+  onCleanup(() => cancelAnimationFrame(stepFrame))
   let slot: HTMLDivElement | undefined
   let nav: HTMLElement | undefined
   let opener: Element | null = null
@@ -313,10 +356,93 @@ export function SideNav(
         data-folded={props.folded ? "" : undefined}
         data-over={lying() ? "" : undefined}
         data-still={props.still ? "" : undefined}
+        data-resizing={resizing() ? "" : undefined}
+        style={props.navWidth === undefined ? undefined : { "--qk-nav-width-session": `${props.navWidth}px` }}
       >
         {element()}
+        {/* Only the open sidebar: the strip keeps its width, and the sidebar laid over the page is there for a moment. */}
+        <Show when={!props.folded && props.resize}>
+          {(resize) => (
+            <NavResize
+              {...resize()}
+              width={props.navWidth ?? resize().min}
+              onStep={step}
+              onDraggingChange={(dragging) => {
+                setResizing(dragging ? "drag" : undefined)
+                if (!dragging) resize().onResizeEnd()
+              }}
+            />
+          )}
+        </Show>
       </div>
     </Show>
+  )
+}
+
+/** How far an arrow key moves the sidebar's edge (px), and with Shift. */
+const NAV_STEP = 8
+
+const NAV_STEP_LARGE = 32
+
+/** The open sidebar's edge: dragged, or focused and moved with the arrow keys, as a vertical separator with a value. */
+function NavResize(props: {
+  label: string
+  width: number
+  min: number
+  max: number
+  onResize: (width: number) => void
+  onResizeEnd: () => void
+  onReset: () => void
+  /** Before a step from the keyboard: the sidebar takes it at once. */
+  onStep: () => void
+  onDraggingChange: (dragging: boolean) => void
+}) {
+  const clamp = (width: number) => Math.min(props.max, Math.max(props.min, width))
+
+  const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
+    const step = event.shiftKey ? NAV_STEP_LARGE : NAV_STEP
+    // The sidebar is at the inline start: in a right-to-left layout its edge grows to the left.
+    const grow = getComputedStyle(event.currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight"
+    const shrink = grow === "ArrowRight" ? "ArrowLeft" : "ArrowRight"
+    const next =
+      event.key === grow
+        ? clamp(props.width + step)
+        : event.key === shrink
+          ? clamp(props.width - step)
+          : event.key === "Home"
+            ? props.min
+            : event.key === "End"
+              ? props.max
+              : undefined
+
+    if (next === undefined) return
+    event.preventDefault()
+    if (next === props.width) return
+    props.onStep()
+    props.onResize(next)
+    props.onResizeEnd()
+  }
+
+  return (
+    <ResizeHandle
+      class="qk-nav-resize"
+      direction="horizontal"
+      edge="end"
+      size={props.width}
+      min={props.min}
+      max={props.max}
+      onResize={props.onResize}
+      onDraggingChange={props.onDraggingChange}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={props.label}
+      aria-valuenow={props.width}
+      aria-valuemin={props.min}
+      aria-valuemax={props.max}
+      onKeyDown={onKeyDown}
+      onDblClick={() => props.onReset()}
+    />
   )
 }
 
@@ -424,6 +550,8 @@ export function TreeLeaf(
     href?: string
     leading?: JSX.Element
     trailing?: JSX.Element
+    /** The second line under the title (a worktree, a plan). */
+    meta?: JSX.Element
     /** A button beside the link (the pull request), not inside it. */
     action?: JSX.Element
     onClick?: (event: MouseEvent) => void
@@ -438,6 +566,7 @@ export function TreeLeaf(
         href={props.href}
         leading={props.leading}
         trailing={props.trailing}
+        meta={props.meta}
         onClick={props.onClick}
         quiet={props.quiet}
       >

@@ -36,6 +36,12 @@ const setup: Plugin.MainSetup = async (ctx) => {
     initial: false,
   })
 
+  // On by default: check for updates on launch and every six hours.
+  const autoCheck = ctx.storage.store("autoCheck", {
+    schema: Schema.Boolean,
+    initial: true,
+  })
+
   const publishPreferences = { changed: () => {} }
 
   // electron-updater loads only in packaged builds with a feed, after the first window is up.
@@ -57,9 +63,14 @@ const setup: Plugin.MainSetup = async (ctx) => {
 
   const preferences = ctx.provide(UpdaterPreferences, {
     state: () => ({
+      autoCheck: autoCheck.value,
       installOnQuit: installOnQuit.value,
       pendingQuitInstall: platform?.isPendingQuitInstall() ?? false,
     }),
+    setAutoCheck: (value) => {
+      autoCheck.set(value)
+      preferences.changed()
+    },
     setInstallOnQuit: (value) => {
       installOnQuit.set(value)
       platform?.setInstallOnQuit(value)
@@ -69,10 +80,31 @@ const setup: Plugin.MainSetup = async (ctx) => {
 
   publishPreferences.changed = () => preferences.changed()
 
+  // The feed's release notes for each version found this session, shown in the update-ready dialog.
+  const releaseNotes = new Map<string, string>()
+  // The versions whose update-ready dialog showed this session: an automatic check asks once per version, so "Later"
+  // holds until the next launch. A check from the menu always asks.
+  const prompted = new Set<string>()
+  // The versions whose update-ready dialog is open now: a check from the menu meanwhile does not open a second one.
+  const asking = new Set<string>()
+
+  // Until promptRestart exists below, a launch check that is already ready leaves its version here to ask about.
+  const waiting = new Set<string>()
+  const autoReady = { prompt: (version: string) => void waiting.add(version) }
+
   const updater = await runPromise(
     make({
       currentVersion: build.version,
-      platform,
+      platform: platform && {
+        ...platform,
+        checkForUpdate: platform.checkForUpdate.pipe(
+          Effect.tap((target) =>
+            Effect.sync(() => {
+              if (target?.mode === "restart" && target.releaseNotes) releaseNotes.set(target.version, target.releaseNotes)
+            }),
+          ),
+        ),
+      },
       // The updater stays active through the handoff, so a failed install returns to a state the user can retry.
       restart: (handoff) =>
         Effect.tryPromise({
@@ -85,6 +117,10 @@ const setup: Plugin.MainSetup = async (ctx) => {
         clear: Effect.sync(() => ready.set(null)),
       },
       changed: () => publish.changed(),
+      autoCheck: () => autoCheck.value,
+      autoChecked: (state) => {
+        if (state.status === "ready" && !prompted.has(state.version)) autoReady.prompt(state.version)
+      },
     }).pipe(Scope.provide(scope)),
   )
 
@@ -123,18 +159,27 @@ const setup: Plugin.MainSetup = async (ctx) => {
       return
     }
 
-    if (state.status !== "ready") return
+    if (state.status === "ready") yield* promptRestart(state.version)
+  })
+
+  // Offers the restart into a downloaded update, with the feed's notes when it had any.
+  const promptRestart = Effect.fn("Updater.promptRestart")(function* (version: string) {
+    if (asking.has(version)) return
+    prompted.add(version)
+    asking.add(version)
+    const notes = releaseNotes.get(version)
 
     const response = yield* promise(() =>
       dialog.showMessageBox({
         type: "info",
-        message: ctx.t("dialog.ready.message", { version: state.version }),
+        message: ctx.t("dialog.ready.message", { version }),
         title: ctx.t("dialog.ready.title"),
+        detail: notes ? `${ctx.t("dialog.ready.notes")}\n${notes}` : undefined,
         buttons: [ctx.t("dialog.restart"), ctx.t("dialog.later")],
         defaultId: 0,
         cancelId: 1,
       }),
-    )
+    ).pipe(Effect.ensuring(Effect.sync(() => asking.delete(version))))
 
     // A failed install returns the updater to ready, so the user can retry from the menu.
     if (response.response === 0)
@@ -142,6 +187,13 @@ const setup: Plugin.MainSetup = async (ctx) => {
         Effect.catch((error) => Effect.logWarning("update install failed", { message: error.message })),
       )
   })
+
+  autoReady.prompt = (version) => {
+    prompted.add(version)
+    runFork(promptRestart(version))
+  }
+
+  waiting.forEach((version) => autoReady.prompt(version))
 
   ctx.add(
     MenubarItem,

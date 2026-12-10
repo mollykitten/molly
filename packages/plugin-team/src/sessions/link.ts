@@ -11,16 +11,8 @@ export * as SubsessionLink from "./link.js"
 
 export const KEY = "molly.subsession"
 
-/** Metadata the window sets on a session started in a saved environment: `{ id, name }`. Display only. */
-export const ENVIRONMENT_KEY = "molly.environment"
 /** Metadata of the worktrees a session made, `[{ directory, branch }]`: the archive dialog offers to remove these. */
 export const WORKTREES_KEY = "molly.worktrees"
-
-/** The name of the environment a session was started in, from its metadata value; nothing when it has none. */
-export function environmentName(value: unknown): string | undefined {
-  const name = isRecord(value) ? value.name : undefined
-  return typeof name === "string" && name !== "" ? name.slice(0, 80) : undefined
-}
 
 export type Initiation = "user_asked" | "offer" | "own_initiative"
 export type Context = "fresh" | "fork"
@@ -30,7 +22,7 @@ export interface Pr {
   readonly number: number
 }
 
-/** One folder of the parent's environment as the sub-session has it. */
+/** One folder of the parent's as the sub-session has it. */
 export interface EnvironmentFolder {
   /** The parent's folder it stands for. */
   readonly origin: string
@@ -41,11 +33,11 @@ export interface EnvironmentFolder {
 }
 
 /**
- * What the sub-session took from the parent's environment, for the window to show. Display only: what the session may
+ * What the sub-session took from the parent's folders, for the window to show. Display only: what the session may
  * write is the binding the server keeps, never this, and a session can rewrite its own metadata.
  */
 export interface Environment {
-  /** The environment's name, when the parent was started in a saved one. */
+  /** The name of the saved environment the parent was started in; only on links recorded before project settings. */
   readonly name?: string
   readonly folders: ReadonlyArray<EnvironmentFolder>
   /** Folders of the parent the sub-session did not get, and why. */

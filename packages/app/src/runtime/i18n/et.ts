@@ -529,11 +529,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "Aktiivset tööruumi ei saa kustutada.",
   "settings.workspaces.delete.blocked.linked":
     "Lingitud seansid säilivad, kuid nende töökataloog eemaldatakse jäädavalt.",
-  "settings.workspaces.default.title": "Vaikekeskkond",
-  "settings.workspaces.default.description": "Vali, kus uued seansid algavad",
-  "settings.workspaces.default.lastUsed": "Viimati kasutatud projekti kohta",
-  "settings.workspaces.default.local": "Kohalik kataloog",
-  "settings.workspaces.default.new": "Uus tööruum",
   "workspace.onboarding.title": "Eralda seansid tööruumidega",
   "workspace.onboarding.description": "Igal seansil on oma väljavõte, nii et miski ei sega kohalikku hoidlat",
   "session.summary.basedOn": "Põhineb harul {{branch}}",

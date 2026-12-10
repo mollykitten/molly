@@ -3,15 +3,18 @@
 # stapled, or, with --unsigned, as the plain build. The GitHub workflow .github/workflows/molly-release.yml calls this
 # same script, so a run on your Mac and a run in Actions do the same thing. Setup and background: docs/molly/release.md.
 #
-#   script/molly-release.sh [build|package|all] --version <x.y.z> [options]
+#   script/molly-release.sh [build|package|feed|all] --version <x.y.z> [options]
 #
 #   build     CLI, desktop app and its unsigned .app tarball (dist/desktop/opencode-desktop-mac-<arch>.app.tar)
-#   package   sign, make the DMG, notarize, staple, check. Needs the tarball from `build`
-#   all       both (default)
+#   package   sign, make the DMG and the update zip with latest-mac.yml, notarize, staple, check. Needs the tarball
+#   feed      the zip's .blockmap for delta updates. Runs repository code (app-builder-lib), so it comes after signing
+#   all       all three (default)
 #
 #   --version <v>    the version of the build and the DMG (required), for example 0.1.0 or 0.2.0-rc.1
-#   --out <dir>      where the DMG, its .sha256 and summary.md go. Default: dist/molly-release/<version>
-#   --unsigned       do not sign or notarize; the DMG is named Molly-<v>-<arch>-unsigned.dmg
+#   --out <dir>      where the DMG, its .sha256, the update zip, its .blockmap, latest-mac.yml and summary.md go.
+#                    Default: dist/molly-release/<version>
+#   --unsigned       do not sign or notarize; the DMG is named Molly-<v>-<arch>-unsigned.dmg, the zip
+#                    Molly-<v>-<arch>-unsigned-mac.zip
 #   --skip-install   do not run `bun install` (Actions has done it)
 #   --launch-check   start the packaged app once in a throwaway home and wait for its service (see below)
 #
@@ -47,7 +50,7 @@ skip_install=0
 launch_check=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    build | package | all) stage="$1" ;;
+    build | package | feed | all) stage="$1" ;;
     --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift ;;
     --out) [ $# -ge 2 ] || die "--out needs a value"; out="$2"; shift ;;
     --unsigned) signed=0 ;;
@@ -65,7 +68,10 @@ case "$(uname -m)" in
   x86_64) arch=x64 ;;
   *) die "unsupported CPU: $(uname -m)" ;;
 esac
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$ ]] || die "--version must look like 0.1.0 or 0.2.0-rc.1, got '$version'"
+# No build metadata (+...): semver ignores it when electron-updater compares versions, so 0.4.0+2 would never update
+# 0.4.0, and the + would end up in the file names and download URLs of the update feed.
+[[ "$version" != *+* ]] || die "--version must not carry build metadata (+...): electron-updater ignores it when comparing versions and it would end up in the file names; got '$version'"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || die "--version must look like 0.1.0 or 0.2.0-rc.1, got '$version'"
 [ -n "$out" ] || out="$root/dist/molly-release/$version"
 mkdir -p "$out"
 out="$(cd "$out" && pwd -P)"
@@ -73,6 +79,9 @@ out="$(cd "$out" && pwd -P)"
 suffix=""
 [ "$signed" = 1 ] || suffix="-unsigned"
 dmg="$out/Molly-$version-$arch$suffix.dmg"
+# The update zip electron-updater downloads. Its name carries the version: the updater finds the previous release's
+# .blockmap by replacing the new version with the running one in the zip's URL.
+zip="$out/Molly-$version-$arch$suffix-mac.zip"
 tarball="$root/dist/desktop/opencode-desktop-mac-$arch.app.tar"
 work="$out/work"
 bundle_id="software.kitten.molly"
@@ -214,19 +223,24 @@ with_mounted_dmg() {
   return "$status"
 }
 
-# Gate: the app in the DMG is Molly of the requested version and carries its license files. Signed builds also carry
-# their own ticket and pass Gatekeeper.
-check_app_in_dmg() {
-  local app="$1" id ver
-  [ -d "$app" ] || die "no Molly.app in $dmg"
+# Gate: the app (in the DMG or in the update zip) is Molly of the requested version, updates from Molly's GitHub
+# releases and carries its license files. Signed builds also carry their own ticket and pass Gatekeeper.
+check_app() {
+  local app="$1" id ver feed line
+  [ -d "$app" ] || die "no Molly.app at $app"
   id="$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")"
   ver="$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")"
   [ "$id" = "$bundle_id" ] || die "bundle id is $id, expected $bundle_id"
   [ "$ver" = "$version" ] || die "bundle version is $ver, expected $version"
-  [ ! -e "$app/Contents/Resources/app-update.yml" ] || die "app-update.yml is in the app; Molly has no update feed"
+  # Gate: electron-updater turns itself on only when this file is there, and it must name Molly's own releases.
+  feed="$app/Contents/Resources/app-update.yml"
+  [ -f "$feed" ] || die "no app-update.yml in the app; it could not update itself"
+  for line in "provider: github" "owner: mollykitten" "repo: molly"; do
+    grep -qx "$line" "$feed" || die "app-update.yml lacks '$line'"
+  done
   # Gate: the license files MIT and the bundled projects require are in the app and not empty.
   "$res/check-licenses.sh" "$app/Contents/Resources/licenses" || die "the license files are missing or empty in the app (see docs/molly/release.md)"
-  log "the app in the DMG is $id $ver"
+  log "the app at $app is $id $ver"
   codesign --verify --deep --strict "$app" || die "the app's signature is broken after packing"
   [ "$signed" = 0 ] || { verify_signed_app "$app"; xcrun stapler validate "$app"; spctl --assess --type execute --verbose=2 "$app"; }
 }
@@ -284,6 +298,11 @@ package() {
     xcrun stapler validate "$app"
   fi
 
+  # The update zip holds the stapled app, the same one the DMG gets. --sequesterRsrc keeps extended attributes out of
+  # the archive's file data, as electron-builder's zip target does, so Squirrel.Mac unpacks a valid signature.
+  ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
+  "$res/latest-mac.sh" "$zip" "$version" "$root/docs/molly/notes/$version.md"
+
   make_dmg "$app"
 
   if [ "$signed" = 1 ]; then
@@ -295,12 +314,16 @@ package() {
     spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
   fi
 
-  with_mounted_dmg check_app_in_dmg
+  with_mounted_dmg check_app
+  # Gate: the app in the update zip unpacks whole, with its signature and ticket, as the updater will unpack it.
+  mkdir -p "$work/zip-check"
+  ditto -x -k "$zip" "$work/zip-check"
+  check_app "$work/zip-check/Molly.app"
   [ "$launch_check" = 0 ] || with_mounted_dmg launch_app_check
 
   # The hash comes last: stapling changes the file.
   (cd "$out" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
-  chmod 644 "$dmg" "$dmg.sha256"
+  chmod 644 "$dmg" "$dmg.sha256" "$zip" "$out/latest-mac.yml"
   summarize
   rm -rf "$work"
 }
@@ -323,6 +346,7 @@ summarize() {
     echo "- State: $state"
     echo "- File: \`$name\` ($size)"
     echo "- SHA-256: \`$sha\`"
+    echo "- Update: \`$(basename "$zip")\` ($(du -h "$zip" | cut -f 1)), its \`.blockmap\` and \`latest-mac.yml\`"
     echo "- Bundle id: \`$bundle_id\`"
   } > "$out/summary.md"
   cat "$out/summary.md" >&2
@@ -332,8 +356,20 @@ summarize() {
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
 }
 
+# ---------------------------------------------------------------------------------------------------------------------
+# feed
+
+# The zip's block map, from latest-mac.yml and the zip package wrote. A separate stage because it runs app-builder-lib
+# from node_modules: in Actions it runs after the signing keychain is gone.
+feed() {
+  [ -f "$out/latest-mac.yml" ] || die "no $out/latest-mac.yml; run the package stage first"
+  bun "$res/blockmap.ts" "$out"
+  chmod 644 "$out"/*-mac.zip.blockmap
+}
+
 case "$stage" in
   build) build ;;
   package) package ;;
-  all) build && package ;;
+  feed) feed ;;
+  all) build && package && feed ;;
 esac

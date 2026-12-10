@@ -45,5 +45,19 @@ export function harden(input: {
   }
 }
 
+/**
+ * Programs a read-only role runs whose flags can run another program (`rg --pre`, `find -exec`, `git --output` writes).
+ * The role's deny rules see the words as written, so an argument that only becomes a word when the shell runs it
+ * (`rg y "$x"`, `find . {-delete,}`, `rg x *` next to a file named `--pre=sh`) is refused for them outright.
+ */
+const EXPANSION_GUARDED = new Set(["rg", "find", "git"])
+
+export const EXPANSION_REFUSAL =
+  "A read-only role cannot pass an expansion to rg, find or git: it could turn into a flag that runs a program. Quote a glob ('*.ts') or write the argument out."
+
+/** Whether a shell request's `metadata.expands` (the commands with an expanding argument) names a guarded program. */
+export const expandsGuarded = (metadata: Record<string, unknown> | undefined) =>
+  Array.isArray(metadata?.expands) && metadata.expands.some((name) => EXPANSION_GUARDED.has(name))
+
 /** A session's inherited rules, cut down for a read-only role: only denies stay, because an allow or an ask could reopen what it denies. */
 export const inherited = (rules: readonly Rule[]) => rules.filter((rule) => rule.effect === "deny")

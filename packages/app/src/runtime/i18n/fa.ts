@@ -573,11 +573,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "فضای کاری فعال را نمی‌توان حذف کرد.",
   "settings.workspaces.delete.blocked.linked":
     "جلسه‌های پیوندشده باقی می‌مانند، اما پوشه کاری آن‌ها برای همیشه حذف می‌شود.",
-  "settings.workspaces.default.title": "محیط پیش‌فرض",
-  "settings.workspaces.default.description": "محل شروع جلسه‌های جدید را انتخاب کنید",
-  "settings.workspaces.default.lastUsed": "آخرین مورد استفاده در هر پروژه",
-  "settings.workspaces.default.local": "پوشه محلی",
-  "settings.workspaces.default.new": "فضای کاری جدید",
   "workspace.onboarding.title": "جداسازی جلسه‌ها با فضاهای کاری",
   "workspace.onboarding.description": "هر جلسه نسخه کاری خودش را دارد، بنابراین چیزی با مخزن محلی شما تداخل نمی‌کند",
   "session.summary.basedOn": "بر پایه \u2068{{branch}}\u2069",

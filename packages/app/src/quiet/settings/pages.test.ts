@@ -9,7 +9,7 @@ describe("quietSettingsPage", () => {
 
   // Settings never shows anything upstream drew: a link to a page that is gone ends on a Quiet page.
   test("a link to a page that is gone ends on a Quiet page", () => {
-    const gone = ["general", "notifications", "projects", "workspaces", "servers", "experimental"]
+    const gone = ["general", "notifications", "environments", "workspaces", "servers", "experimental"]
 
     gone.forEach((tab) => expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView(`?tab=${tab}`))))
     expect(QUIET_SETTINGS_TABS).toContain(quietSettingsPage(parseSettingsView("?server=local&project=%2Fwork")))
@@ -32,7 +32,7 @@ describe("quietSettingsNav", () => {
     const labels = items.map((item) => item.label)
 
     expect(labels).not.toContain("More settings")
-    expect(items.map((item) => item.key)).toEqual(["appearance", "models", "usage", "environments", "providers", "forges", "extensions", "shortcuts", "safety", "bench", "bench", "about", "back"])
+    expect(items.map((item) => item.key)).toEqual(["appearance", "models", "usage", "projects", "providers", "forges", "extensions", "shortcuts", "safety", "bench", "bench", "about", "back"])
   })
 
   test("puts Bench under Developer and ends with the way back", () => {

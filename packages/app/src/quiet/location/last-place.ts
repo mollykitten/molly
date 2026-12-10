@@ -1,8 +1,10 @@
+import { Option, Schema } from "effect"
 import { sameDirectory } from "@opencode/util/path"
 
-// The place the last draft was in: its server and folder, the worktree or folder it ran in, and the saved environment it
-// started in. `/` and New session open the next draft there, the way they used to open the last project. Kept in this
-// window's storage: it is a convenience, and a place that is gone falls back to the last project.
+// The place the last draft was in: its server, project and folder, and the worktree or folder it ran in. `/` and New
+// session open the next draft there, the way they used to open the last project. Kept in this window's storage: it is a
+// convenience, and a place that is gone falls back to the last project. A place written before projects had settings may
+// still name an `environment`; it is ignored.
 
 export type LastPlace = {
   server: string
@@ -10,8 +12,8 @@ export type LastPlace = {
   directory: string
   /** The worktree or folder the session runs in when it is not the checkout itself. */
   worktree?: string
-  /** The saved environment, by id. */
-  environment?: string
+  /** The project the folder is in, when the server had told it. */
+  projectID?: string
 }
 
 const KEY = "molly.place.last"
@@ -26,20 +28,25 @@ const storage = (): Storage | undefined => {
   }
 }
 
-const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined)
+const Text = Schema.String.check(Schema.isNonEmpty())
+
+// The stored place as written; a field of another type (or an old `environment`) is dropped, not an error.
+const decodeStored = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ server: Text, directory: Text, worktree: Schema.optionalKey(Schema.Unknown), projectID: Schema.optionalKey(Schema.Unknown) }),
+  ),
+)
+
+const decodeText = Schema.decodeUnknownOption(Text)
+
+const text = (value: Parameters<typeof decodeText>[0]) => Option.getOrUndefined(decodeText(value))
 
 export function readLastPlace(from: Storage | undefined = storage()): LastPlace | undefined {
   try {
-    const raw: unknown = JSON.parse(from?.getItem(KEY) ?? "null")
-
-    if (!raw || typeof raw !== "object") return undefined
-    const record = raw as Record<string, unknown>
-    const server = text(record.server)
-    const directory = text(record.directory)
-
-    if (!server || !directory) return undefined
-
-    return { server, directory, worktree: text(record.worktree), environment: text(record.environment) }
+    return Option.match(decodeStored(from?.getItem(KEY) ?? "null"), {
+      onNone: () => undefined,
+      onSome: (stored) => ({ server: stored.server, directory: stored.directory, worktree: text(stored.worktree), projectID: text(stored.projectID) }),
+    })
   } catch {
     return undefined
   }
@@ -51,6 +58,44 @@ export function writeLastPlace(place: LastPlace, to: Storage | undefined = stora
   } catch {
     // Not kept; the next draft opens in the last project as before.
   }
+}
+
+/** Where a new session starts: the last place a draft was in, or the Default Project the first launch made. */
+export type StartFrom = "last" | "default"
+
+const START_KEY = "molly.place.start"
+
+/** The choice of Settings → Projects; anything but "default" is the last place. */
+export function readStartFrom(from: Storage | undefined = storage()): StartFrom {
+  try {
+    return from?.getItem(START_KEY) === "default" ? "default" : "last"
+  } catch {
+    return "last"
+  }
+}
+
+export function writeStartFrom(value: StartFrom, to: Storage | undefined = storage()) {
+  try {
+    to?.setItem(START_KEY, value)
+  } catch {
+    // Not kept; new sessions start in the last place.
+  }
+}
+
+/**
+ * The place a new draft starts from: the Default Project when that is the choice and its folder is there as a project the
+ * server knows, else the last place. A Default Project that is gone (or a window without the desktop app) is no error.
+ */
+export function startPlace(input: {
+  from: StartFrom
+  last?: LastPlace
+  /** The Default Project on the local server; absent where there is none. */
+  defaultProject?: LastPlace
+  known: (server: string, directory: string) => boolean
+}): LastPlace | undefined {
+  const chosen = input.from === "default" ? input.defaultProject : undefined
+
+  return chosen && input.known(chosen.server, chosen.directory) ? chosen : input.last
 }
 
 /** The worktree a draft keeps: a folder of its own, never "main" or a worktree still to be made. */
@@ -68,8 +113,8 @@ export const startedLocally = (selection: string, root: string, worktrees: reado
   (selection !== "create" && !worktrees.some((item) => sameDirectory(item, selection)))
 
 /**
- * Where the next draft opens. A project asked for by name wins, and takes the last place's worktree and environment only
- * when it is the same folder; without one the last place is used while its server and project are still there.
+ * Where the next draft opens. A project asked for by name wins, and takes the last place's worktree only when it is the
+ * same folder; without one the last place is used while its server and project are still there.
  */
 export function nextDraftPlace(input: {
   /** The project the caller asked for (`server` and checkout), if any. */
@@ -136,8 +181,7 @@ const fallbacks = new Map<string, LastPlace>()
 const samePlace = (a: LastPlace, b: LastPlace) =>
   a.server === b.server &&
   sameDirectory(a.directory, b.directory) &&
-  (a.worktree ?? "") === (b.worktree ?? "") &&
-  (a.environment ?? "local") === (b.environment ?? "local")
+  (a.worktree ?? "") === (b.worktree ?? "")
 
 export function markFallbackDraft(draftID: string, place: LastPlace) {
   fallbacks.set(draftID, place)

@@ -576,11 +576,6 @@ export const dict = {
   "settings.workspaces.delete.blocked.active": "فعال ورک اسپیس حذف نہیں کی جا سکتی۔",
   "settings.workspaces.delete.blocked.linked":
     "منسلک سیشنز موجود رہیں گے، لیکن ان کی ورکنگ ڈائریکٹری مستقل طور پر ہٹا دی جائے گی۔",
-  "settings.workspaces.default.title": "ڈیفالٹ ماحول",
-  "settings.workspaces.default.description": "منتخب کریں کہ نئے سیشن کہاں شروع ہوں",
-  "settings.workspaces.default.lastUsed": "ہر پروجیکٹ میں آخری استعمال شدہ",
-  "settings.workspaces.default.local": "مقامی ڈائریکٹری",
-  "settings.workspaces.default.new": "نئی ورک اسپیس",
   "workspace.onboarding.title": "ورک اسپیسز کے ذریعے سیشنز الگ رکھیں",
   "workspace.onboarding.description":
     "ہر ایک کو اپنا چیک آؤٹ ملتا ہے، اس لیے آپ کی مقامی ریپوزٹری میں کوئی مداخلت نہیں ہوتی",

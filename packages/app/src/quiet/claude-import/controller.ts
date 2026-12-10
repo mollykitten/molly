@@ -1,5 +1,5 @@
 import { createSignal, onCleanup } from "solid-js"
-import type { Preset } from "../environments/client"
+import type { Preset } from "../projects/client"
 import type { Action, Item } from "./client"
 import { importDriver, presetsDriver, type ClaudeImportDeps } from "./driver"
 import { CLOSED, type Phase } from "./machine"
