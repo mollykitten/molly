@@ -1,7 +1,7 @@
 import { createMemo, createSignal, Match, on, onCleanup, Switch, untrack } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import type { FileSearchHandle } from "@opencode/session-ui/file"
+import { sessionOwnsFind, type FileSearchHandle } from "@opencode/session-ui/file"
 import { useFileComponent } from "@opencode/ui/context/file"
 import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
 import { createLineCommentControllerV2 } from "@opencode/session-ui/v2/line-comment-annotations-v2"
@@ -435,7 +435,8 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
 
   const previewFind = createPreviewFind({ root: () => state.root, active })
 
-  // Mod+F finds in the shown file, or in its preview.
+  // Mod+F finds in the shown file, or in its preview, unless the focus is somewhere in the window outside the side and bottom
+  // panels (the conversation, its composer, the sidebar, the top bar): the key is then the session's find.
   makeEventListener(
     window,
     "keydown",
@@ -445,6 +446,8 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
 
       if (event.key.toLowerCase() !== "f") return
+
+      if (sessionOwnsFind(event.target)) return
 
       event.preventDefault()
       event.stopPropagation()

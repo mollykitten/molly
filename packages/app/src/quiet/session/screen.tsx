@@ -33,6 +33,8 @@ import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody, selectedQuote, type QuietQuote } from "./body"
+import { createSessionFind, inFindScope } from "./find"
+import { QuietFindBar } from "./find-bar"
 import { useCommand } from "@/shell/commands/command"
 import "./real.css"
 import type { QuietBlock } from "./model"
@@ -569,6 +571,16 @@ export function QuietSessionPanel(props: {
     onInspector: props.toggleSide,
   }))
 
+  // Find in the session: the text on screen, marked, with the history loaded for it. The bar sits over the conversation.
+  const find = createSessionFind({
+    id: sessionID,
+    more: (id) => data.session.message.more(id),
+    loadAll: async (id, signal) => {
+      await data.session.message.loadMore(id, { all: true, signal })
+    },
+    fallback: (page) => page?.querySelector<HTMLElement>('[data-component="composer-editor"]'),
+  })
+
   // Follow the conversation while the reader is at its end. A reply's markdown renders after the turns change and grows as
   // it does (a code block, a table), so this watches the column's size, which every change to the conversation moves, and
   // not the turns. While the reader is at the end the end stays in view; once they scroll up, nothing pulls them back. The
@@ -586,7 +598,11 @@ export function QuietSessionPanel(props: {
 
     element.addEventListener("scroll", track, { passive: true })
     observer.observe(column)
+    // A jump to a match is the reader leaving the end: what the column grows by before the scroll event says so must not pull it back.
+    const unjump = find.onJump(() => (following = false))
+
     onCleanup(() => {
+      unjump()
       element.removeEventListener("scroll", track)
       observer.disconnect()
     })
@@ -615,6 +631,22 @@ export function QuietSessionPanel(props: {
     },
   ])
 
+  // The key that opens the find, from anywhere in the conversation or its composer (a text field too); in a side panel, the
+  // terminal or the browser it is theirs. Pressed again, it selects the query.
+  command.register("quiet-find", () => [
+    {
+      id: "session.find",
+      title: language.t("command.session.find"),
+      category: language.t("command.category.session"),
+      section: "session",
+      keybind: "mod+f",
+      editable: true,
+      disabled: !props.ready(),
+      when: (event) => inFindScope(event.target),
+      onSelect: () => find.show(),
+    },
+  ])
+
   const quote = (): QuietQuote | undefined =>
     props.quote && { ...props.quote, shortcut: () => command.keybind("session.quote.selection") }
 
@@ -626,7 +658,15 @@ export function QuietSessionPanel(props: {
         working={session.data.working()}
         composer={props.composer}
         quote={quote()}
-        scrollRef={follow}
+        scrollRef={(element) => {
+          follow(element)
+          find.attach(element)
+        }}
+        find={
+          <Show when={find.open()}>
+            <QuietFindBar find={find} />
+          </Show>
+        }
       />
     </Show>
   )

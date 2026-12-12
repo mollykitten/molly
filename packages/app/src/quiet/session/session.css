@@ -35,6 +35,22 @@
   user-select: text;
 }
 
+/* The find bar floats at the page's top end, over the text (the kit's `FindBar`). */
+.q-root .q-page {
+  position: relative;
+}
+
+/* What the find marks in the text (`find.ts`: the Highlights API). One rule on the scroller: Chromium inherits highlight styles
+ * down to the text, so no rule has to match every element of a long conversation. The current match is solid, the rest a tint. */
+.q-root .q-scroll::highlight(quiet-find) {
+  background-color: var(--qk-find-match);
+}
+
+.q-root .q-scroll::highlight(quiet-find-current) {
+  background-color: var(--qk-find-current);
+  color: var(--qk-find-current-text);
+}
+
 .q-p {
   margin: 0;
   white-space: pre-line;

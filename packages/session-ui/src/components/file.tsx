@@ -93,6 +93,8 @@ type SharedProps<T> = {
   search?: FileSearchControl
 }
 
+export { sessionOwnsFind } from "../pierre/file-find"
+
 export type FileSearchHandle = {
   focus: () => void
 }

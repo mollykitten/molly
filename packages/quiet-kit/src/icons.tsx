@@ -72,6 +72,8 @@ export const CircleDotIcon = (props: Props) =>
 
 export const ChevronDownIcon = (props: Props) => svg(props, 2, <path d="M6 9l6 6 6-6" />)
 
+export const ChevronUpIcon = (props: Props) => svg(props, 2, <path d="M6 15l6-6 6 6" />)
+
 export const ChevronRightIcon = (props: Props) => svg(props, 2, <path d="M9 6l6 6-6 6" />)
 
 /** Two commits and a branch off the first: the sign of the sub-sessions a session started. */

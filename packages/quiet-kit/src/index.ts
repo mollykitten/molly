@@ -43,6 +43,8 @@ export * from "./shell"
 
 export * from "./transcript"
 
+export { FindBar } from "./find"
+
 // --- the live turn ---
 export { Disclosure } from "./disclosure"
 export {

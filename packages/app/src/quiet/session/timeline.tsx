@@ -151,6 +151,7 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
   return (
     <Bubble
       quiet="userBubble"
+      turnId={props.turn.id}
       label={language.t("quiet.message.yours")}
       via={props.turn.via}
       viaQuiet="userBubbleVia"
@@ -321,6 +322,7 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
   return (
     <Reply
       quiet="assistant"
+      turnId={props.turn.id}
       actionsQuiet="replyActions"
       statsQuiet="replyStats"
       pinned={props.last}

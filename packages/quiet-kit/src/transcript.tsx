@@ -457,12 +457,15 @@ export function Bubble(props: {
   actions?: JSX.Element
   actionsQuiet?: string
   label?: string
+  /** The id of the turn it draws: what the conversation's find keeps a match by. */
+  turnId?: string
   onCopy?: () => void
 }) {
   const bubble = () => (
     <div
       class="qk-bubble"
       data-quiet={props.quiet}
+      data-turn-id={props.turnId}
       role={props.label ? "article" : undefined}
       aria-label={props.label}
       data-qk-message={props.label ? "" : undefined}
@@ -507,6 +510,8 @@ export function Reply(props: {
   pinned?: boolean
   held?: boolean
   label?: string
+  /** The id of the turn it draws: what the conversation's find keeps a match by. */
+  turnId?: string
   onCopy?: () => void
   quiet?: string
   actionsQuiet?: string
@@ -518,6 +523,7 @@ export function Reply(props: {
     <div
       class="qk-reply q-assistant"
       data-quiet={props.quiet}
+      data-turn-id={props.turnId}
       data-pinned={props.pinned ? "" : undefined}
       data-held={props.held ? "" : undefined}
       role={props.label ? "article" : undefined}
