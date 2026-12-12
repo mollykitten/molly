@@ -31,6 +31,7 @@ export function DialogSsh(props: {
   const openProject = props.onOpenProject
   const id = props.config?.id ?? uuid()
   let cancelButton: HTMLButtonElement | undefined
+  let responseInput: HTMLInputElement | undefined
 
   // The machine state is immutable; each transition replaces it whole.
   const [dialogState, setDialogState] = createSignal(
@@ -82,6 +83,12 @@ export function DialogSsh(props: {
   createKeyed(
     () => (prompt()?.confirm ? prompt() : undefined),
     () => queueMicrotask(() => cancelButton?.focus()),
+  )
+  // The answer field takes the focus once it can: it appears disabled while the attempt is still on its way, and the
+  // dialog itself starts on Cancel.
+  createKeyed(
+    () => (prompt()?.confirm === false && !view().waiting ? prompt() : undefined),
+    () => queueMicrotask(() => responseInput?.focus()),
   )
   onMount(() => {
     if (props.connect) submit()
@@ -168,6 +175,9 @@ export function DialogSsh(props: {
                 <Show when={!prompt.confirm}>
                   <TextField
                     id="ssh-response"
+                    ref={(element) => {
+                      responseInput = element
+                    }}
                     label={prompt.text}
                     aria-labelledby="ssh-prompt"
                     type="password"

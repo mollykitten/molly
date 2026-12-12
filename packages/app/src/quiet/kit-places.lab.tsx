@@ -150,8 +150,14 @@ function placeModel(overrides: Partial<QuietPlaceModel> & { withProject?: boolea
   }
 }
 
-function PlaceLab(props: { project?: boolean; mode?: QuietPlaceModel["mode"]; low?: boolean; recent?: number }) {
-  const place = placeModel({ withProject: props.project, mode: props.mode, count: props.recent })
+// The draft is on this computer here, so the other two servers are "elsewhere".
+const ELSEWHERE = [
+  { key: "ssh:build", label: "Choose folder on build-host\u2026", onBrowse() {} },
+  { key: "http:gpu", label: "Choose folder on gpu.example.com\u2026", onBrowse() {} },
+]
+
+function PlaceLab(props: { project?: boolean; mode?: QuietPlaceModel["mode"]; low?: boolean; recent?: number; servers?: boolean }) {
+  const place = placeModel({ withProject: props.project, mode: props.mode, count: props.recent, elsewhere: props.servers ? ELSEWHERE : undefined })
 
   return (
     <DialogLabRuntime>
@@ -171,6 +177,9 @@ export const Place = { render: () => <PlaceLab /> }
 
 /** More recent projects than fit: the list asks for a search, and rows carry where they are and what their settings add. */
 export const PlaceManyFolders = { render: () => <PlaceLab recent={9} project /> }
+
+/** Several servers are ready: a folder can be chosen on each of them, not only on the draft's. */
+export const PlaceServers = { render: () => <PlaceLab servers /> }
 
 /** With "New worktree" chosen: the branch field, the base and its list. */
 export const PlaceNewWorktree = { render: () => <PlaceLab mode="new" /> }

@@ -1,6 +1,5 @@
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useTheme } from "@opencode/ui/theme/context"
-import { List } from "@molly/quiet-kit"
 import { showToast } from "@opencode/ui/toast"
 import { createContext, createEffect, createSignal, For, onCleanup, Show, untrack, useContext } from "solid-js"
 import type { ParentProps } from "solid-js"
@@ -12,6 +11,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { PlatformProvider, usePlatform, type Platform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCollectionController } from "@/servers/registry/controller"
+import { QuietServers } from "@/quiet/settings/servers"
 import { PluginRow } from "@/quiet/settings/servers-page"
 import { builtins } from "../../../gui-plugins/src/renderer"
 import type { IpcClient, Layout } from "../../../plugin/src/gui/index"
@@ -240,7 +240,6 @@ export function QuietRoot(props: ParentProps) {
 // The Servers page's rows for the servers the SSH plugin contributes.
 export function SshServerSettings(props: { filter: string; id?: string; domain: ServerCollectionController }) {
   const servers = usePluginServers()
-  const language = useLanguage()
   const found = () =>
     servers
       .entries()
@@ -252,7 +251,7 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
       )
   const keys = () => found().map((item) => item.key)
   return (
-    <List divided label={language.t("quiet.servers.title")}>
+    <QuietServers add={[]} alone={false}>
       <For each={keys()}>
         {(key) => {
           const source = found().find((item) => item.key === key)!
@@ -264,7 +263,7 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
           )
         }}
       </For>
-    </List>
+    </QuietServers>
   )
 }
 
