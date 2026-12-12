@@ -3,6 +3,7 @@ import { Frame } from "./fixture/frame"
 import { safetyNav } from "./fixture/settings"
 import {
   Badge,
+  ConnectionBadge,
   Button,
   Card,
   Checkbox,
@@ -201,6 +202,14 @@ function Everything() {
           <Badge tone="warn">Warning</Badge>
           <Badge tone="danger">Danger</Badge>
           <Badge tone="accent">Accent</Badge>
+        </Inline>
+        <Inline gap={2} wrap>
+          <ConnectionBadge state="connected" label="Connected · 0.4.0" />
+          <ConnectionBadge state="connecting" label="Connecting…" />
+          <ConnectionBadge state="signIn" label="Sign-in needed" />
+          <ConnectionBadge state="disconnected" label="Not connected" />
+          <ConnectionBadge state="failed" label="Connection failed" />
+          <ConnectionBadge state="incompatible" label="Incompatible version" />
         </Inline>
       </Section>
 

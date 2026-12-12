@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations" | "inbox"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "usage" | "projects" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "usage" | "projects" | "providers" | "servers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 /**
  * What a session's dot says, the first that is true: it asks the user (`waiting`), it failed (`failed`), it works (`working`,

@@ -25,7 +25,28 @@ export function Badge(props: {
   )
 }
 
-type ChipCommon = { children: JSX.Element; quiet?: string; icon?: JSX.Element; title?: string; disabled?: boolean; "aria-label"?: string }
+/** Where the connection to a server stands. */
+export type ConnectionState = "connected" | "connecting" | "signIn" | "disconnected" | "failed" | "incompatible"
+
+const CONNECTION_TONE: Record<ConnectionState, "ok" | "warn" | "danger" | "muted"> = {
+  connected: "ok",
+  connecting: "muted",
+  signIn: "warn",
+  disconnected: "muted",
+  failed: "danger",
+  incompatible: "warn",
+}
+
+/** A server's state as a dot and a word, in the same colour everywhere it is listed. */
+export function ConnectionBadge(props: { state: ConnectionState; label: JSX.Element; quiet?: string }) {
+  return (
+    <Badge dot tone={CONNECTION_TONE[props.state]} quiet={props.quiet}>
+      {props.label}
+    </Badge>
+  )
+}
+
+type ChipCommon ={ children: JSX.Element; quiet?: string; icon?: JSX.Element; title?: string; disabled?: boolean; "aria-label"?: string }
 
 /**
  * A pill. With `pressed` and `onChange` it is a filter that is on or off. Without `pressed` it is a trigger: it opens something

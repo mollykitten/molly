@@ -42,7 +42,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
     const view = () => parseSettingsView(location.search)
 
-    // The server of the tab settings opened from, which per-server pages show until another is selected.
+    // The server of the tab settings opened from, which per-server pages show until another is selected (`selectServer`).
     const sourceServer = createMemo(() => {
       const route = source()
 
@@ -59,7 +59,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
     const server = createMemo(() => {
       const list = servers()
-      const key = sourceServer()
+      const key = view().server ?? sourceServer()
 
       return (
         list.find((item) => item.key === key) ??
@@ -106,7 +106,14 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       sourceServer,
       plugins,
       open(tab: SettingsRootTab = "appearance") {
-        show({ type: "root", tab })
+        // Moving between pages keeps the server the person chose.
+        const server = open() ? view().server : undefined
+
+        show(server ? { type: "root", tab, server } : { type: "root", tab })
+      },
+      /** Shows another server on the per-server pages, staying on the current page. */
+      selectServer(server: string) {
+        show({ type: "root", tab: view().tab, server })
       },
       replace(view: SettingsView) {
         show(view)
