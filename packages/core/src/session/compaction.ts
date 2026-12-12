@@ -25,6 +25,7 @@ import { aiClient } from "../effect/app-node-platform.js"
 import { Flag } from "../flag.js"
 import { Job } from "../job.js"
 import { Model } from "../model.js"
+import { ModelGate } from "../model-gate.js"
 import { State } from "../state.js"
 import { Token } from "../util/token.js"
 import { SessionCompactionBackground } from "./compaction-background.js"
@@ -276,6 +277,7 @@ export const layer = Layer.effect(
     const agents = yield* Agent.Service
     const bus = yield* Bus.Service
     const flags = yield* Flag.Service
+    const gate = yield* ModelGate.optional
     const jobs = yield* Job.Service
     const llm = yield* AI.Service
     const catalog = yield* Model.Service
@@ -457,6 +459,12 @@ export const layer = Layer.effect(
       if (total(estimatePrompt(context)) < ceiling * share) return
 
       const sessionID = context.session.id
+      // Nobody asked for this call, so a spend cap stops it, as it does other background work.
+      const allowed = yield* gate.check({ sessionID, kind: "compaction", model: context.model.ref }).pipe(
+        Effect.as(true),
+        Effect.catchTag("ModelGate.RefusedError", () => Effect.succeed(false)),
+      )
+      if (!allowed) return
       const found = precomputed.get(sessionID)
       let started: Precomputed | undefined
       // Only a summary started here is dropped: the runner's may be the one its next step swaps in. Dropping it from
@@ -1086,6 +1094,7 @@ export const node = makeLocationNode({
     Job.node,
     aiClient,
     Model.node,
+    ModelGate.node,
     SessionModelRequest.node,
     SessionRunnerModel.node,
     SessionStore.node,

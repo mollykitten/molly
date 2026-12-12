@@ -12,6 +12,7 @@ import { Flag } from "@opencode/core/flag"
 import { Instructions } from "@opencode/core/instructions/index"
 import { Job } from "@opencode/core/job"
 import { Location } from "@opencode/core/location"
+import { ModelGate } from "@opencode/core/model-gate"
 import { ModelResolver } from "@opencode/core/model-resolver"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { IdleCompactionPlugin } from "@opencode/core/plugin/molly/idle-compaction"
@@ -72,6 +73,7 @@ const layer = AppNodeBuilder.build(
     Bus.node,
     Flag.node,
     Job.node,
+    ModelGate.node,
     SessionProjector.node,
     SessionStore.node,
     SessionCompaction.node,
@@ -248,6 +250,7 @@ const setup = Effect.fnUntraced(function* (options?: {
             SessionEvent.Execution.Failed,
             SessionEvent.Execution.Interrupted,
             SessionEvent.Archived,
+            SessionEvent.Deleted,
           ]) as never,
       },
       session: { get: () => session },
@@ -282,6 +285,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     turnEnded: publish(bus.publish(SessionEvent.Execution.Succeeded, { sessionID })),
     shutdown: publish(bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: "shutdown" })),
     archive: publish(bus.publish(SessionEvent.Archived, { sessionID })),
+    remove: publish(bus.publish(SessionEvent.Deleted, { sessionID })),
     messages: store.context(sessionID),
     events,
     compactionEvents: events.pipe(
@@ -330,7 +334,9 @@ describe("IdleCompactionPlugin", () => {
   it.effect("compacts before the prompt cache expires, counted from the latest request", () =>
     Effect.gen(function* () {
       const idle = yield* setup()
-      // The response kept streaming for two minutes after its request was sent.
+      // The turn started and ran on for two minutes after its latest request was sent.
+      yield* at(1)
+      yield* idle.turnStarted
       yield* at(2)
       yield* idle.turnEnded
       const before = yield* idle.row
@@ -357,9 +363,11 @@ describe("IdleCompactionPlugin", () => {
 
       // It is no turn: the session does not move in the list or turn unread.
       const after = yield* idle.row
+      expect(before?.time_updated).toBeGreaterThanOrEqual(0)
       expect(before?.time_idle).toBeGreaterThan(0)
       expect(after?.time_idle).toBe(before?.time_idle!)
       expect(after?.time_updated).toBe(before?.time_updated!)
+      expect(before?.time_busy).toBeGreaterThan(0)
       expect(after?.time_busy).toBe(before?.time_busy!)
     }),
   )
@@ -459,6 +467,35 @@ describe("IdleCompactionPlugin", () => {
       yield* idle.turnEnded
       yield* at(4)
       expect(requests).toHaveLength(0)
+    }),
+  )
+
+  it.effect("a deleted session's timer is dropped", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* idle.remove
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
+  it.effect("stops quietly at a spend cap", () =>
+    Effect.gen(function* () {
+      const asked: string[] = []
+      yield* (yield* ModelGate.Service).guard((request) =>
+        Effect.suspend(() => {
+          asked.push(request.kind)
+          return Effect.fail(new ModelGate.RefusedError({ reason: "Spend cap reached" }))
+        }),
+      )
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* at(4)
+      // Never as a turn's own call, which would ask the user to raise the cap.
+      expect(asked).toEqual(["compaction"])
+      expect(requests).toHaveLength(0)
+      expect(yield* idle.compactionEvents).toEqual([])
     }),
   )
 
