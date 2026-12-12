@@ -2,11 +2,16 @@
 // cheap. Flip one to bring it back; `docs/molly/ui-cleanup.md` ("Outbound to upstream") says why each is off.
 
 /**
- * Adding an SSH machine, and setting up WSL. Both download and run upstream's `opencode` CLI on the other side (from
- * npm, or `curl … | bash` from raw.githubusercontent.com), and Molly's version equals upstream's, so what ran there
- * would not be a Molly build.
+ * Adding an SSH machine. It installs Molly's own CLI there, pinned by a sha256 the signed app ships
+ * (`docs/molly/ssh.md`).
  */
-export const remoteInstalls = false
+export const sshRemote = true
+
+/**
+ * Setting up WSL. It downloads and runs upstream's `opencode` CLI (`curl … | bash` from raw.githubusercontent.com), and
+ * Molly's version equals upstream's, so what ran there would not be a Molly build.
+ */
+export const wslRemote = false
 
 /**
  * "Pair device" and remote access. It points a phone at "the OpenCode app" (Molly has no phone app, and push has no

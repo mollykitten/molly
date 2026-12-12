@@ -29,7 +29,7 @@ const setup: Plugin.MainSetup = async (ctx) => {
 
   const controller = await runtime.runPromise(
     createSshController({
-      version: cli.version,
+      remote: cli.remote,
       development: cli.development,
       binary: cli.binary ?? cli.command[0] ?? "opencode",
       command: cli.command,

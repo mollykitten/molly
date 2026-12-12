@@ -1,32 +1,20 @@
 import { Effect, Option, Schema } from "effect"
-import { HttpClient } from "effect/http"
+import { withoutEnvFingerprint } from "@opencode/client/service-env"
+import type { CliArchive, CliRemote } from "@opencode/plugin/gui/main"
 import { parseTarget, quote, runSsh, sshArgs, SshFailure } from "./command"
+import {
+  acceptsRegistration,
+  archiveFor,
+  checksumFailure,
+  discoverScript,
+  installScript,
+  parseInstall,
+  probeScript,
+  readArchive,
+  startScript,
+  versionScript,
+} from "./molly-remote"
 import { RemoteCli } from "./remote-cli"
-
-// Use commands supported by released V2 CLIs. The registration is the service's
-// complete private discovery contract; no remote Python/Node runtime is needed.
-const registrationScript = `status=$("$cli" service status) || exit 0
-if [ "$status" = stopped ]; then exit 0; fi
-printf 'OPENCODE_SSH_STATUS=%s\\n' "$status"
-for file in "\${XDG_STATE_HOME:-$HOME/.local/state}"/opencode/service*.json; do
-  if [ ! -f "$file" ]; then continue; fi
-  printf 'OPENCODE_SSH_REGISTRATION_BEGIN\\n'
-  cat "$file"
-  printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'
-done
-`
-
-export const discoverScript = `set -eu
-${RemoteCli.discoverScript({ fromPath: true, cache: { directory: ".opencode/desktop-ssh", prefix: "0.0.0-beta-" } })}
-if [ -z "$cli" ]; then exit 0; fi
-${registrationScript}`
-
-export function startScript(version: string, replace = false) {
-  return `set -eu
-cli="${binaryPath(version)}"
-"$cli" service ${replace ? "restart" : "start"}
-${registrationScript}`
-}
 
 const Registration = Schema.fromJsonString(
   Schema.Struct({
@@ -56,10 +44,6 @@ export function parseRegistration(output: string) {
   return undefined
 }
 
-export function binaryPath(version: string) {
-  return `$HOME/.opencode/desktop-ssh/${RemoteCli.requireVersion(version)}/opencode`
-}
-
 function connectionAddress(address: string, password: string) {
   const url = new URL(address)
 
@@ -75,11 +59,19 @@ function connectionAddress(address: string, password: string) {
 
 export const bootstrap = Effect.fn("Ssh.bootstrap")(function* (input: {
   target: ReturnType<typeof parseTarget>
-  version: string
+  remote: CliRemote | undefined
   development?: boolean
   env: NodeJS.ProcessEnv
   replace?: boolean
 }) {
+  const remote = input.remote
+  const manifest = remote?.manifest
+
+  if (!remote || !manifest)
+    return yield* Effect.fail(
+      new SshFailure("unpublished", remote?.unavailable ?? "This build of Molly has no remote CLI."),
+    )
+
   const run = (script: string) =>
     runSsh({
       args: [...sshArgs(input.target), input.target.host, "sh -l -s"],
@@ -87,74 +79,91 @@ export const bootstrap = Effect.fn("Ssh.bootstrap")(function* (input: {
       stdin: script,
     })
 
-  const registered = parseRegistration(yield* run(discoverScript))
-
-  if (registered && (input.development || registered.version === input.version))
-    return yield* Effect.try({
-      try: () => connectionAddress(registered.url, registered.password),
-      catch: SshFailure.from,
+  const accepts = (registered: string) =>
+    acceptsRegistration({
+      registered,
+      version: manifest.version,
+      env: remote.env,
+      development: input.development,
     })
 
-  if (registered && !input.replace) return yield* Effect.fail(new SshFailure("version", registered.version))
-  const destination = yield* Effect.try({ try: () => binaryPath(input.version), catch: SshFailure.from })
-  const existing = yield* run(RemoteCli.versionScript(`"${destination}"`))
-  const staged = RemoteCli.parseVersion(existing) === input.version
+  const incompatible = (registered: string) => new SshFailure("version", withoutEnvFingerprint(registered))
 
-  // Source worktree versions are unpublished. Use the installer's beta channel
-  // while retaining support for explicitly staged, matching development builds.
-  const version =
-    input.development && !staged ? yield* RemoteCli.latestBeta().pipe(Effect.mapError(SshFailure.from)) : input.version
+  const connection = (registration: { url: string; password: string }) =>
+    Effect.try({ try: () => connectionAddress(registration.url, registration.password), catch: SshFailure.from })
 
-  const setup = { version, directory: `.opencode/desktop-ssh/${version}` }
+  const registered = parseRegistration(yield* run(discoverScript(remote.env, manifest.version)))
+
+  if (registered && accepts(registered.version)) return yield* connection(registered)
+
+  if (registered && !input.replace) return yield* Effect.fail(incompatible(registered.version))
+
+  const staged = RemoteCli.parseVersion(yield* run(versionScript(remote.env, manifest.version))) === manifest.version
 
   if (!staged) {
-    const output = yield* run(RemoteCli.probeScript).pipe(Effect.mapError(() => new SshFailure("platform")))
+    const output = yield* run(probeScript(remote.env)).pipe(Effect.mapError(() => new SshFailure("platform")))
 
     const target = output
       .split(/\r?\n/)
       .findLast((line) => line.startsWith("OPENCODE_REMOTE_TARGET="))
       ?.split("=")[1]
 
-    const url = yield* Effect.try({ try: () => RemoteCli.archiveUrl(target ?? "", version), catch: SshFailure.from })
-    yield* run(RemoteCli.installScript({ ...setup, source: { type: "download", url } })).pipe(
-      Effect.catch(
-        Effect.fnUntraced(function* (error) {
-          const http = yield* HttpClient.HttpClient
-          const response = yield* http.get(url).pipe(Effect.mapError(SshFailure.from))
+    const found = yield* Effect.try({ try: () => archiveFor(manifest, target ?? ""), catch: SshFailure.from })
 
-          if (response.status < 200 || response.status >= 300)
-            return yield* Effect.fail(
-              new SshFailure(
-                response.status === 404 ? "unpublished" : "install",
-                JSON.stringify({ version, target, url, status: response.status }),
-              ),
-            )
-          const archive = new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(SshFailure.from)))
-
-          // The upload uses stdin; the script itself must be the remote command.
-          return yield* runSsh({
-            args: [
-              ...sshArgs(input.target),
-              input.target.host,
-              `sh -c ${quote(RemoteCli.installScript({ ...setup, source: { type: "archive" } }))}`,
-            ],
-            env: input.env,
-            stdin: archive,
-          }).pipe(Effect.mapError(() => new SshFailure("install", error.message)))
-        }),
-      ),
-    )
+    yield* install({ ...input, remote, version: manifest.version, ...found })
   }
 
-  const registration = parseRegistration(yield* run(startScript(version, input.replace)))
+  const registration = parseRegistration(
+    yield* run(startScript({ env: remote.env, port: remote.port, version: manifest.version, replace: input.replace })),
+  )
 
   if (!registration) return yield* Effect.fail(new SshFailure("service"))
 
-  if (!input.development && registration.version !== input.version)
-    return yield* Effect.fail(new SshFailure("version", registration.version))
+  if (!accepts(registration.version)) return yield* Effect.fail(incompatible(registration.version))
 
-  return yield* Effect.try({
-    try: () => connectionAddress(registration.url, registration.password),
-    catch: SshFailure.from,
-  })
+  return yield* connection(registration)
+})
+
+/** The machine downloads and verifies the archive itself; when it cannot, the desktop sends it over SSH. */
+const install = Effect.fnUntraced(function* (input: {
+  target: ReturnType<typeof parseTarget>
+  env: NodeJS.ProcessEnv
+  remote: CliRemote
+  version: string
+  archive: CliArchive
+  url: string
+}) {
+  const options = { env: input.remote.env, version: input.version }
+  const sha256 = input.archive.sha256
+
+  const run = (args: string[], stdin: string | Uint8Array) =>
+    runSsh({ args: [...sshArgs(input.target), input.target.host, ...args], env: input.env, stdin }).pipe(
+      Effect.mapError((error) => (error.code === "ssh-missing" ? error : new SshFailure("install", error.message))),
+      Effect.map(parseInstall),
+    )
+
+  if (!input.remote.directory) {
+    const outcome = yield* run(
+      ["sh -l -s"],
+      installScript({ ...options, source: { type: "download", url: input.url, sha256 } }),
+    )
+
+    if (outcome?.type === "installed") return
+
+    if (outcome?.type === "checksum") return yield* Effect.fail(checksumFailure(input.archive, outcome.actual))
+
+    if (!outcome) return yield* Effect.fail(new SshFailure("install"))
+  }
+
+  const bytes = yield* readArchive(input.remote, input.archive, input.url)
+
+  // The upload uses stdin; the script itself must be the remote command.
+  const outcome = yield* run(
+    [`sh -c ${quote(installScript({ ...options, source: { type: "stdin", sha256 } }))}`],
+    bytes,
+  )
+
+  if (outcome?.type === "checksum") return yield* Effect.fail(checksumFailure(input.archive, outcome.actual))
+
+  if (outcome?.type !== "installed") return yield* Effect.fail(new SshFailure("install"))
 })

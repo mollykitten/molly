@@ -1,0 +1,252 @@
+// molly: what runs on an SSH machine. It installs and runs Molly's own CLI, in `~/.molly/remote/<version>`, and never
+// looks at an OpenCode that is already there: not on PATH, not in `~/.opencode`, not its service. `remote-cli.ts` stays
+// upstream's (WSL shares it); only its platform probe and version helpers are used here. See docs/molly/ssh.md.
+
+import { createHash } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+import { Effect } from "effect"
+import { HttpClient } from "effect/http"
+import { envFingerprint, fingerprintOf } from "@opencode/client/service-env"
+import type { CliArchive, CliManifest, CliRemote } from "@opencode/plugin/gui/main"
+import { quote, SshFailure } from "./command"
+import { RemoteCli } from "./remote-cli"
+
+/** How one install script ended; anything else it did is a failed command. */
+export type InstallOutcome =
+  | { readonly type: "installed" }
+  /** The machine cannot download or hash the archive: the desktop sends it over SSH instead. */
+  | { readonly type: "upload" }
+  | { readonly type: "checksum"; readonly actual: string }
+
+/** Where the archive comes from: the release, or stdin after the desktop verified it. */
+export type InstallSource =
+  | { readonly type: "download"; readonly url: string; readonly sha256: string }
+  | { readonly type: "stdin"; readonly sha256: string }
+
+/** A registered service is this app's when it runs this version with this app's settings; development takes any version. */
+export function acceptsRegistration(input: {
+  readonly registered: string
+  readonly version: string
+  readonly env: Readonly<Record<string, string>>
+  readonly development?: boolean
+}) {
+  const fingerprint = envFingerprint(input.env)
+
+  if (input.development) return fingerprintOf(input.registered) === fingerprint
+
+  return input.registered === input.version + fingerprint
+}
+
+/** A remote shell expression, to be used inside double quotes. */
+export function binaryPath(version: string) {
+  return `$HOME/.molly/remote/${RemoteCli.requireVersion(version)}/opencode`
+}
+
+/** Every script starts with the settings the app gives its own service, and without OpenCode's directory overrides. */
+function preamble(env: Readonly<Record<string, string>>) {
+  const exports = Object.entries(env).map(([name, value]) => {
+    if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new SshFailure("input", name)
+
+    return `export ${name}=${quote(value)}`
+  })
+
+  return `set -eu
+unset OPENCODE_CONFIG_DIR OPENCODE_DB
+${exports.join("\n")}
+`
+}
+
+/** The directory the remote service uses under the XDG roots. */
+function directoryName(env: Readonly<Record<string, string>>) {
+  const name = env.OPENCODE_DIR_NAME
+
+  // Never `opencode`: that is where an OpenCode on the same machine registers its service.
+  if (!name || name === "opencode" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name))
+    throw new SshFailure("input", "OPENCODE_DIR_NAME")
+
+  return name
+}
+
+// The registration is the service's whole private discovery contract; `parseRegistration` reads these markers, and
+// `commandFailureDetail` keeps what is between them out of error messages.
+function registrationScript(env: Readonly<Record<string, string>>) {
+  return `status=$("$cli" service status) || exit 0
+if [ "$status" = stopped ]; then exit 0; fi
+printf 'OPENCODE_SSH_STATUS=%s\\n' "$status"
+for file in "\${XDG_STATE_HOME:-$HOME/.local/state}"/${directoryName(env)}/service*.json; do
+  if [ ! -f "$file" ]; then continue; fi
+  printf 'OPENCODE_SSH_REGISTRATION_BEGIN\\n'
+  cat "$file"
+  printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'
+done
+`
+}
+
+export function discoverScript(env: Readonly<Record<string, string>>, version: string) {
+  return `${preamble(env)}cli="${binaryPath(version)}"
+if [ ! -x "$cli" ]; then
+  cli=""
+  for binary in "$HOME"/.molly/remote/*/opencode; do
+    if [ -x "$binary" ]; then cli="$binary"; fi
+  done
+fi
+if [ -z "$cli" ]; then exit 0; fi
+${registrationScript(env)}`
+}
+
+export function versionScript(env: Readonly<Record<string, string>>, version: string) {
+  return preamble(env) + RemoteCli.versionScript(`"${binaryPath(version)}"`)
+}
+
+export function probeScript(env: Readonly<Record<string, string>>) {
+  return preamble(env) + RemoteCli.probeScript
+}
+
+// The CLI's own default port is OpenCode's. A config that exists is the user's and is never changed.
+export function startScript(input: {
+  readonly env: Readonly<Record<string, string>>
+  readonly port: number
+  readonly version: string
+  readonly replace?: boolean
+}) {
+  if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 64_000)
+    throw new SshFailure("input", String(input.port))
+
+  return `${preamble(input.env)}cli="${binaryPath(input.version)}"
+config="\${XDG_CONFIG_HOME:-$HOME/.config}/${directoryName(input.env)}/service.json"
+if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+  uid=$(id -u)
+  (umask 077 && mkdir -p "$(dirname "$config")" && set -C && printf '{"port": %s}\\n' "$((${input.port} + uid % 997))" > "$config") || [ -f "$config" ]
+fi
+"$cli" service ${input.replace ? "restart" : "start"}
+${registrationScript(input.env)}`
+}
+
+const hashScript = `molly_has_sha256() {
+  command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1
+}
+molly_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | awk '{print $1}'
+  else openssl dgst -sha256 < "$1" | awk '{print $NF}'
+  fi
+}`
+
+// The checksum is compared before anything is unpacked or run, on both paths.
+export function installScript(input: {
+  readonly env: Readonly<Record<string, string>>
+  readonly version: string
+  readonly source: InstallSource
+}) {
+  const version = RemoteCli.requireVersion(input.version)
+  const source = input.source
+
+  if (!/^[0-9a-f]{64}$/.test(source.sha256)) throw new SshFailure("install", source.sha256)
+
+  const verify = `actual=$(molly_sha256 "$stage/archive.tgz")
+if [ -z "$actual" ]; then echo "Could not compute the archive's sha256" >&2; exit 1; fi
+if [ "$actual" != ${quote(source.sha256)} ]; then
+  printf 'MOLLY_INSTALL=checksum %s\\n' "$actual"
+  exit 0
+fi`
+
+  return `${preamble(input.env)}umask 077
+destination="${binaryPath(version)}"
+${hashScript}
+${
+  source.type === "download"
+    ? `if ! molly_has_sha256 || { ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; }; then
+  printf 'MOLLY_INSTALL=upload\\n'
+  exit 0
+fi
+`
+    : ""
+}mkdir -p "$(dirname "$destination")"
+stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+${
+  source.type === "download"
+    ? `url=${quote(source.url)}
+if command -v curl >/dev/null 2>&1; then
+  curl -fsSL --connect-timeout 15 --max-time 180 "$url" -o "$stage/archive.tgz" || { printf 'MOLLY_INSTALL=upload\\n'; exit 0; }
+else
+  wget -T 180 -O "$stage/archive.tgz" "$url" || { printf 'MOLLY_INSTALL=upload\\n'; exit 0; }
+fi
+${verify}`
+    : `cat > "$stage/archive.tgz"
+# The desktop verified these bytes before sending them; a machine with a sha256 tool checks them again.
+if molly_has_sha256; then
+${verify}
+else
+  printf 'MOLLY_VERIFIED=desktop\\n'
+fi`
+}
+tar -xzf "$stage/archive.tgz" -C "$stage"
+chmod 755 "$stage/package/bin/opencode"
+test "$("$stage/package/bin/opencode" --version | awk '{print $NF}' | sed 's/^v//')" = ${quote(version)}
+mv -f "$stage/package/bin/opencode" "$destination"
+printf 'MOLLY_INSTALL=installed\\n'
+`
+}
+
+export function parseInstall(output: string): InstallOutcome | undefined {
+  const line = output
+    .split(/\r?\n/)
+    .findLast((line) => line.startsWith("MOLLY_INSTALL="))
+    ?.slice("MOLLY_INSTALL=".length)
+
+  if (line === "installed" || line === "upload") return { type: line }
+
+  if (line?.startsWith("checksum ")) return { type: "checksum", actual: line.slice("checksum ".length) }
+
+  return undefined
+}
+
+export function archiveFor(manifest: CliManifest, target: string) {
+  const archive = Object.hasOwn(manifest.targets, target) ? manifest.targets[target] : undefined
+
+  if (!archive) throw new SshFailure("platform", target)
+
+  return { archive, url: manifest.baseUrl + archive.file }
+}
+
+export function checksumFailure(archive: CliArchive, actual: string) {
+  return new SshFailure("install", `Checksum mismatch for ${archive.file}: expected ${archive.sha256}, got ${actual}`)
+}
+
+/** The archive's bytes, from the release or the development directory, verified before they are used. */
+export const readArchive = Effect.fnUntraced(function* (remote: CliRemote, archive: CliArchive, url: string) {
+  const bytes = remote.directory
+    ? yield* Effect.tryPromise({
+        try: async () => new Uint8Array(await readFile(path.join(remote.directory ?? "", archive.file))),
+        catch: (cause) => new SshFailure("unpublished", String(cause)),
+      })
+    : yield* download(url)
+
+  const actual = createHash("sha256").update(bytes).digest("hex")
+
+  if (bytes.byteLength !== archive.size || actual !== archive.sha256)
+    return yield* Effect.fail(checksumFailure(archive, actual))
+
+  return bytes
+})
+
+const download = Effect.fnUntraced(
+  function* (url: string) {
+    const http = yield* HttpClient.HttpClient
+    const response = yield* http.get(url)
+
+    if (response.status < 200 || response.status >= 300)
+      return yield* Effect.fail(
+        new SshFailure(
+          response.status === 404 ? "unpublished" : "install",
+          JSON.stringify({ url, status: response.status }),
+        ),
+      )
+
+    return new Uint8Array(yield* response.arrayBuffer)
+  },
+  Effect.timeout("10 minutes"),
+  Effect.mapError((cause) => (cause instanceof SshFailure ? cause : new SshFailure("install", String(cause)))),
+)

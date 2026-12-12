@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { binaryPath, parseRegistration } from "./bootstrap"
+import { parseRegistration } from "./bootstrap"
+import { binaryPath } from "./molly-remote"
 import { RemoteCli } from "./remote-cli"
 
 test("ignores stopped services and registrations that do not match the healthy endpoint", () => {
