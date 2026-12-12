@@ -43,7 +43,7 @@ export function SandboxConsentNotice(props: SandboxConsentNoticeProps) {
       {t("quiet.consent.body")}
       <Show when={props.error}>
         {(reason) => (
-          <Text as="div" tone="danger" quiet="sandboxConsentError" role="alert">
+          <Text as="div" size="small" tone="danger" quiet="sandboxConsentError" role="alert">
             {t("quiet.safety.error.write", { reason: reason() })}
           </Text>
         )}
