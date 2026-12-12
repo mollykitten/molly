@@ -108,6 +108,7 @@ const getBase = (appId: string): Configuration => {
       "out/**/*",
       "resources/**/*",
       "!resources/opencode-cli*",
+      "!resources/remote-cli.json",
       // The license files go to Resources/licenses (extraResources), not into the asar.
       "!resources/licenses{,/**/*}",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
@@ -135,7 +136,9 @@ const getBase = (appId: string): Configuration => {
       {
         from: "resources/",
         to: "",
-        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
+        // remote-cli.json pins the sha256 of the CLI archives the app installs on remote machines over SSH. Only
+        // script/molly-release.sh writes it; a build without it simply has none.
+        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version", "remote-cli.json"],
       },
       // LICENSE and THIRD_PARTY_NOTICES.txt, written by script/notices.ts during the build.
       { from: "resources/licenses", to: "licenses" },

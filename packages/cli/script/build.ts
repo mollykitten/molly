@@ -62,9 +62,12 @@ const allTargets: {
   { os: "win32", arch: "x64", avx2: false },
 ]
 
+// molly: OPENCODE_TARGET may name several targets, separated by commas, so the release builds the CLI for remote
+// machines in one run and builds the web UI once.
+const requestedTargets = requestedTarget?.split(",")
 const targets =
-  requestedTarget !== undefined
-    ? allTargets.filter((item) => targetName(item) === `${binary}-${requestedTarget}`)
+  requestedTargets !== undefined
+    ? allTargets.filter((item) => requestedTargets.some((name) => targetName(item) === `${binary}-${name}`))
     : singleFlag
       ? allTargets.filter((item) => {
           if (item.os !== process.platform || item.arch !== process.arch) return false
@@ -72,7 +75,8 @@ const targets =
           return item.abi === undefined
         })
       : allTargets
-if (!targets.length) throw new Error(`Unknown build target: ${requestedTarget}`)
+if (!targets.length || (requestedTargets && targets.length !== requestedTargets.length))
+  throw new Error(`Unknown build target: ${requestedTarget}`)
 
 // Bun 1.4.4 skips native packages for the other libc by default, but the musl targets need them.
 if (!skipInstall)
