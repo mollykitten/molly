@@ -151,6 +151,10 @@ build_remote_cli() {
     rm -f "$out/molly-cli-$version-$target.tgz"
   done
 
+  # The license files the archives carry: the app's own, written again by the script the desktop build runs, so the
+  # remote-cli stage alone has them too.
+  (cd packages/desktop && bun ./script/notices.ts)
+
   # The other platforms' native packages (terminal, file watcher, Iroh, fff, opentui), from the lockfile as it is.
   # build.ts's own install would rewrite bun.lock. This adds several GB to node_modules and a later `bun install` does
   # not remove them; the desktop app is packed correctly with them there, since electron-builder picks the native
@@ -173,7 +177,7 @@ build_remote_cli() {
     dir="$remote_build/cli-$target"
     [ -n "$host" ] && [ "$target" = darwin-arm64 ] && dir="$host"
     [ "$target" != darwin-arm64 ] || codesign --verify --strict "$dir/bin/opencode" || die "the darwin CLI has no valid signature"
-    "$res/remote-cli.sh" archive "$dir" "$out/molly-cli-$version-$target.tgz"
+    "$res/remote-cli.sh" archive "$dir" "$out/molly-cli-$version-$target.tgz" "$root/packages/desktop/resources/licenses"
   done
   rm -rf "$remote_build"
   "$res/remote-cli.sh" manifest "$out" "$version" "$@"

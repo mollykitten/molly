@@ -4,13 +4,15 @@
 # like latest-mac.sh: the signing step runs no repository code beyond the shell.
 #
 #   script/molly-release/remote-cli.sh targets
-#   script/molly-release/remote-cli.sh archive <package-dir> <archive.tgz>      <package-dir>: bin/opencode, package.json
+#   script/molly-release/remote-cli.sh archive <package-dir> <archive.tgz> [<licenses-dir>]
 #   script/molly-release/remote-cli.sh manifest <dir> <version> <target>...     writes <dir>/remote-cli.json
 #   script/molly-release/remote-cli.sh check <manifest> <dir> <version> <target>...
 #
-# An archive holds package/bin/opencode (mode 755) and package/package.json, named molly-cli-<version>-<target>.tgz.
-# The same input files give the same bytes: fixed owner, mode, order and mtime, no AppleDouble files or extended
-# attributes, no time stamp in the gzip header.
+# An archive, molly-cli-<version>-<target>.tgz, holds package/bin/opencode (mode 755), package/package.json,
+# package/LICENSE and package/THIRD_PARTY_NOTICES. <package-dir> holds bin/opencode and package.json; the two license
+# files come from <licenses-dir>, the app's own (LICENSE, THIRD_PARTY_NOTICES.txt), or without it from <package-dir>,
+# as an unpacked archive has them. The same input files give the same bytes: fixed owner, mode, order and mtime, no
+# AppleDouble files or extended attributes, no time stamp in the gzip header.
 set -euo pipefail
 
 targets="linux-x64-baseline linux-arm64 linux-x64-baseline-musl linux-arm64-musl darwin-arm64"
@@ -28,19 +30,25 @@ size_of() { stat -f %z "$1"; }
 stage=""
 trap '[ -z "$stage" ] || rm -rf "$stage"' EXIT
 
+entries=(package/bin/opencode package/package.json package/LICENSE package/THIRD_PARTY_NOTICES)
+
 archive() {
-  local src="$1" dest="$2"
-  [ -f "$src/bin/opencode" ] || die "no $src/bin/opencode"
-  [ -f "$src/package.json" ] || die "no $src/package.json"
+  local src="$1" dest="$2" license="$1/LICENSE" notices="$1/THIRD_PARTY_NOTICES" file
+  if [ -n "${3:-}" ]; then
+    license="$3/LICENSE" notices="$3/THIRD_PARTY_NOTICES.txt"
+  fi
+  for file in "$src/bin/opencode" "$src/package.json" "$license" "$notices"; do
+    [ -s "$file" ] || die "no $file"
+  done
   stage="$(mktemp -d "${TMPDIR:-/tmp}/molly-remote-cli.XXXXXX")"
   mkdir -p "$stage/package/bin"
   cp "$src/bin/opencode" "$stage/package/bin/opencode"
   cp "$src/package.json" "$stage/package/package.json"
-  chmod 755 "$stage/package/bin/opencode"
-  chmod 644 "$stage/package/package.json"
-  TZ=UTC touch -t 202001010000.00 "$stage/package/bin/opencode" "$stage/package/package.json"
+  cp "$license" "$stage/package/LICENSE"
+  cp "$notices" "$stage/package/THIRD_PARTY_NOTICES"
+  (cd "$stage" && chmod 644 "${entries[@]}" && chmod 755 package/bin/opencode && TZ=UTC touch -t 202001010000.00 "${entries[@]}")
   COPYFILE_DISABLE=1 tar --format ustar --no-mac-metadata --no-xattrs --uid 0 --gid 0 --numeric-owner \
-    -C "$stage" -cf - package/bin/opencode package/package.json | gzip -n > "$dest"
+    -C "$stage" -cf - "${entries[@]}" | gzip -n > "$dest"
   chmod 644 "$dest"
 }
 
@@ -78,9 +86,16 @@ check() {
     [ -f "$dir/$file" ] || die "no $dir/$file"
     [ "$(field "$manifest" "targets.$target.sha256")" = "$(sha256_of "$dir/$file")" ] || die "the sha256 of $file does not match $manifest"
     [ "$(field "$manifest" "targets.$target.size")" = "$(size_of "$dir/$file")" ] || die "the size of $file does not match $manifest"
+    stage="$(mktemp -d "${TMPDIR:-/tmp}/molly-remote-cli.XXXXXX")"
+    # A missing entry makes tar fail; the tests below name it.
+    tar -xzf "$dir/$file" -C "$stage" package/package.json package/LICENSE package/THIRD_PARTY_NOTICES 2> /dev/null || true
+    # The license texts travel with the binary, with the same lines check-licenses.sh asks of the app's.
+    grep -qF "MIT License" "$stage/package/LICENSE" 2> /dev/null || die "$file has no LICENSE"
+    grep -qF "Copyright (c) 2025 opencode" "$stage/package/THIRD_PARTY_NOTICES" 2> /dev/null || die "$file has no THIRD_PARTY_NOTICES"
     # The CLI's own version is the app's, so `opencode --version` on the remote machine answers what the app expects.
-    inside="$(tar -xOzf "$dir/$file" package/package.json | plutil -extract version raw -o - - 2> /dev/null || true)"
+    inside="$(plutil -extract version raw -o - "$stage/package/package.json" 2> /dev/null || true)"
     [ "$inside" = "$version" ] || die "$file holds version '$inside', expected $version"
+    rm -rf "$stage"
   done
 }
 
@@ -88,7 +103,7 @@ command="${1:-}"
 [ $# -eq 0 ] || shift
 case "$command" in
   targets) echo "$targets" ;;
-  archive) [ $# -eq 2 ] || die "usage: archive <package-dir> <archive.tgz>"; archive "$@" ;;
+  archive) [ $# -eq 2 ] || [ $# -eq 3 ] || die "usage: archive <package-dir> <archive.tgz> [<licenses-dir>]"; archive "$@" ;;
   manifest) [ $# -ge 3 ] || die "usage: manifest <dir> <version> <target>..."; manifest "$@" ;;
   check) [ $# -ge 4 ] || die "usage: check <manifest> <dir> <version> <target>..."; check "$@" ;;
   *) die "usage: remote-cli.sh targets|archive|manifest|check ..." ;;
