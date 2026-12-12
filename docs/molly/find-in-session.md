@@ -14,7 +14,7 @@
 
 Only the newest messages are loaded when a session opens. The first non-empty query loads the rest (`loadMore(id, { all: true, signal })`), and the bar says so. What is loaded is searched at once; the count shows "N of M+" until the history is in. The match the person is on stays the same one, and stays on screen: while the history loads, and for 800 ms after it, its key is held even when its turn is not drawn yet; it is found again by the text around it (a turn takes the id of its first message, so the one at the page boundary changes its id when the older ones come in), and only when the time is up a match that is gone is replaced by the one nearest to the view. A wheel, a touch, a press in the conversation or a key that scrolls ends that time at once, so the search does not pull the view back. Closing the bar, or changing the session, aborts the load. If it fails, the bar says so and offers "Try again".
 
-Scrolling the conversation to its top does not load older messages in Quiet today (nothing calls `setScrollRef` / `onHistoryScroll` of the timeline); that is a separate bug, and this is why the search loads the history itself.
+Scrolling up loads older messages a page at a time (`reader.ts`), which is not enough for a search, so the find loads the rest in one go. A jump to a match tells the reader to stop following the end (`reader.leave`).
 
 ## Marks and steps
 

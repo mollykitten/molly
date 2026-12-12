@@ -33,6 +33,8 @@
 .q-scroll {
   -webkit-user-select: text;
   user-select: text;
+  /* The reader's place is held in code (`place.ts`); the browser's own anchoring would move it a second time. */
+  overflow-anchor: none;
 }
 
 /* The find bar floats at the page's top end, over the text (the kit's `FindBar`). */

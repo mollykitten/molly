@@ -220,6 +220,7 @@ function SessionScreenContent(props: {
         view={props.view}
         screen={props.screen}
         requests={composer.requests}
+        timeline={timeline}
         rewind={composer.actions.rewind}
         quote={{ available: composer.quote.available, add: (text) => composer.quote.add(text, []) }}
         ready={messagesReady}

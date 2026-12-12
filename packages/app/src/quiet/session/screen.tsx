@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, createResource, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -18,6 +18,7 @@ import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
+import type { SessionTimelineInteraction } from "@/session/timeline/interaction"
 import { quietApproval } from "../adapter/approval"
 import { PLAN_APPROVE } from "@/session/requests/approval-request"
 import { planModel, sessionPlan } from "../adapter/plan"
@@ -26,6 +27,7 @@ import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, buildTurnPhase, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
 import { createShellOutputs } from "./outputs"
+import { createReader } from "./reader"
 import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
@@ -62,6 +64,8 @@ export function QuietSessionPanel(props: {
   view: Accessor<MountedSession>
   screen: SessionScreen
   requests: Requests
+  /** What the session's page shares with its transcript: who is at the end, and paging older messages. */
+  timeline: Pick<SessionTimelineInteraction, "follow" | "view">
   /** Rewinding the conversation to one of the person's messages, and the way back while that rewind is staged. */
   rewind: { to: (messageID: string) => Promise<void>; undo: () => Promise<void>; busy: () => boolean }
   /** The composer region of the session, docks and all. */
@@ -581,32 +585,16 @@ export function QuietSessionPanel(props: {
     fallback: (page) => page?.querySelector<HTMLElement>('[data-component="composer-editor"]'),
   })
 
-  // Follow the conversation while the reader is at its end. A reply's markdown renders after the turns change and grows as
-  // it does (a code block, a table), so this watches the column's size, which every change to the conversation moves, and
-  // not the turns. While the reader is at the end the end stays in view; once they scroll up, nothing pulls them back. The
-  // flag is the reader's position before the column grew: measured after, a tall block would look like scrolling up.
-  // Set up when the scroller exists: the body mounts once the session is ready.
-  const follow = (element: HTMLDivElement) => {
-    const column = element.querySelector("[data-quiet='column']")
+  // The reader's place: the end while they are there, the line they read once they scroll up, older messages near the top.
+  const reader = createReader(props.timeline)
 
-    if (!column || typeof ResizeObserver === "undefined") return
-    let following = true
+  // An older page is on the page by the time this runs, and the history machine has not looked at the position again yet:
+  // unmoved, a reader still near the top would load page after page.
+  createEffect(on(() => session.history.visibleMessages()[0]?.id, () => reader.settle(), { defer: true }))
 
-    const atEnd = () => element.scrollHeight - element.scrollTop - element.clientHeight < 120
-    const track = () => (following = atEnd())
-    const observer = new ResizeObserver(() => following && element.scrollTo({ top: element.scrollHeight }))
-
-    element.addEventListener("scroll", track, { passive: true })
-    observer.observe(column)
-    // A jump to a match is the reader leaving the end: what the column grows by before the scroll event says so must not pull it back.
-    const unjump = find.onJump(() => (following = false))
-
-    onCleanup(() => {
-      unjump()
-      element.removeEventListener("scroll", track)
-      observer.disconnect()
-    })
-  }
+  // A jump to a match is the reader leaving the end: what the column grows by before the scroll event says so must not pull
+  // them back to it.
+  onCleanup(find.onJump(reader.leave))
 
   // The key that quotes text selected in a reply, for a person who selected it with the keyboard or does not want to reach
   // for the bar. Without such a selection the key is not this command's: it goes on to whatever else has it.
@@ -659,7 +647,7 @@ export function QuietSessionPanel(props: {
         composer={props.composer}
         quote={quote()}
         scrollRef={(element) => {
-          follow(element)
+          reader.ref(element)
           find.attach(element)
         }}
         find={
