@@ -1,6 +1,6 @@
 // molly: what runs on an SSH machine. It installs and runs Molly's own CLI, in `~/.molly/remote/<version>`, and never
-// looks at an OpenCode that is already there: not on PATH, not in `~/.opencode`, not its service. `remote-cli.ts` stays
-// upstream's (WSL shares it); only its platform probe and version helpers are used here. See docs/molly/ssh.md.
+// looks at an OpenCode that is already there: not on PATH, not in `~/.opencode`, not its service. `remote-cli.ts` keeps
+// upstream's platform probe and version helpers. See docs/molly/ssh.md.
 
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
@@ -226,7 +226,10 @@ export const readArchive = Effect.fnUntraced(function* (remote: CliRemote, archi
 
   if (bytes.byteLength !== archive.size)
     return yield* Effect.fail(
-      new SshFailure("install", `Size mismatch for ${archive.file}: expected ${archive.size} bytes, got ${bytes.byteLength}`),
+      new SshFailure(
+        "install",
+        `Size mismatch for ${archive.file}: expected ${archive.size} bytes, got ${bytes.byteLength}`,
+      ),
     )
 
   const actual = createHash("sha256").update(bytes).digest("hex")

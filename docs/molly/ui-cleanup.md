@@ -252,7 +252,7 @@ The packaged app sets `OPENCODE_BRAND` only when packaged (`applyMollyServiceEnv
 | C3 | `app/vite.config.ts:9-24` | Sentry source-map upload | only with `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` |
 | C4 | `../.github/workflows/release.yml:365-367` (repo root) | `VITE_SENTRY_DSN: vars.WEB_SENTRY_DSN` into the desktop bundle | upstream's workflow: do not use it as it is |
 | C5 | `desktop/script/build.ts:28-30`, `script/utils.ts:12-20,86-92` | `bun install @opencode/cli-<os>-<cpu>@dev` or `@beta` from npm: **upstream's CLI is embedded instead of Molly's** | when `OPENCODE_CHANNEL` is unset (default `dev`) and `packages/cli/dist` is missing. A `prod` build without `cli/dist` fails. Always build with `OPENCODE_CHANNEL=prod` and a built `cli/dist` |
-| C6 | `gui-plugins/src/ssh/remote-cli.ts:129` | upstream's beta CLI on npm | no longer reachable: SSH does not call it and WSL is off |
+| C6 | `gui-plugins/src/ssh/remote-cli.ts` (removed) | upstream's beta CLI on npm | gone: SSH installs the version in Molly's manifest |
 | C7 | `desktop/script/copy-metainfo.ts:37-43` | anomalyco and opencode.ai URLs in the Linux metainfo | strings in a file, Linux only |
 | C8 | `ai/script/recording-cost-report.ts:5` | `https://models.opencode.ai/api.json` | a developer script |
 

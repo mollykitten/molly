@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { parseRegistration } from "./bootstrap"
 import { binaryPath } from "./molly-remote"
-import { RemoteCli } from "./remote-cli"
 
 test("ignores stopped services and registrations that do not match the healthy endpoint", () => {
   const registration = { url: "http://127.0.0.1:1234", password: "secret", version: "2.0.0", pid: 42 }
@@ -15,11 +14,7 @@ test("ignores stopped services and registrations that do not match the healthy e
   ).toBeUndefined()
 })
 
-test("rejects unsafe versions and platforms in remote installation paths", () => {
+test("rejects unsafe versions in remote installation paths", () => {
   expect(() => binaryPath('2.0.0"; whoami')).toThrow()
-  expect(RemoteCli.archiveUrl("linux-x64-baseline-musl", "2.0.0-beta.1")).toBe(
-    "https://registry.npmjs.org/@opencode/cli-linux-x64-baseline-musl/-/cli-linux-x64-baseline-musl-2.0.0-beta.1.tgz",
-  )
-  expect(() => RemoteCli.installScript({ version: '2.0.0"; whoami', source: { type: "installer" } })).toThrow()
-  expect(() => RemoteCli.archiveUrl("linux-x64;whoami", "2.0.0")).toThrow()
+  expect(binaryPath("2.0.0-beta.1")).toBe("$HOME/.molly/remote/2.0.0-beta.1/opencode")
 })
