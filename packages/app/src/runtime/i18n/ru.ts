@@ -3416,6 +3416,8 @@ export const dict = {
   "quiet.place.trigger": "Где запускается сессия",
   "quiet.place.choose": "Выберите папку",
   "quiet.place.browse": "Выбрать папку…",
+  "quiet.place.browseHere": "Выбрать папку на этом компьютере…",
+  "quiet.place.browseOn": "Выбрать папку на {{name}}…",
   "quiet.place.worktree": "Worktree",
   "quiet.place.newTail": "новый worktree",
   "quiet.place.new": "Новый worktree",

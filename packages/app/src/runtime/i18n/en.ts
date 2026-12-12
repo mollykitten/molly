@@ -3078,6 +3078,8 @@ export const dict = {
   "quiet.place.trigger": "Where the session runs",
   "quiet.place.choose": "Choose a folder",
   "quiet.place.browse": "Choose folder\u2026",
+  "quiet.place.browseHere": "Choose folder on this computer\u2026",
+  "quiet.place.browseOn": "Choose folder on {{name}}\u2026",
   "quiet.place.worktree": "Worktree",
   "quiet.place.newTail": "new worktree",
   "quiet.place.new": "New worktree",

@@ -73,8 +73,10 @@ export type QuietPlaceModel = {
   /** The projects this client knows, the latest session first; the draft's project is chosen. */
   recent: readonly QuietRecentRow[]
   onRecent: (id: string) => void
-  /** Opens the system's folder dialog; the chosen folder becomes the place. */
+  /** Opens the folder dialog of the draft's server; the chosen folder becomes the place. */
   onBrowse: () => void
+  /** The same for every other server that is ready, once more than one is listed. */
+  elsewhere?: readonly { key: string; label: string; onBrowse: () => void }[]
   /** Whether the worktree choices apply: a git repository the server knows. */
   runIn: boolean
   /** The typed branch name of a new worktree; empty means "from the task". */

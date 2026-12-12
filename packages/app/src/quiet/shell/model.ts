@@ -58,6 +58,8 @@ export type QuietSessionRow = {
   section?: string
   /** The server it lives on: a session moves only to the sections of its own server. */
   server?: string
+  /** The server's name on a pinned row of another computer; other groups say it in their heading. */
+  host?: string
   /** In select mode: chosen. */
   selected?: boolean
   /** The sidebar file names this session (a pin, a section) and the server has none: the row says so and offers to let it go. */
@@ -71,6 +73,8 @@ export type QuietSessionRow = {
 export type QuietNavGroup = {
   key: string
   name: string
+  /** The server a section lives on, when it is not this computer and several are listed; a project's `name` carries its own. */
+  host?: string
   sessions: readonly QuietSessionRow[]
   kind?: "pinned" | "section" | "project"
   /** Folded: the rows are hidden and the heading shows their count. */
