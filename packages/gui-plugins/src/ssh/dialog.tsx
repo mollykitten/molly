@@ -1,4 +1,4 @@
-import { Button, Dialog, Notice, QuietScope, Stack, TextField, Verbatim } from "@molly/quiet-kit"
+import { Button, Dialog, Notice, QuietScope, Stack, Text, TextField, Verbatim } from "@molly/quiet-kit"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
@@ -125,6 +125,9 @@ export function DialogSsh(props: {
       >
         <Stack gap={4}>
           <Show when={view().showForm}>
+            <Text as="p" size="small" tone="muted">
+              {plugin.t("form.description")}
+            </Text>
             <TextField
               id="ssh-target"
               labelled

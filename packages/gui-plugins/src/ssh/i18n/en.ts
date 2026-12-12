@@ -19,19 +19,21 @@ export default {
   "error.connection": "Could not establish the SSH connection. Check your network and SSH configuration.",
   "error.platform":
     "This remote platform is not supported. Automatic setup currently requires Linux or macOS on x64 or arm64.",
-  "error.version": "The remote service must match this Desktop version before connecting.",
-  "error.install": "Could not install the remote server. Check connectivity, disk space, and that tar is installed.",
+  "error.version": "Molly on that machine is a different version than this app. Update it to connect.",
+  "error.install":
+    "Could not install Molly on that machine. Check its network connection and disk space, and that tar is installed.",
   "error.unpublished":
-    "This Desktop version has no published remote server. For development builds, install and start V2 on the host, then retry.",
-  "error.service": "SSH connected, but the OpenCode server did not become ready.",
+    "This version of Molly has no server download for that machine. For a development build, install and start Molly there yourself, then retry.",
+  "error.service": "Connected over SSH, but Molly on that machine did not become ready.",
   "error.host-key":
     "The host’s identity could not be verified. Verify its fingerprint before updating your SSH known hosts.",
   "error.ssh-missing": "OpenSSH was not found. Install an OpenSSH client and ensure ssh is available on PATH.",
   "error.unavailable": "SSH is unavailable",
   "action.authenticate": "Authenticate",
   "stage.connecting": "Connecting over SSH…",
+  "form.description": "Molly installs its own command-line server in ~/.molly/remote on that machine and works with it over SSH.",
   "form.name": "Server name (optional)",
-  "form.namePlaceholder": "Localhost",
+  "form.namePlaceholder": "Build server",
   "form.add": "Add server",
   "menu.delete": "Remove",
   "row.remove": "Remove {{name}}",
