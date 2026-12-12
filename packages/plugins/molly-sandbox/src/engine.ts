@@ -1421,7 +1421,10 @@ export function createEngine(deps: Deps) {
     return [...new Set(event.resources.filter((resource) => rules.filter((rule) => globMatch(rule.resource, resource)).at(-1)?.effect === "ask"))]
   }
 
-  /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
+  /**
+   * The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. Counted, one per
+   * ask: the plugin's tool only asserts, which runs this once for a request a mode allows. More runs would only err strict.
+   */
   function flagEscape(event: Evaluation) {
     const command = event.resources[0]
     if (command === undefined) return
