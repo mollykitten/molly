@@ -18,26 +18,6 @@ export function requireVersion(version: string) {
   return version
 }
 
-// Adapters supply a quoted shell expression, including remote HOME or wslpath expansion.
-export function versionScript(command: string) {
-  return `if [ -x ${command} ]; then ${command} --version 2>/dev/null || true; fi\n`
-}
-
-export function parseVersion(output: string) {
-  const line = output
-    .split(/\r?\n/)
-    .find((line) => line.trim())
-    ?.trim()
-
-  if (!line) return null
-  const marker = line.lastIndexOf(" v")
-  const version = marker === -1 ? line : line.slice(marker + 2)
-
-  if (!version) throw new Error("V2 CLI did not provide a version")
-
-  return version
-}
-
 export const probeScript = `set -eu
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)

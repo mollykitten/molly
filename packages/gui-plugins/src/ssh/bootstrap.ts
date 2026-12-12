@@ -11,6 +11,7 @@ import {
   installScript,
   parseInstall,
   parseUpload,
+  parseVersion,
   probeScript,
   readArchive,
   startScript,
@@ -18,7 +19,6 @@ import {
   uploadScript,
   versionScript,
 } from "./molly-remote"
-import { RemoteCli } from "./remote-cli"
 
 const Registration = Schema.fromJsonString(
   Schema.Struct({
@@ -102,7 +102,7 @@ export const bootstrap = Effect.fn("Ssh.bootstrap")(function* (input: {
 
   if (registered && !input.replace) return yield* Effect.fail(incompatible(registered.version))
 
-  const staged = RemoteCli.parseVersion(yield* run(versionScript(remote.env, manifest.version))) === manifest.version
+  const staged = parseVersion(yield* run(versionScript(remote.env, manifest.version))) === manifest.version
 
   if (!staged) {
     const output = yield* run(probeScript(remote.env)).pipe(Effect.mapError(() => new SshFailure("platform")))

@@ -33,6 +33,7 @@ import {
   versionScript,
   discardScript,
   parseUpload,
+  parseVersion,
   uploadCommand,
   uploadScript,
 } from "./molly-remote"
@@ -182,6 +183,7 @@ for command; do :; done
 printf '%s\\n' "$command" | sed -n 1p >> '${root}/ssh-commands'
 if [ -f '${root}/refuse' ]; then case "$command" in "$(cat '${root}/refuse')"*) exit 255 ;; esac; fi
 if [ "$command" = "sh -l -s" ]; then command="sh -s"; fi
+if [ -f '${home}/.profile' ]; then command=". '${home}/.profile'; $command"; fi
 exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-config ${options.login ? `'${options.login}' -f` : `'${options.shell ?? "/bin/sh"}'`} -c "$command"
 `,
   )
@@ -266,6 +268,8 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
       ),
     /** Runs one script as the remote would, for what `bootstrap` never does by itself. */
     run,
+    /** What the login shell reads before it runs a command. */
+    profile: (body: string) => writeFileSync(path.join(home, ".profile"), body),
     /** Makes the connection fail for every command that starts so. */
     refuse: (prefix: string) => writeFileSync(path.join(root, "refuse"), prefix),
     /** Both calls of an upload. */
@@ -343,6 +347,8 @@ describe("remote scripts", () => {
     expect(parseUpload("MOLLY_UPLOAD=.upload-a; id")).toBeUndefined()
     expect(parseUpload("MOLLY_UPLOAD=../../etc")).toBeUndefined()
     expect(() => uploadCommand(".upload-a\"; id")).toThrow()
+    expect(parseVersion("Welcome\nMOLLY_VERSION=opencode v0.5.0\n")).toBe("0.5.0")
+    expect(parseVersion("maintenance window: v\n")).toBeNull()
   })
 })
 
@@ -381,6 +387,20 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
         ?.split("\n")
         .filter((line) => line === "service start"),
     ).toHaveLength(2)
+  })
+
+  test("reads the installed version past what a profile prints", async () => {
+    const machine = sandbox({ shell })
+    machine.profile('echo "Welcome to the build box"\necho "maintenance window: v"\n')
+
+    expect(await machine.connect()).toEqual({ ok: true, value: endpoint })
+
+    // Without a service the staged binary is asked for its version: a banner must not look like another one.
+    rmSync(path.join(machine.server, file))
+    rmSync(path.join(machine.home, ".local", "state", "molly"), { recursive: true })
+
+    expect(await machine.connect()).toEqual({ ok: true, value: endpoint })
+    expect(machine.requests).toEqual([])
   })
 
   test("installing over an installed version replaces it", () => {

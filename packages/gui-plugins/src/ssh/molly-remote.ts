@@ -95,8 +95,25 @@ if [ -z "$cli" ]; then exit 0; fi
 ${registrationScript(env)}`
 }
 
+// Marked like every other answer, because a profile on the machine may print before it.
 export function versionScript(env: Readonly<Record<string, string>>, version: string) {
-  return preamble(env) + RemoteCli.versionScript(`"${binaryPath(version)}"`)
+  const binary = `"${binaryPath(version)}"`
+
+  return `${preamble(env)}if [ -x ${binary} ]; then ${binary} --version 2>/dev/null | awk 'NF { print "MOLLY_VERSION=" $0 }'; fi
+`
+}
+
+export function parseVersion(output: string) {
+  const line = output
+    .split(/\r?\n/)
+    .findLast((line) => line.startsWith("MOLLY_VERSION="))
+    ?.slice("MOLLY_VERSION=".length)
+    .trim()
+
+  if (!line) return null
+  const marker = line.lastIndexOf(" v")
+
+  return marker === -1 ? line : line.slice(marker + 2)
 }
 
 export function probeScript(env: Readonly<Record<string, string>>) {
