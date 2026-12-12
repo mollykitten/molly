@@ -407,7 +407,10 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
 
   test("the desktop sends nothing whose checksum is wrong", async () => {
     const machine = sandbox({ shell, downloader: "none" })
-    machine.release.bytes = pack(machine.root, '#!/bin/sh\necho tampered > "$HOME/tampered-was-run"\n')
+    // The same size, so only the checksum can tell.
+    const tampered = machine.archive.slice()
+    tampered.set([(tampered.at(-1) ?? 0) ^ 1], tampered.length - 1)
+    machine.release.bytes = tampered
 
     const result = await machine.connect()
 
@@ -415,7 +418,17 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
     expect(result.ok ? "" : result.detail).toContain("Checksum mismatch")
     expect(machine.commands()).not.toContain("sh -c")
     expect(machine.installed()).toBe(false)
-    expect(machine.read("tampered-was-run")).toBeUndefined()
+  })
+
+  test("the desktop sends nothing of another size than the manifest says", async () => {
+    const machine = sandbox({ shell, downloader: "none" })
+    machine.release.bytes = machine.archive.slice(0, -1)
+
+    const result = await machine.connect()
+
+    expect(result).toMatchObject({ ok: false, code: "install", detail: expect.stringContaining("Size mismatch") })
+    expect(machine.commands()).not.toContain("sh -c")
+    expect(machine.installed()).toBe(false)
   })
 
   test("an uploaded archive is checked on the machine too", () => {

@@ -224,10 +224,14 @@ export const readArchive = Effect.fnUntraced(function* (remote: CliRemote, archi
       })
     : yield* download(url)
 
+  if (bytes.byteLength !== archive.size)
+    return yield* Effect.fail(
+      new SshFailure("install", `Size mismatch for ${archive.file}: expected ${archive.size} bytes, got ${bytes.byteLength}`),
+    )
+
   const actual = createHash("sha256").update(bytes).digest("hex")
 
-  if (bytes.byteLength !== archive.size || actual !== archive.sha256)
-    return yield* Effect.fail(checksumFailure(archive, actual))
+  if (actual !== archive.sha256) return yield* Effect.fail(checksumFailure(archive, actual))
 
   return bytes
 })

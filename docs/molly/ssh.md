@@ -1,6 +1,6 @@
 # SSH machines
 
-Adding an SSH machine installs Molly's own CLI there, starts it as a background service, and reaches it through an SSH tunnel. The remote machine needs `sh`, `tar` and an SSH login; Linux and macOS, x64 and arm64, glibc and musl.
+Adding an SSH machine installs Molly's own CLI there, starts it as a background service, and reaches it through an SSH tunnel. The remote machine needs `sh`, `tar` and an SSH login. A release carries Linux x64 and arm64 (glibc and musl) and macOS arm64; another platform is reported as unsupported.
 
 The code is `packages/gui-plugins/src/ssh/molly-remote.ts` (the remote scripts) and `bootstrap.ts` (their order). WSL setup is separate and stays off (`molly-gates.ts`).
 
@@ -24,7 +24,7 @@ The archive's sha256 is checked before anything is unpacked or run:
 - If it has no download tool or no sha256 tool, or the download fails, the desktop downloads the archive, checks its size and sha256, and sends it over SSH. A machine with a sha256 tool checks it again.
 - A wrong checksum fails the connection. Nothing is unpacked, run or retried by another route.
 
-A missing or invalid manifest, or one for another version than the app, only turns SSH off: a connection reports why.
+The manifest's `version` is the `OPENCODE_VERSION` the archives were built with: the installed binary must report it. A missing or invalid manifest, or one for another version than the app, only turns SSH off: a connection reports why.
 
 ## What is on the remote machine
 
