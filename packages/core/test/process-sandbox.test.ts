@@ -18,7 +18,12 @@ const plan = (config: unknown) => {
     environment: { PRETTIER_CONFIG: "x" },
     root,
     home,
-    env: { MOLLY_HOME: path.join(home, ".molly"), PATH: "/usr/bin", OPENCODE_SERVER_PASSWORD: "secret", ANTHROPIC_API_KEY: "secret" },
+    env: {
+      MOLLY_HOME: path.join(home, ".molly"),
+      PATH: "/usr/bin",
+      OPENCODE_SERVER_PASSWORD: "secret",
+      ANTHROPIC_API_KEY: "secret",
+    },
     platform: "linux",
   })
   rmSync(base, { recursive: true, force: true })

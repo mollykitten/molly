@@ -10,6 +10,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useWorkspaceLocation } from "@/workspaces/location"
+import { ServerSandboxNotice } from "@/quiet/sandbox-consent/server-notice"
 import { modelOf, settingsOf, wantsWorktree } from "@/quiet/projects/picker"
 import { markWorktreeApplied, removedFolders, toggleFolder, worktreeApplied } from "@/quiet/projects/draft"
 import { projectsClient } from "@/quiet/projects/client"
@@ -211,6 +212,7 @@ export default function NewSessionPage(props: { draftId: string }) {
       {suspendUntilPromptReady()}
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
         <NewSessionView
+          notice={<ServerSandboxNotice directory={folder().directory} />}
           composer={model}
           project={project}
           controls={composer.project}

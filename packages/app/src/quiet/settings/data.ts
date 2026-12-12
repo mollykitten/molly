@@ -1,5 +1,4 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
-import { Option, Schema } from "effect"
 import { isRpcError } from "@opencode/client/promise"
 import { MollySettings } from "@opencode/schema/molly-settings"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -7,7 +6,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useSettingsSurface } from "@/settings/surface"
-import { whenAvailable } from "./retry"
+import { messageOf, whenAvailable } from "./retry"
 import type { BenchProps, BenchRunRow, DecisionRow, DeveloperSandboxProps, SafetyActions, SafetyProps } from "./model"
 
 /** The server the settings screen shows, its client, and the molly.settings RPC on it. */
@@ -26,17 +25,13 @@ export function useSettingsRpc() {
   return { surface, ctx, rpc }
 }
 
-const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))
-
-/** What a failed call says: an RPC error or an Error carries `message`; anything else is shown as it is. */
-export const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
-  Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
+export { messageOf }
 
 /**
  * Why a page could not be read, for its error line: the failure's own message, or, when the server gave none ("Unknown error",
  * nothing at all), that it did not answer.
  */
-export const reasonOf = (t: (key: "quiet.settings.noAnswer") => string, failure: Parameters<typeof decodeFailure>[0]) => {
+export const reasonOf = (t: (key: "quiet.settings.noAnswer") => string, failure: Parameters<typeof messageOf>[0]) => {
   const message = messageOf(failure).trim()
 
   return !message || /^(unknown error|error)$/i.test(message) ? t("quiet.settings.noAnswer") : message

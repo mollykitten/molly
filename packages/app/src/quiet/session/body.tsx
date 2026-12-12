@@ -62,6 +62,8 @@ export function QuietSessionBody(props: {
   /** The agent works: the composer's top edge runs. */
   working?: boolean
   composer: JSX.Element
+  /** Above the composer: what has to be answered before the agent can work on this server. */
+  notice?: JSX.Element
   /** "64k of 200k · $0.41", drawn next to the send button. */
   counter?: string
   /** Receives the scrolling element, so the page can follow the conversation. */
@@ -128,6 +130,7 @@ export function QuietSessionBody(props: {
       </Show>
       <div class="q-composer-wrap" data-quiet="composerWrap">
         <TurnAnnounce quiet="turnPhase" phase={props.phase} />
+        {props.notice}
         <ComposerFrame quiet="composerFrame" live={props.working ?? false}>
           <div class="q-session-composer" data-quiet="composer" ref={card}>
             <ProgressHairline quiet="composerEdge" inset="card" active={props.working ?? false} />

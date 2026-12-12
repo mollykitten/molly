@@ -10,6 +10,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useServers } from "@/runtime/server/registry"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { ServerSandboxNotice } from "@/quiet/sandbox-consent/server-notice"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyProjects } from "@opencode/schema/molly-projects"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
@@ -627,6 +628,7 @@ export function QuietSessionPanel(props: {
         phase={phase()}
         working={session.data.working()}
         composer={props.composer}
+        notice={<ServerSandboxNotice directory={session.workspace.directory()} />}
         quote={quote()}
         scrollRef={follow}
       />

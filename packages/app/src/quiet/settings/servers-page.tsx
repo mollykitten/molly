@@ -1,4 +1,5 @@
-import { createMemo, For, Show, untrack } from "solid-js"
+import { createMemo, For, mapArray, Show, untrack } from "solid-js"
+import { MollySettings } from "@opencode/schema/molly-settings"
 import type { ServerRow } from "@opencode/plugin/gui"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Button, ConnectionBadge, showConfirm } from "@molly/quiet-kit"
@@ -10,6 +11,8 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { useServerCollectionController } from "@/servers/registry/controller"
 import { toPluginHealth } from "@/servers/registry/plugin-row"
 import { useSettingsServers, type SettingsServer } from "@/settings/servers/inventory"
+import { QuietSandboxSection, type SandboxServerRow } from "@/quiet/sandbox-consent/section"
+import { createSandboxConsent } from "@/quiet/sandbox-consent/store"
 import { HostServerRow, QuietServers } from "./servers"
 import { indicatorState, serverActions, serverStatus, type ServerAction } from "./servers-view"
 
@@ -131,6 +134,52 @@ function HostRow(props: { server: SettingsServer; controller: Controller }) {
   )
 }
 
+/**
+ * The connected servers that have something to say about running commands with no sandbox. Each is asked through its own
+ * client, whichever server the window has selected.
+ */
+function createSandboxRows(servers: () => readonly SettingsServer[], keys: () => readonly ServerConnection.Key[]) {
+  const global = useGlobal()
+
+  const consents = mapArray(keys, (key) => {
+    const find = () => servers().find((server) => server.key === key)
+
+    const connected = createMemo(() => {
+      const server = find()
+
+      return !!server && serverStatus(server).state === "connected"
+    })
+
+    const consent = createSandboxConsent(() => {
+      const ctx = connected() ? global.serverCtx(key) : undefined
+
+      return ctx && { server: key, client: () => ctx.sdk.api.rpc(MollySettings.Definition) }
+    })
+
+    return { key, consent, name: () => find()?.name ?? key }
+  })
+
+  return createMemo(() =>
+    consents().flatMap((item): SandboxServerRow[] => {
+      const state = item.consent.state()
+
+      if (!state) return []
+
+      return [
+        {
+          key: item.key,
+          name: item.name(),
+          consent: state,
+          busy: item.consent.busy(),
+          error: item.consent.error(),
+          allow: () => void item.consent.allow(),
+          withdraw: () => void item.consent.withdraw(),
+        },
+      ]
+    }),
+  )
+}
+
 export function ServersPage() {
   const servers = useSettingsServers()
   const registry = useServers()
@@ -143,9 +192,11 @@ export function ServersPage() {
   })
 
   const find = (key: ServerConnection.Key) => servers().find((server) => server.key === key)
+  const sandbox = createSandboxRows(servers, keys)
 
   return (
     <QuietServers
+      sandbox={<QuietSandboxSection servers={sandbox()} />}
       add={addItems().map((item) => ({ id: item.id, title: item.title, run: () => void item.run() }))}
       alone={servers().every((server) => !!server.connection && registry.current(server.connection))}
     >

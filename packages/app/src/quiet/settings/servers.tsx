@@ -12,6 +12,8 @@ export type ServersProps = {
   alone: boolean
   /** One `ListItem` per server: the host's rows and the plugins' own. */
   children: JSX.Element
+  /** The servers with no sandbox (`sandbox-consent/section`); draws nothing when there is none. */
+  sandbox?: JSX.Element
 }
 
 /** Settings, Servers: this computer and the machines Molly works on, each with where it stands and what can be done. */
@@ -43,6 +45,7 @@ export function QuietServers(props: ServersProps) {
           {t("quiet.servers.empty.body")}
         </EmptyState>
       </Show>
+      {props.sandbox}
     </SettingsPage>
   )
 }
