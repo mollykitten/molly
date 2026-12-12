@@ -76,6 +76,8 @@ export const Plugin = define({
       if (selected.session.model && !sameModel(selected.session.model, found.message.model)) return
       // What the next step would send, read without admitting instruction updates to the history.
       const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, found.model.ref)
+      // The preview stops at an unfinished response. The apply reads past it, so would never take the summary.
+      if (!sameMessages(history.messages, yield* SessionHistory.load(db, sessionID, found.model.ref))) return
       const context = {
         session: selected.session,
         agent: selected.agent,

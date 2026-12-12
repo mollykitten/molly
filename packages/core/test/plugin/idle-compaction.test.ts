@@ -124,6 +124,15 @@ const conversation = (input: number) => [
   answer("Second answer", input),
 ]
 
+const loaded = (session: Session.Info, messages: readonly SessionMessage.Info[]) => ({
+  session,
+  agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
+  model: resolved,
+  initial: [],
+  tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
+  messages,
+})
+
 const storeMessages = (sessionID: Session.ID, messages: readonly SessionMessage.Info[], from = 0) =>
   Effect.gen(function* () {
     const db = (yield* Database.Service).db
@@ -248,6 +257,8 @@ const setup = Effect.fnUntraced(function* (options?: {
 
   const flags = yield* Flag.Service
   const toggle = { on: true }
+  /** How often the plugin has looked at the session. */
+  const reads = { count: 0 }
   const warnings: unknown[] = []
   const logger = Logger.make((entry) => {
     if (entry.logLevel === "Warn" || entry.logLevel === "Error") warnings.push(entry.message)
@@ -263,11 +274,13 @@ const setup = Effect.fnUntraced(function* (options?: {
             SessionEvent.Execution.Succeeded,
             SessionEvent.Execution.Failed,
             SessionEvent.Execution.Interrupted,
+            SessionEvent.Moved,
             SessionEvent.Archived,
+            SessionEvent.RevertEvent.Staged,
             SessionEvent.Deleted,
           ]) as never,
       },
-      session: { get: () => session },
+      session: { get: () => Effect.suspend(() => (reads.count++, session)) },
     }),
   ).pipe(
     Effect.provideService(SessionContext.Service, contexts),
@@ -301,6 +314,17 @@ const setup = Effect.fnUntraced(function* (options?: {
     turnEnded: publish(bus.publish(SessionEvent.Execution.Succeeded, { sessionID })),
     shutdown: publish(bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: "shutdown" })),
     archive: publish(bus.publish(SessionEvent.Archived, { sessionID })),
+    move: publish(
+      bus.publish(SessionEvent.Moved, {
+        sessionID,
+        location: Location.Ref.make({ directory: AbsolutePath.make("/moved") }),
+        projectID: Project.ID.global,
+      }),
+    ),
+    stageRevert: publish(
+      bus.publish(SessionEvent.RevertEvent.Staged, { sessionID, revert: { messageID: history[2].id, files: [] } }),
+    ),
+    reads,
     remove: publish(bus.publish(SessionEvent.Deleted, { sessionID })),
     messages: store.context(sessionID),
     events,
@@ -312,14 +336,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     applyHeld: Effect.gen(function* () {
       return yield* compaction.compact({
         reason: "idle",
-        context: {
-          session: yield* session,
-          agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
-          model: resolved,
-          initial: [],
-          tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
-          messages: yield* store.context(sessionID),
-        },
+        context: loaded(yield* session, yield* store.context(sessionID)),
       })
     }),
   }
@@ -631,6 +648,42 @@ describe("IdleCompactionPlugin", () => {
     }),
   )
 
+  for (const [name, event] of [
+    ["a moved session's timer is dropped", "move"],
+    ["a staged revert drops the timer", "stageRevert"],
+  ] as const) {
+    it.effect(name, () =>
+      Effect.gen(function* () {
+        const idle = yield* setup()
+        yield* idle.turnEnded
+        yield* idle[event]
+        const reads = idle.reads.count
+        yield* at(4)
+        // Not merely refused when it fired: the plugin never looked at the session again.
+        expect(idle.reads.count).toBe(reads)
+        expect(requests).toHaveLength(0)
+      }),
+    )
+  }
+
+  it.effect("asks for no summary when an unfinished response cuts the history short", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      const unfinished = Schema.decodeUnknownSync(SessionMessage.Assistant)({
+        id: SessionMessage.ID.create(),
+        type: "assistant",
+        agent: Agent.defaultID,
+        model: { id: "summary-model", providerID: "test" },
+        content: [],
+        time: { created: 0 },
+      })
+      yield* storeMessages(idle.sessionID, [unfinished], idle.history.length)
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
   off.effect("does nothing with the flag off", () =>
     Effect.gen(function* () {
       const idle = yield* setup()
@@ -715,14 +768,7 @@ describe("SessionCompaction.summarizeIdle", () => {
     Effect.gen(function* () {
       const idle = yield* setup({ input: 156_000 })
       const held = yield* holdSummaries
-      const context = {
-        session: (yield* (yield* SessionStore.Service).get(idle.sessionID))!,
-        agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
-        model: resolved,
-        initial: [],
-        tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
-        messages: idle.history,
-      }
+      const context = loaded((yield* (yield* SessionStore.Service).get(idle.sessionID))!, idle.history)
       yield* idle.compaction.precompute(Effect.succeed(context))
       const waiting = yield* idle.compaction.summarizeIdle(context, 0.5).pipe(Effect.forkChild)
       yield* settle
@@ -730,6 +776,40 @@ describe("SessionCompaction.summarizeIdle", () => {
       expect(held.summary.interrupted).toBe(false)
       yield* held.release
       expect(yield* idle.compaction.compact({ reason: "idle", context })).toEqual({ status: "completed" })
+      expect(requests).toHaveLength(1)
+    }),
+  )
+
+  it.effect("drops its own failed summary, so it does not count against the runner's", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ input: 156_000 })
+      beforeResponse = Effect.die("summary failed")
+      const session = (yield* (yield* SessionStore.Service).get(idle.sessionID))!
+      expect(yield* idle.compaction.summarizeIdle(loaded(session, idle.history), 0.5)).toBeUndefined()
+      expect(requests).toHaveLength(1)
+
+      // Both of the runner's attempts are still there to use.
+      let messages: readonly SessionMessage.Info[] = idle.history
+      for (const turn of ["Third", "Fourth"]) {
+        messages = [...messages, user(`${turn} question`), answer(`${turn} answer`, 156_000)]
+        yield* idle.compaction.precompute(Effect.succeed(loaded(session, messages)))
+        yield* settle
+      }
+      expect(requests).toHaveLength(3)
+    }),
+  )
+
+  it.effect("leaves a failed summary the runner started", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ input: 156_000 })
+      beforeResponse = Effect.die("summary failed")
+      const context = loaded((yield* (yield* SessionStore.Service).get(idle.sessionID))!, idle.history)
+      yield* idle.compaction.precompute(Effect.succeed(context))
+      yield* settle
+      expect(yield* idle.compaction.summarizeIdle(context, 0.5)).toBeUndefined()
+      // The same request is not repeated: the runner's failure is still on record.
+      yield* idle.compaction.precompute(Effect.succeed(context))
+      yield* settle
       expect(requests).toHaveLength(1)
     }),
   )

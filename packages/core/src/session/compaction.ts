@@ -479,7 +479,9 @@ export const layer = Layer.effect(
         const held = precomputed.get(sessionID)
         if (held !== found) started = held
         if (!held || heldIndex(held, context) < 0) return
-        return Exit.isSuccess(yield* Fiber.await(held.fiber)) ? drop : undefined
+        if (Exit.isSuccess(yield* Fiber.await(held.fiber))) return drop
+        // Left in the map, a failure here would count against the background summaries of later turns.
+        yield* drop
       }).pipe(Effect.onInterrupt(() => drop))
     })
 
