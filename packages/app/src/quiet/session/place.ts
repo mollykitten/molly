@@ -1,8 +1,11 @@
 /** How many lines are remembered, so one that is replaced by an older page still leaves others to measure by. */
 const KEPT = 4
 
-/** A line is no smaller than this: what is inside one (a word still rising into place) moves on its own. */
-const TEXT_BLOCK = "p, li, pre, table, h1, h2, h3, h4, h5, h6"
+/**
+ * A line is no smaller than one of these: what is inside one moves on its own (a word still rising into place, the rolling
+ * tail of a running command).
+ */
+const WHOLE = 'p, li, pre, table, h1, h2, h3, h4, h5, h6, [data-quiet="liveTail"]'
 
 /** The head of a group of steps. An older page adds steps under it, so it stays put while they move. */
 const GROUP_HEAD = '[data-quiet="toolSummary"]'
@@ -13,20 +16,24 @@ const GROUP_HEAD = '[data-quiet="toolSummary"]'
  * count, and nothing that grows below them (a streaming reply) does either.
  */
 export function createPlace(scroller: HTMLElement, column: Element) {
-  let held: readonly { node: Element; top: number }[] = []
+  let held: readonly { node: HTMLElement; top: number }[] = []
 
-  const top = (node: Element) =>
-    node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+  // As laid out, not as painted: a card still rising into place is already where it will be, and a box that scrolls
+  // itself does not move what is in it.
+  const laid = (node: Element | null): number =>
+    node instanceof HTMLElement ? node.offsetTop + laid(node.offsetParent) : 0
 
-  // The first lines that start in view: the innermost elements down to a text block, since a turn an older page extends at its start keeps its
-  // top while everything in it moves. `around` holds what contains or straddles them, innermost first, to measure by when
-  // every one of those lines is replaced.
-  const find = (parent: Element, edge: number, lines: Element[], around: Element[]) => {
+  const top = (node: HTMLElement) => laid(node) - laid(scroller)
+
+  // The first lines that start in view: the innermost elements, never inside a whole one, since a turn an older page
+  // extends at its start keeps its top while everything in it moves. `around` holds what contains or straddles them,
+  // innermost first, to measure by when every one of those lines is replaced.
+  const find = (parent: Element, edge: number, lines: HTMLElement[], around: HTMLElement[]) => {
     for (const child of parent.children) {
       if (lines.length >= KEPT) return
 
-      // An icon may spin, which moves its box.
-      if (child instanceof SVGElement) continue
+      // An icon (SVG) is no line of the conversation.
+      if (!(child instanceof HTMLElement)) continue
       const box = child.getBoundingClientRect()
 
       // A box with no height of its own (`display: contents`) may still hold what is in view.
@@ -36,7 +43,7 @@ export function createPlace(scroller: HTMLElement, column: Element) {
 
       const head = child.matches(GROUP_HEAD)
 
-      if (!head && !child.matches(TEXT_BLOCK)) find(child, edge, lines, around)
+      if (!head && !child.matches(WHOLE)) find(child, edge, lines, around)
 
       if (box.height === 0) continue
 
@@ -55,8 +62,8 @@ export function createPlace(scroller: HTMLElement, column: Element) {
 
       if (Math.abs(shift) >= 1) scroller.scrollTop += shift
 
-      const lines: Element[] = []
-      const around: Element[] = []
+      const lines: HTMLElement[] = []
+      const around: HTMLElement[] = []
       find(column, scroller.getBoundingClientRect().top, lines, around)
       held = [...lines, ...around].map((node) => ({ node, top: top(node) }))
     },

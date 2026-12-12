@@ -236,6 +236,7 @@ test("a turn longer than several pages keeps the line being read while its start
   await settled(page, older)
 
   expect(await moved(page, place.top)).toBeLessThanOrEqual(2)
+  expect(older.length).toBe(before + 1)
 })
 
 test("a reply streaming below does not move the reader while an older page loads", async ({ page }) => {
@@ -349,6 +350,7 @@ test("an open group of tool calls that a page extends stays open with its rows i
   await settled(page, older)
   await expect(summary).toHaveAttribute("aria-expanded", "true")
   expect(await moved(page, place.top)).toBeLessThanOrEqual(2)
+  expect(older.length).toBe(before + 1)
 })
 
 test("a failed page in a view too short to scroll waits for the reader's wheel", async ({ page }) => {
@@ -380,4 +382,40 @@ test("a conversation that is off screen loads nothing", async ({ page }) => {
   await page.waitForTimeout(2000)
 
   expect(older.length).toBe(before)
+})
+
+test("the wheel moves the view by what it was turned, over an open command whose output was scrolled", async ({ page }) => {
+  const output = Array.from({ length: 200 }, (_, line) => `line ${line}`).join("\n")
+
+  const history = [
+    ...conversation(10, 1),
+    userMessage([userText("Run it", { id: "prt_run" })], { id: "msg_0010_0" }),
+    assistantMessage([shell("tool_run", "completed", output, "cat log")], { id: "msg_0010_1", parentID: "msg_0010_0" }),
+    ...conversation(10, 1, 11),
+  ]
+
+  const { older } = await open(page, history, { page: history.length })
+  await settled(page, older)
+  await page.locator('[data-quiet="toolSummary"]').click()
+  await page.locator('[data-quiet="toolRow"]').getByRole("button", { expanded: false }).click()
+
+  const card = page.locator('[data-quiet="shellCard"]')
+  await card.evaluate((element) => element.scrollIntoView({ block: "start" }))
+  await card.locator("pre").hover()
+  await page.mouse.wheel(0, 120)
+  await expect.poll(() => card.locator("pre").evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+
+  const top = () => scroller(page).evaluate((element) => element.scrollTop)
+  const box = (await scroller(page).boundingBox())!
+  // Beside the column, so the wheel goes to the conversation and not to the output.
+  await page.mouse.move(box.x + 8, box.y + box.height / 2)
+  const from = await top()
+
+  await page.mouse.wheel(0, -300)
+  await expect.poll(top).toBe(from - 300)
+  await page.mouse.wheel(0, 150)
+  await expect.poll(top).toBe(from - 150)
+  await page.waitForTimeout(500)
+  expect(await top()).toBe(from - 150)
+  expect(older).toEqual([])
 })
