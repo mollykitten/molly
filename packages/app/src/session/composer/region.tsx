@@ -15,6 +15,7 @@ import { setCursorPosition } from "@/composer/editor/dom"
 import { promptLength } from "@/composer/prompt-parts"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useServers } from "@/runtime/server/registry"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
@@ -67,6 +68,7 @@ export function createActiveSessionRegion(input: {
   const command = useCommand()
   const data = useData()
   const server = useServerSDK()
+  const servers = useServers()
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
@@ -138,7 +140,8 @@ export function createActiveSessionRegion(input: {
     const path = file.name ?? ""
     const absolute = path.startsWith("/") || path.startsWith("\\\\") || /^[a-zA-Z]:[\\/]/.test(path)
 
-    if (!platform.revealPath || !absolute) return download()
+    // A remote session's path is on that machine: showing the same one here would open the wrong file, or nothing.
+    if (!platform.revealPath || !absolute || !servers.local(server.server)) return download()
     void platform.revealPath(path).then((revealed) => {
       if (!revealed) download()
     }, download)
