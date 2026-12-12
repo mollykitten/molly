@@ -419,3 +419,57 @@ test("the wheel moves the view by what it was turned, over an open command whose
   expect(await top()).toBe(from - 150)
   expect(older).toEqual([])
 })
+
+/** Where the find's current match is drawn, and whether it is in view. */
+const currentMatch = (page: Page) =>
+  page.evaluate(() => {
+    const item = Array.from(CSS.highlights.get("quiet-find-current") ?? []).find((range) => range instanceof StaticRange)
+    const view = document.querySelector(".q-scroll")
+
+    if (!item || !view) return undefined
+
+    const range = new Range()
+    range.setStart(item.startContainer, item.startOffset)
+    range.setEnd(item.endContainer, item.endOffset)
+
+    const rect = range.getBoundingClientRect()
+    const box = view.getBoundingClientRect()
+
+    return { text: range.toString(), inView: rect.top >= box.top && rect.bottom <= box.bottom }
+  })
+
+test("a search begun while an older page loads finds the whole history, and its match stays in view", async ({ page }) => {
+  const held = Promise.withResolvers<void>()
+  const history = conversation(50, 1)
+  const { older } = await open(page, history, { older: () => held.promise })
+
+  // The reader is at the top and a page is on its way when the search asks for everything.
+  await scroller(page).hover()
+  await page.mouse.wheel(0, -20_000)
+  await expect.poll(() => older.length).toBe(1)
+
+  await page.keyboard.press("ControlOrMeta+f")
+
+  const bar = page.getByRole("search", { name: "Find in session" })
+  await bar.getByRole("textbox").fill("Question 0")
+  await expect(bar.locator(".qk-find-count")).toContainText("+")
+  held.resolve()
+
+  // Every question is found once, though both loads brought messages in.
+  await expect(bar.locator(".qk-find-count")).toHaveText(/^\d+ of 50$/)
+  await settled(page, older)
+  expect(await currentMatch(page)).toEqual({ text: "Question 0", inView: true })
+
+  // To the very first message and round to the last: neither the place held for the reader nor the end pulls the view away.
+  await bar.getByRole("textbox").fill("Question 000")
+  await expect(bar.locator(".qk-find-count")).toHaveText("1 of 1")
+  await page.keyboard.press("Enter")
+  await settled(page, older)
+  expect(await currentMatch(page)).toEqual({ text: "Question 000", inView: true })
+
+  await bar.getByRole("textbox").fill("Question 049")
+  await expect(bar.locator(".qk-find-count")).toHaveText("1 of 1")
+  await page.keyboard.press("Enter")
+  await settled(page, older)
+  expect(await currentMatch(page)).toEqual({ text: "Question 049", inView: true })
+})

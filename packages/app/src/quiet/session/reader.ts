@@ -15,6 +15,7 @@ const END_SLACK = 120
  */
 export function createReader(timeline: Pick<SessionTimelineInteraction, "follow" | "view">) {
   let settle = () => {}
+
   let leave = () => {}
 
   return {
@@ -78,6 +79,7 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
 
       onCleanup(() => {
         settle = () => {}
+
         leave = () => {}
 
         release()
