@@ -54,8 +54,7 @@ Shortcuts, and Extensions (MCP servers, plugins, skills), came back as Quiet pag
 Servers came back too (`quiet/settings/servers*.ts*`): this computer and every contributed or HTTP server with its state,
 sign-in, retry and removal, and what a plugin adds (SSH's "Add" and row actions). With several servers, the per-server
 pages (Models, Providers, Extensions and the others that read one server) choose it in their header
-(`quiet/settings/per-server.tsx`). Renaming a server and pairing are still not offered. The SSH plugin itself is still
-off behind `remoteInstalls` (see "Outbound to upstream").
+(`quiet/settings/per-server.tsx`). Renaming a server and pairing are still not offered.
 
 ## Delete
 

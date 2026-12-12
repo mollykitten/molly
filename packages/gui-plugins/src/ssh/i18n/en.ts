@@ -19,7 +19,7 @@ export default {
   "error.connection": "Could not establish the SSH connection. Check your network and SSH configuration.",
   "error.platform":
     "This remote platform is not supported. Automatic setup currently requires Linux or macOS on x64 or arm64.",
-  "error.version": "Molly on that machine is a different version than this app. Update it to connect.",
+  "error.version": "Molly on that machine does not match this app. Update it to connect.",
   "error.install":
     "Could not install Molly on that machine. Check its network connection and disk space, and that tar is installed.",
   "error.unpublished":
