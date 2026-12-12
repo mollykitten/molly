@@ -31,6 +31,10 @@ import {
   probeScript,
   startScript,
   versionScript,
+  discardScript,
+  parseUpload,
+  uploadCommand,
+  uploadScript,
 } from "./molly-remote"
 
 const env = {
@@ -98,6 +102,8 @@ type Options = {
   shell?: string
   hash?: readonly string[]
   downloader?: "curl" | "broken-curl" | "none"
+  /** The shell `ssh` hands the remote command to, when it is not the one the scripts run in. */
+  login?: string
 }
 
 function sandbox(options: Options = {}) {
@@ -174,8 +180,9 @@ cat '${server}'/"\${url##*/}" > "$out"
     `#!/bin/sh
 for command; do :; done
 printf '%s\\n' "$command" | sed -n 1p >> '${root}/ssh-commands'
+if [ -f '${root}/refuse' ]; then case "$command" in "$(cat '${root}/refuse')"*) exit 255 ;; esac; fi
 if [ "$command" = "sh -l -s" ]; then command="sh -s"; fi
-exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-config '${options.shell ?? "/bin/sh"}' -c "$command"
+exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-config ${options.login ? `'${options.login}' -f` : `'${options.shell ?? "/bin/sh"}'`} -c "$command"
 `,
   )
 
@@ -202,6 +209,14 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
     )
   })
 
+  const run = (stdin: string | Uint8Array, command = "sh -l -s") => {
+    const result = Bun.spawnSync([path.join(local, "ssh"), command], {
+      stdin: typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin,
+    })
+
+    return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
+  }
+
   const read = (relative: string) => {
     const location = path.join(home, relative)
 
@@ -223,11 +238,10 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
     read,
     commands,
     installed: () => existsSync(path.join(home, ".molly", "remote", version, "opencode")),
-    leftovers: () => {
-      const directory = path.join(home, ".molly", "remote", version)
-
-      return existsSync(directory) ? readdirSync(directory).filter((name) => name.startsWith(".install-")) : []
-    },
+    leftovers: () =>
+      [path.join(home, ".molly", "remote"), path.join(home, ".molly", "remote", version)].flatMap((directory) =>
+        existsSync(directory) ? readdirSync(directory).filter((name) => /^\.(install|upload)-/.test(name)) : [],
+      ),
     untouched: () => {
       expect(read("opencode-was-run")).toBeUndefined()
       expect(readFileSync(opencodeState, "utf8")).toBe(opencodeRegistration)
@@ -251,15 +265,14 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
         ),
       ),
     /** Runs one script as the remote would, for what `bootstrap` never does by itself. */
-    run: (body: string, stdin?: Uint8Array) => {
-      const result = Bun.spawnSync(
-        [path.join(local, "ssh"), stdin ? `sh -c '${body.replaceAll("'", "'\\''")}'` : "sh -l -s"],
-        {
-          stdin: stdin ?? new TextEncoder().encode(body),
-        },
-      )
+    run,
+    /** Makes the connection fail for every command that starts so. */
+    refuse: (prefix: string) => writeFileSync(path.join(root, "refuse"), prefix),
+    /** Both calls of an upload. */
+    upload: (sha256: string, bytes: Uint8Array) => {
+      const directory = parseUpload(run(uploadScript({ env, version, sha256 })).stdout)
 
-      return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
+      return run(bytes, uploadCommand(directory ?? ""))
     },
   }
 }
@@ -307,6 +320,8 @@ describe("remote scripts", () => {
       startScript({ env, port: 47474, version, replace: true }),
       installScript({ env, version, source: { type: "download", url: baseUrl + file, sha256 } }),
       installScript({ env, version, source: { type: "stdin", sha256 } }),
+      uploadScript({ env, version, sha256 }),
+      discardScript(env, ".upload-abc123"),
     ]
 
     for (const body of scripts) {
@@ -324,6 +339,10 @@ describe("remote scripts", () => {
     expect(() => archiveFor({ version, baseUrl, targets: {} }, "toString")).toThrow()
     expect(parseInstall("noise\nMOLLY_INSTALL=upload\n")).toEqual({ type: "upload" })
     expect(parseInstall("noise")).toBeUndefined()
+    expect(parseUpload("banner\nMOLLY_UPLOAD=.upload-aB3xY9\n")).toBe(".upload-aB3xY9")
+    expect(parseUpload("MOLLY_UPLOAD=.upload-a; id")).toBeUndefined()
+    expect(parseUpload("MOLLY_UPLOAD=../../etc")).toBeUndefined()
+    expect(() => uploadCommand(".upload-a\"; id")).toThrow()
   })
 })
 
@@ -336,7 +355,7 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
     expect(machine.installed()).toBe(true)
     expect(machine.leftovers()).toEqual([])
     expect(machine.requests).toEqual([])
-    expect(machine.commands()).not.toContain("sh -c")
+    expect(machine.commands()).not.toContain("install.sh")
     expect(machine.read("service-env")).toBe("molly molly 1 1 [unset]\n")
     const config = path.join(machine.home, ".config", "molly", "service.json")
     expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ port })
@@ -416,7 +435,7 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
 
     expect(result).toMatchObject({ ok: false, code: "install" })
     expect(result.ok ? "" : result.detail).toContain("Checksum mismatch")
-    expect(machine.commands()).not.toContain("sh -c")
+    expect(machine.commands()).not.toContain("install.sh")
     expect(machine.installed()).toBe(false)
   })
 
@@ -427,17 +446,14 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
     const result = await machine.connect()
 
     expect(result).toMatchObject({ ok: false, code: "install", detail: expect.stringContaining("Size mismatch") })
-    expect(machine.commands()).not.toContain("sh -c")
+    expect(machine.commands()).not.toContain("install.sh")
     expect(machine.installed()).toBe(false)
   })
 
   test("an uploaded archive is checked on the machine too", () => {
     const machine = sandbox({ shell })
 
-    const result = machine.run(
-      installScript({ env, version, source: { type: "stdin", sha256: "0".repeat(64) } }),
-      machine.archive,
-    )
+    const result = machine.upload("0".repeat(64), machine.archive)
 
     expect(parseInstall(result.stdout)).toMatchObject({ type: "checksum" })
     expect(machine.installed()).toBe(false)
@@ -474,10 +490,45 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
 
     expect(await machine.connect()).toEqual({ ok: true, value: endpoint })
     expect(machine.requests).toEqual([baseUrl + file])
-    expect(machine.commands()).toContain("sh -c")
+    expect(machine.commands()).toContain("/install.sh\"")
     expect(machine.installed()).toBe(true)
     expect(machine.leftovers()).toEqual([])
     machine.untouched()
+  })
+
+  // csh and tcsh end a quoted string at the newline: every remote command has to be a single line.
+  test.skipIf(!existsSync("/bin/csh"))("uploads through a csh login shell", async () => {
+    const machine = sandbox({ shell, login: "/bin/csh", downloader: "none" })
+
+    expect(await machine.connect()).toEqual({ ok: true, value: endpoint })
+    expect(machine.commands()).toContain("/install.sh\"")
+    expect(machine.installed()).toBe(true)
+    expect(machine.leftovers()).toEqual([])
+  })
+
+  test("removes what it uploaded when the install script fails", async () => {
+    const machine = sandbox({ shell, downloader: "none" })
+    const broken = pack(machine.root, "#!/bin/sh\nexit 1\n")
+    machine.release.bytes = broken
+    const manifest = {
+      version,
+      baseUrl,
+      targets: {
+        [target]: { file, sha256: createHash("sha256").update(broken).digest("hex"), size: broken.byteLength },
+      },
+    }
+
+    expect(await machine.connect({ remote: { manifest } })).toMatchObject({ ok: false, code: "install" })
+    expect(machine.installed()).toBe(false)
+    expect(machine.leftovers()).toEqual([])
+  })
+
+  test("removes the uploaded script when the call that runs it never starts", async () => {
+    const machine = sandbox({ shell, downloader: "none" })
+    machine.refuse("sh \"")
+
+    expect(await machine.connect()).toMatchObject({ ok: false, code: "install" })
+    expect(machine.leftovers()).toEqual([])
   })
 
   test("a release that is not there is unpublished", async () => {
@@ -495,7 +546,7 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
       value: endpoint,
     })
     expect(machine.requests).toEqual([])
-    expect(machine.commands()).toContain("sh -c")
+    expect(machine.commands()).toContain("/install.sh\"")
 
     const empty = sandbox({ shell })
     expect(await empty.connect({ remote: { directory: empty.home } })).toMatchObject({

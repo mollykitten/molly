@@ -163,7 +163,13 @@ fi
 `
     : ""
 }mkdir -p "$(dirname "$destination")"
-stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")
+${
+  source.type === "download"
+    ? `stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")`
+    : `# The directory the script was put into, see \`uploadScript\`.
+stage=$(dirname "$0")
+case "$stage" in */.molly/remote/.upload-*) ;; *) exit 1 ;; esac`
+}
 trap 'rm -rf "$stage"' EXIT
 ${
   source.type === "download"
@@ -188,6 +194,52 @@ test "$("$stage/package/bin/opencode" --version | awk '{print $NF}' | sed 's/^v/
 mv -f "$stage/package/bin/opencode" "$destination"
 printf 'MOLLY_INSTALL=installed\\n'
 `
+}
+
+// The archive is the upload's stdin, so the script has to be on the machine first. `ssh` hands the remote command to
+// the login shell, and csh refuses a newline inside quotes: the command that runs the script is one line.
+export function uploadScript(input: {
+  readonly env: Readonly<Record<string, string>>
+  readonly version: string
+  readonly sha256: string
+}) {
+  const script = installScript({ ...input, source: { type: "stdin", sha256: input.sha256 } })
+
+  if (script.split("\n").includes("MOLLY_SCRIPT")) throw new SshFailure("install", "MOLLY_SCRIPT")
+
+  return `${preamble(input.env)}umask 077
+mkdir -p "$HOME/.molly/remote"
+directory=$(mktemp -d "$HOME/.molly/remote/.upload-XXXXXX")
+trap 'rm -rf "$directory"' EXIT
+cat > "$directory/install.sh" <<'MOLLY_SCRIPT'
+${script}MOLLY_SCRIPT
+trap - EXIT
+printf 'MOLLY_UPLOAD=%s\\n' "\${directory##*/}"
+`
+}
+
+/** The name `uploadScript` printed. Anything else than what `mktemp` makes is not used in a command. */
+export function parseUpload(output: string) {
+  return output
+    .split(/\r?\n/)
+    .findLast((line) => line.startsWith("MOLLY_UPLOAD="))
+    ?.slice("MOLLY_UPLOAD=".length)
+    .match(/^\.upload-[A-Za-z0-9]+$/)?.[0]
+}
+
+function uploadPath(directory: string) {
+  if (parseUpload(`MOLLY_UPLOAD=${directory}`) !== directory) throw new SshFailure("install", directory)
+
+  return `$HOME/.molly/remote/${directory}`
+}
+
+export function uploadCommand(directory: string) {
+  return `sh "${uploadPath(directory)}/install.sh"`
+}
+
+/** The install script removes its own directory; this is for when it never ran. */
+export function discardScript(env: Readonly<Record<string, string>>, directory: string) {
+  return `${preamble(env)}rm -rf "${uploadPath(directory)}"\n`
 }
 
 export function parseInstall(output: string): InstallOutcome | undefined {

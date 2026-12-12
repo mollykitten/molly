@@ -1,17 +1,21 @@
 import { Effect, Option, Schema } from "effect"
 import { withoutEnvFingerprint } from "@opencode/client/service-env"
 import type { CliArchive, CliRemote } from "@opencode/plugin/gui/main"
-import { parseTarget, quote, runSsh, sshArgs, SshFailure } from "./command"
+import { parseTarget, runSsh, sshArgs, SshFailure } from "./command"
 import {
   acceptsRegistration,
   archiveFor,
   checksumFailure,
+  discardScript,
   discoverScript,
   installScript,
   parseInstall,
+  parseUpload,
   probeScript,
   readArchive,
   startScript,
+  uploadCommand,
+  uploadScript,
   versionScript,
 } from "./molly-remote"
 import { RemoteCli } from "./remote-cli"
@@ -136,16 +140,14 @@ const install = Effect.fnUntraced(function* (input: {
   const options = { env: input.remote.env, version: input.version }
   const sha256 = input.archive.sha256
 
-  const run = (args: string[], stdin: string | Uint8Array) =>
-    runSsh({ args: [...sshArgs(input.target), input.target.host, ...args], env: input.env, stdin }).pipe(
+  const exec = (command: string, stdin: string | Uint8Array) =>
+    runSsh({ args: [...sshArgs(input.target), input.target.host, command], env: input.env, stdin }).pipe(
       Effect.mapError((error) => (error.code === "ssh-missing" ? error : new SshFailure("install", error.message))),
-      Effect.map(parseInstall),
     )
 
   if (!input.remote.directory) {
-    const outcome = yield* run(
-      ["sh -l -s"],
-      installScript({ ...options, source: { type: "download", url: input.url, sha256 } }),
+    const outcome = parseInstall(
+      yield* exec("sh -l -s", installScript({ ...options, source: { type: "download", url: input.url, sha256 } })),
     )
 
     if (outcome?.type === "installed") return
@@ -157,10 +159,14 @@ const install = Effect.fnUntraced(function* (input: {
 
   const bytes = yield* readArchive(input.remote, input.archive, input.url)
 
-  // The upload uses stdin; the script itself must be the remote command.
-  const outcome = yield* run(
-    [`sh -c ${quote(installScript({ ...options, source: { type: "stdin", sha256 } }))}`],
-    bytes,
+  const directory = parseUpload(yield* exec("sh -l -s", uploadScript({ ...options, sha256 })))
+
+  if (!directory) return yield* Effect.fail(new SshFailure("install"))
+
+  const outcome = parseInstall(
+    yield* exec(uploadCommand(directory), bytes).pipe(
+      Effect.tapError(() => exec("sh -l -s", discardScript(options.env, directory)).pipe(Effect.ignore)),
+    ),
   )
 
   if (outcome?.type === "checksum") return yield* Effect.fail(checksumFailure(input.archive, outcome.actual))

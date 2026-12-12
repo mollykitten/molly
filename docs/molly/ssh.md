@@ -22,6 +22,7 @@ The archive's sha256 is checked before anything is unpacked or run:
 
 - The remote machine downloads it with `curl` or `wget` and checks it with `sha256sum`, `shasum -a 256` or `openssl`.
 - If it has no download tool or no sha256 tool, or the download fails, the desktop downloads the archive, checks its size and sha256, and sends it over SSH. A machine with a sha256 tool checks it again.
+- That upload takes two calls: the first writes the install script into a `~/.molly/remote/.upload-*` directory, the second runs it with the archive on stdin. `ssh` hands the command to the login shell, and `csh` refuses a multi-line one.
 - A wrong checksum fails the connection. Nothing is unpacked, run or retried by another route.
 
 The manifest's `version` is the `OPENCODE_VERSION` the archives were built with: the installed binary must report it. A missing or invalid manifest, or one for another version than the app, only turns SSH off: a connection reports why.
