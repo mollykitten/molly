@@ -11,6 +11,7 @@ import { App } from "../app.js"
 import { Artifact } from "../artifact.js"
 import { BlobStore } from "../blob-store.js"
 import { Model } from "../model.js"
+import { ModelResolver } from "../model-resolver.js"
 import { Provider } from "../provider.js"
 import { Command } from "../command.js"
 import { Config } from "../config.js"
@@ -212,6 +213,7 @@ const nodes = [
   // molly: idle compaction loads a session's context and holds it idle while it applies the summary.
   SessionContext.node,
   SessionExecution.node,
+  ModelResolver.node,
   SessionInstructions.node,
   SessionSearch.node,
   SessionSearchBuild.node,

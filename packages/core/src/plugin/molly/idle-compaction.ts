@@ -1,11 +1,13 @@
 export * as IdleCompactionPlugin from "./idle-compaction.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
+import type { Model } from "@opencode/schema/model"
 import type { Session } from "@opencode/schema/session"
 import { withoutParentSpan } from "@opencode/util/observability/tracing"
 import { Cause, Clock, DateTime, Effect, FiberMap, Stream } from "effect"
 import { Database } from "../../database/database.js"
 import { Flag } from "../../flag.js"
+import { ModelResolver } from "../../model-resolver.js"
 import { SessionCompaction } from "../../session/compaction.js"
 import { SessionContext } from "../../session/context.js"
 import { SessionExecution } from "../../session/execution.js"
@@ -33,46 +35,57 @@ export const Plugin = define({
     const compaction = yield* SessionCompaction.Service
     const contexts = yield* SessionContext.Service
     const execution = yield* SessionExecution.Service
+    const resolver = yield* ModelResolver.Service
     const db = (yield* Database.Service).db
     const timers = yield* FiberMap.make<Session.ID>()
 
-    // What the next step would send, read without admitting instruction updates to the history.
-    const load = Effect.fnUntraced(function* (sessionID: Session.ID) {
-      const selected = yield* contexts.select(sessionID)
-      // The primary model, as for a step: the cached prefix was written for it.
-      const model = yield* contexts.resolveModel(selected.session, { kind: "primary", agent: selected.agent.id })
-      const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, model.ref)
-      return {
-        session: selected.session,
-        agent: selected.agent,
-        tools: selected.tools,
-        model,
-        initial: history.initial,
-        messages: history.messages,
-      }
+    // The latest response and its model, which holds the cached prefix. Resolved from the catalog, not the way a turn
+    // resolves it: that runs routing and spend caps, which may switch the session's model or ask the user.
+    const latest = Effect.fnUntraced(function* (sessionID: Session.ID) {
+      const messages = yield* SessionHistory.load(db, sessionID, "latest")
+      const message = messages.findLast((message) => message.type === "assistant" && message.tokens !== undefined)
+      if (message?.type !== "assistant") return
+      const model = yield* resolver.resolve(message.model)
+      return model && { message, model }
     })
 
     // A subagent reports to its parent and is done, and a staged revert is about to drop part of the history.
     const eligible = Effect.fnUntraced(function* (sessionID: Session.ID) {
+      if (!(yield* flags.enabled("idle_compaction"))) return false
       const session = yield* ctx.session.get({ sessionID }).pipe(Effect.orDie)
       return !session.parentID && !session.time.archived && !session.revert
     })
 
     const compactIdle = Effect.fnUntraced(function* (sessionID: Session.ID) {
       if (!(yield* eligible(sessionID))) return
-      const ended = yield* load(sessionID)
-      const latest = ended.messages.findLast((message) => message.type === "assistant" && message.tokens !== undefined)
-      if (!latest) return
+      const ended = yield* latest(sessionID)
+      if (!ended) return
       // The cache's lifetime runs from the latest request, not from the end of the turn.
       const due =
-        DateTime.toEpochMillis(latest.time.created) +
+        DateTime.toEpochMillis(ended.message.time.created) +
         SessionCompaction.cacheLifetime(ended.model.cache?.ttl) -
         IDLE_CACHE_MARGIN
       yield* Effect.sleep(Math.max(0, due - (yield* Clock.currentTimeMillis)))
 
       if ((yield* execution.isActive(sessionID)) || !(yield* eligible(sessionID))) return
-      const context = yield* load(sessionID)
-      if (!(yield* compaction.summarizeIdle(context, IDLE_CONTEXT_SHARE))) return
+      const found = yield* latest(sessionID)
+      if (!found) return
+      const selected = yield* contexts.select(sessionID)
+      // After a switch of model or agent the next request misses the cache, and so would the summary's.
+      if (selected.agent.id !== found.message.agent) return
+      if (selected.session.model && !sameModel(selected.session.model, found.message.model)) return
+      // What the next step would send, read without admitting instruction updates to the history.
+      const history = yield* SessionHistory.preview(db, sessionID, selected.instructions, found.model.ref)
+      const context = {
+        session: selected.session,
+        agent: selected.agent,
+        tools: selected.tools,
+        model: found.model,
+        initial: history.initial,
+        messages: history.messages,
+      }
+      const discard = yield* compaction.summarizeIdle(context, IDLE_CONTEXT_SHARE)
+      if (!discard) return
 
       // Only quick reads and writes here: a prompt that arrives meanwhile waits for them.
       const apply = Effect.gen(function* () {
@@ -81,12 +94,14 @@ export const Plugin = define({
         if (!sameMessages(context.messages, messages)) return
         yield* compaction.compact({ reason: "idle", context: { ...context, messages } })
       })
-      yield* execution.exclusive
-        ? execution.exclusive(sessionID, apply).pipe(
-            // A turn started first.
-            Effect.catchTag("Session.BusyError", () => Effect.void),
-          )
-        : apply
+      yield* (
+        execution.exclusive
+          ? execution.exclusive(sessionID, apply).pipe(
+              // A turn started first.
+              Effect.catchTag("Session.BusyError", () => Effect.void),
+            )
+          : apply
+      ).pipe(Effect.ensuring(discard))
     })
 
     yield* ctx.event
@@ -111,7 +126,7 @@ export const Plugin = define({
               event.type === "session.execution.failed" ||
               // A shutdown keeps the turn to resume it, so the session is not idle.
               (event.type === "session.execution.interrupted" && event.data.reason !== "shutdown")
-            if (!ended || !(yield* flags.enabled("idle_compaction"))) return yield* FiberMap.remove(timers, sessionID)
+            if (!ended) return yield* FiberMap.remove(timers, sessionID)
             yield* FiberMap.run(
               timers,
               sessionID,
@@ -131,6 +146,11 @@ export const Plugin = define({
       )
   }),
 })
+
+const sameModel = (left: Model.Ref, right: Model.Ref) =>
+  left.providerID === right.providerID &&
+  left.id === right.id &&
+  (left.variant ?? "default") === (right.variant ?? "default")
 
 const sameMessages = (before: ReadonlyArray<SessionMessage.Info>, after: ReadonlyArray<SessionMessage.Info>) =>
   before.length === after.length && before.every((message, index) => message.id === after[index].id)

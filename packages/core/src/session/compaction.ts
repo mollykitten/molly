@@ -86,9 +86,15 @@ export interface Interface extends State.Transformable<Editor> {
   /**
    * molly: idle compaction. Summarizes in the background once the context reaches `share` of the automatic threshold,
    * and waits for that summary. The history is untouched until `compact` with reason `idle` applies it. Interrupting
-   * stops a summary this call started and keeps one it found. True when a summary of this conversation is ready.
+   * stops a summary this call started and keeps one it found.
+   *
+   * Returns nothing when no summary of this conversation is ready, else what to run once done with it: it drops a
+   * summary this call started that was not applied. One left behind would keep the runner from writing a fresher one.
    */
-  readonly summarizeIdle: (context: SessionContext.Loaded, share: number) => Effect.Effect<boolean>
+  readonly summarizeIdle: (
+    context: SessionContext.Loaded,
+    share: number,
+  ) => Effect.Effect<Effect.Effect<void> | undefined>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
@@ -123,6 +129,10 @@ type Background = {
 type Precomputed = {
   readonly firstID: SessionMessage.ID | undefined
   readonly keepID: SessionMessage.ID
+  /** molly: the model that writes it, so idle compaction applies it without resolving one. */
+  readonly model: SessionContext.Loaded["model"]
+  /** molly: the budget it was written for. */
+  readonly cap: number
   /** The longest tail since `keepID` that compaction still accepts beside this summary. */
   readonly tailLimit: number
   /** Background summaries that failed since the last compaction, this one included once it has. */
@@ -317,7 +327,7 @@ export const layer = Layer.effect(
 
       // Only the user compacts when automatic compaction is off, overflow included.
       if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
-      if (trigger.reason === "idle") return yield* applyIdle(trigger, settings.buffer)
+      if (trigger.reason === "idle") return yield* applyIdle(trigger)
       if (
         trigger.reason === "auto" &&
         !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
@@ -429,6 +439,8 @@ export const layer = Layer.effect(
       precomputed.set(sessionID, {
         firstID: context.messages[0]?.id,
         keepID: anchor.id,
+        model: model.context.model,
+        cap: model.cap,
         tailLimit: tailLimit(model.cap),
         failures,
         usage,
@@ -442,7 +454,7 @@ export const layer = Layer.effect(
       share: number,
     ) {
       const ceiling = calculateCeiling(context.model.limit, state.get().buffer)
-      if (total(estimatePrompt(context)) < ceiling * share) return false
+      if (total(estimatePrompt(context)) < ceiling * share) return
 
       const sessionID = context.session.id
       const found = precomputed.get(sessionID)
@@ -458,17 +470,14 @@ export const layer = Layer.effect(
         yield* precompute(Effect.succeed(context), undefined, share)
         const held = precomputed.get(sessionID)
         if (held !== found) started = held
-        if (!held || heldIndex(held, context) < 0) return false
-        return Exit.isSuccess(yield* Fiber.await(held.fiber))
+        if (!held || heldIndex(held, context) < 0) return
+        return Exit.isSuccess(yield* Fiber.await(held.fiber)) ? drop : undefined
       }).pipe(Effect.onInterrupt(() => drop))
     })
 
     // molly: the caller holds the Session idle meanwhile, so anything that would need a model call is skipped, with no
     // events. Uninterruptible, so a started compaction always ends.
-    const applyIdle = Effect.fnUntraced(function* (
-      trigger: Trigger,
-      buffer: Settings["buffer"],
-    ): Effect.fn.Return<Outcome> {
+    const applyIdle = Effect.fnUntraced(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
       const context = trigger.context
       const sessionID = context.session.id
       const held = precomputed.get(sessionID)
@@ -477,10 +486,10 @@ export const layer = Layer.effect(
       if (!held || !exit || Exit.isFailure(exit) || context.model.compaction?.type === "native")
         return { status: "skipped" }
 
-      const model = yield* selectModel(context, buffer, false)
-      const selected = { ...trigger, context: model.context }
+      // Resolving the model again would run its hooks under the hold; the summary carries the one that wrote it.
+      const selected = { ...trigger, context: { ...context, model: held.model } }
       precomputed.delete(sessionID)
-      const swapped = yield* usePrecomputed(selected, held, model.cap, false)
+      const swapped = yield* usePrecomputed(selected, held, held.cap, false)
       if (!swapped) return { status: "skipped" }
       yield* bus.publish(SessionEvent.Compaction.Started, { sessionID, reason: "auto" })
       return yield* publish(selected, swapped)

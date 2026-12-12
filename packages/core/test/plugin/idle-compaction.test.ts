@@ -12,10 +12,13 @@ import { Flag } from "@opencode/core/flag"
 import { Instructions } from "@opencode/core/instructions/index"
 import { Job } from "@opencode/core/job"
 import { Location } from "@opencode/core/location"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { IdleCompactionPlugin } from "@opencode/core/plugin/molly/idle-compaction"
+import { Model } from "@opencode/core/model"
 import { Project } from "@opencode/core/project"
 import { ProjectTable } from "@opencode/core/project/sql"
+import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionCompaction } from "@opencode/core/session/compaction"
@@ -142,6 +145,8 @@ const setup = Effect.fnUntraced(function* (options?: {
   readonly input?: number
   readonly parentID?: Session.ID
   readonly auto?: boolean
+  /** The model or agent the user switched to after the latest response. */
+  readonly switched?: { readonly model?: string; readonly agent?: string }
 }) {
   requests = []
   beforeResponse = Effect.void
@@ -168,6 +173,9 @@ const setup = Effect.fnUntraced(function* (options?: {
       directory: "/project",
       title: sessionID,
       version: "test",
+      ...(options?.switched?.model
+        ? { model: { providerID: Provider.ID.make("test"), id: Model.ID.make(options.switched.model) } }
+        : {}),
     })
     .run()
     .pipe(Effect.orDie)
@@ -182,12 +190,16 @@ const setup = Effect.fnUntraced(function* (options?: {
       session.pipe(
         Effect.map((info) => ({
           session: info,
-          agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
+          agent: {
+            id: Agent.ID.make(options?.switched?.agent ?? Agent.defaultID),
+            info: Agent.Info.default(Agent.defaultID),
+          },
           instructions: Instructions.empty,
           tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
         })),
       ),
-    resolveModel: () => Effect.succeed(resolved),
+    // A turn's resolution runs routing and spend caps, so the plugin must never ask for it.
+    resolveModel: () => Effect.die("unused context.resolveModel"),
     load: () => Effect.die("unused context.load"),
     selectTitle: () => Effect.die("unused context.selectTitle"),
     get request(): never {
@@ -213,6 +225,18 @@ const setup = Effect.fnUntraced(function* (options?: {
     awaitIdle: () => Effect.die("unused execution.awaitIdle"),
   })
 
+  const resolver = ModelResolver.Service.of({
+    resolve: () => Effect.succeed(resolved),
+    fallback: () => Effect.die("unused resolver.fallback"),
+    resolveModel: () => Effect.die("unused resolver.resolveModel"),
+    resolveImage: () => Effect.die("unused resolver.resolveImage"),
+    resolveVideo: () => Effect.die("unused resolver.resolveVideo"),
+    resolveDecision: () => Effect.die("unused resolver.resolveDecision"),
+  })
+
+  const flags = yield* Flag.Service
+  const toggle = { on: true }
+
   yield* IdleCompactionPlugin.Plugin.effect(
     host({
       // The real bus, so anything the compaction itself publishes reaches the plugin again.
@@ -231,6 +255,11 @@ const setup = Effect.fnUntraced(function* (options?: {
   ).pipe(
     Effect.provideService(SessionContext.Service, contexts),
     Effect.provideService(SessionExecution.Service, execution),
+    Effect.provideService(ModelResolver.Service, resolver),
+    Effect.provideService(Flag.Service, {
+      ...flags,
+      enabled: (key) => (toggle.on ? flags.enabled(key) : Effect.succeed(false)),
+    }),
   )
   yield* settle
 
@@ -248,6 +277,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     running,
     holds,
     compaction,
+    setFlag: (on: boolean) => Effect.sync(() => (toggle.on = on)),
     turnStarted: publish(bus.publish(SessionEvent.Execution.Started, { sessionID })),
     turnEnded: publish(bus.publish(SessionEvent.Execution.Succeeded, { sessionID })),
     shutdown: publish(bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: "shutdown" })),
@@ -258,6 +288,20 @@ const setup = Effect.fnUntraced(function* (options?: {
       Effect.map((rows) => rows.filter((row) => row.type.startsWith("session.compaction."))),
     ),
     row: db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie),
+    /** Applies whatever summary compaction still holds for the session. */
+    applyHeld: Effect.gen(function* () {
+      return yield* compaction.compact({
+        reason: "idle",
+        context: {
+          session: yield* session,
+          agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
+          model: resolved,
+          initial: [],
+          tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
+          messages: yield* store.context(sessionID),
+        },
+      })
+    }),
   }
 })
 
@@ -272,6 +316,17 @@ const holdSummaries = Effect.gen(function* () {
 })
 
 describe("IdleCompactionPlugin", () => {
+  it.effect("stops when the flag is turned off before the timer fires", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* at(2)
+      yield* idle.setFlag(false)
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
   it.effect("compacts before the prompt cache expires, counted from the latest request", () =>
     Effect.gen(function* () {
       const idle = yield* setup()
@@ -361,6 +416,8 @@ describe("IdleCompactionPlugin", () => {
       yield* held.release
       expect(idle.holds.taken).toBe(1)
       expect(yield* idle.compactionEvents).toEqual([])
+      // Dropped, so the runner is free to write a fresher one.
+      expect(yield* idle.applyHeld).toEqual({ status: "skipped" })
     }),
   )
 
@@ -373,6 +430,7 @@ describe("IdleCompactionPlugin", () => {
       idle.running.add(idle.sessionID)
       yield* held.release
       expect(yield* idle.compactionEvents).toEqual([])
+      expect(yield* idle.applyHeld).toEqual({ status: "skipped" })
     }),
   )
 
@@ -383,6 +441,24 @@ describe("IdleCompactionPlugin", () => {
       yield* at(60)
       expect(requests).toHaveLength(0)
       expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("skips a session whose model was switched since the latest response", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ switched: { model: "other-model" } })
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
+  it.effect("skips a session whose agent was switched since the latest response", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ switched: { agent: "plan" } })
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
     }),
   )
 
