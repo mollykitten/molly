@@ -320,6 +320,10 @@ The classifier is on for everyone. Precedence, highest first: the user's `agents
 command run once without the sandbox. If approved, the next identical command from the same session runs unsandboxed,
 once, within 10 minutes. The classifier still judges that command: an escape lifts the sandbox, not the rules.
 
+Where there is no backend, an escape the person approved is the one command that runs without `runWithoutBackend`: they saw
+it and allowed it once. An escape Bypass granted does not. A client's own auto-approve switch (the app's auto-accept, the
+TUI's, `opencode run --auto`) answers the escape card too, and the plugin cannot tell that answer from the person's.
+
 ## Configuration
 
 `$MOLLY_HOME/sandbox/config.json`:
@@ -601,10 +605,9 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
     on the path check.
   - **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
     says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
-  - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected (unless the
-    person gave `runWithoutBackend`, see "Systems without a sandbox"), but an escape a mode granted (Bypass, Auto) is not run under any
-    profile there, consent or not: `engine.ts` returns before the boundary profile when the platform is not macOS, so that command runs
-    unsandboxed. The file tools there fall back to the path check, which is a hint (the check and the write are two
+  - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected unless the
+    person gave `runWithoutBackend` (see "Systems without a sandbox"). An escape a mode granted (Bypass) lifts nothing there, since there
+    is no boundary profile to leave in place: the command is an ordinary one, refused without the consent. The file tools there fall back to the path check, which is a hint (the check and the write are two
     steps, so a background process of the child can swap a directory for a link between them, widest in Manual mode while a card waits).
 
 **Escapes the sandbox can't close**

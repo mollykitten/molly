@@ -201,7 +201,7 @@ export function createEngine(deps: Deps) {
   const remoteSessions = new Set<string>()
   const escapes = new Map<string, { until: number; boundary: boolean }>()
   /** Sandbox escapes a mode (Bypass or Auto) allowed, not the person: they run with the harness boundary still in place. */
-  const modeEscapes = new Map<string, number>()
+  const modeEscapes = new Map<string, { until: number; count: number }>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
   /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
@@ -254,7 +254,7 @@ export function createEngine(deps: Deps) {
     if (pendingCd.size > 500) pendingCd.clear()
     if (sessionCwd.size > 1000) sessionCwd.clear()
     for (const [key, item] of escapes) if (item.until < now()) escapes.delete(key)
-    for (const [key, until] of modeEscapes) if (until < now()) modeEscapes.delete(key)
+    for (const [key, flag] of modeEscapes) if (flag.until < now()) modeEscapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
     if (reviews.size > 500) reviews.clear()
@@ -784,24 +784,30 @@ export function createEngine(deps: Deps) {
         noteOff(config, owner?.agent)
         return
       }
-      const escape = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      const granted = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      if (owner && granted) escapes.delete(escapeKey(owner.sessionID, invocation.command))
+      // A mode's escape lifts the sandbox only down to the boundary around the harness. Where there is no backend there is no
+      // boundary, so it lifts nothing: the command is an ordinary one there, and runs only with the person's consent.
+      const escape = granted && (!granted.boundary || hasBackend(platform)) ? granted : undefined
       if (owner && escape) {
-        escapes.delete(escapeKey(owner.sessionID, invocation.command))
-        log({
-          kind: "escape",
-          effect: "unsandboxed",
-          reason: !escape.boundary
-            ? "A one-time sandbox escape approved by the user was used."
-            : hasBackend(platform)
+        // Written once the command is sure to run that way: a refused one has not used the escape.
+        const used = () =>
+          log({
+            kind: "escape",
+            effect: "unsandboxed",
+            reason: escape.boundary
               ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
-              : `A one-time sandbox escape allowed by the session's permission mode was used. There is no sandbox backend for ${platform}, so no boundary profile applies.`,
-          resources: [invocation.command],
-          sessionID: owner.sessionID,
-          agent: owner.agent,
-        })
+              : "A one-time sandbox escape approved by the user was used.",
+            resources: [invocation.command],
+            sessionID: owner.sessionID,
+            agent: owner.agent,
+          })
         // An escape the person approved lifts the sandbox. One a mode approved lifts everything but the boundary around the
         // harness: its state and secrets, `$MOLLY_HOME` and the server's port (docs/molly/security-boundary.md).
-        if (!escape.boundary || !hasBackend(platform)) return
+        if (!escape.boundary) {
+          used()
+          return
+        }
         try {
           const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
           // The boundary profile of an escape a mode granted: writes anywhere but the home directory's dotfiles and `~/Library`,
@@ -830,6 +836,7 @@ export function createEngine(deps: Deps) {
             ],
           })
           invocation.shell = install(data, profile, real).shell
+          used()
         } catch (error) {
           refuse(invocation, `molly-sandbox could not set up the boundary for an escape: ${error instanceof Error ? error.message : String(error)}`, owner)
         }
@@ -995,8 +1002,12 @@ export function createEngine(deps: Deps) {
     /** Approves a one-time escape for the exact command, after the user said yes. */
     grantEscape(sessionID: string, command: string) {
       const key = escapeKey(sessionID, command)
-      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary: (modeEscapes.get(key) ?? 0) > now() })
-      modeEscapes.delete(key)
+      const flag = modeEscapes.get(key)
+      const boundary = flag !== undefined && flag.until > now()
+      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary })
+      // One flag per grant: two grants of the same command in one turn must not leave the second looking like the person's.
+      if (boundary && flag.count > 1) modeEscapes.set(key, { until: flag.until, count: flag.count - 1 })
+      else modeEscapes.delete(key)
     },
 
     /** The permission mode of a session as it applies now: its own, its parent's, or the user's default. */
@@ -1413,7 +1424,9 @@ export function createEngine(deps: Deps) {
   /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
   function flagEscape(event: Evaluation) {
     const command = event.resources[0]
-    if (command !== undefined) modeEscapes.set(escapeKey(event.sessionID, command), now() + ESCAPE_TTL_MS)
+    if (command === undefined) return
+    const key = escapeKey(event.sessionID, command)
+    modeEscapes.set(key, { until: now() + ESCAPE_TTL_MS, count: (modeEscapes.get(key)?.count ?? 0) + 1 })
   }
 
   /** Whether a rule the user wrote asks about one of this request's resources. */

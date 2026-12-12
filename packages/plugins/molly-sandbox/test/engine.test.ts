@@ -718,7 +718,7 @@ describe("shellCreate", () => {
     expect(unattributed.engine.forProcess("ses_planned")).toMatchObject({ kind: "refused" })
   })
 
-  const plannedFor = (t: ReturnType<typeof setup>, sessionID: string, mode: "plan" | "manual") =>
+  const plannedFor = (t: ReturnType<typeof setup>, sessionID: string, mode: "plan" | "manual" | "auto" | "bypass") =>
     writeSessionMode({ sessionID, mode, env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
 
   const typed = (t: ReturnType<typeof setup>, sessionID: string | undefined) => {
@@ -752,6 +752,84 @@ describe("shellCreate", () => {
     expect(refused(typed(t, "ses_child"))).toBe(false)
     plannedFor(t, "ses_parent", "plan")
     expect(refused(typed(t, "ses_child"))).toBe(true)
+  })
+
+  // A sandbox escape as the plugin's tool grants it: the permission is asked, then the grant is recorded.
+  const askEscape = async (t: ReturnType<typeof setup>, mode: "manual" | "auto" | "bypass", command = "ls") => {
+    plannedFor(t, "ses_1", mode)
+    const request = evaluation({ action: "sandbox.escape", resources: [command] })
+    await t.engine.evaluate(request)
+    return request.effect
+  }
+
+  const escaped = (t: ReturnType<typeof setup>, command = "ls") => {
+    t.engine.grantEscape("ses_1", command)
+    t.engine.toolBefore(call("c1", command))
+    return run(t, command, { PATH: "/usr/bin", GITHUB_TOKEN: "secret" })
+  }
+
+  test("no backend: an escape that Bypass granted is an ordinary command, refused without the consent", async () => {
+    const t = linux({})
+    expect(await askEscape(t, "bypass")).toBe("allow")
+    const inv = escaped(t)
+    expect(refused(inv)).toBe(true)
+    expect(inv.command).toContain("Settings, Servers")
+    // Nothing says the escape was used: the command did not run.
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toEqual([])
+  })
+
+  test("no backend, consent: an escape that Bypass granted runs as any command does, its environment scrubbed", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await askEscape(t, "bypass")
+    const inv = escaped(t)
+    expect(inv.command).toBe("ls")
+    expect(inv.env).toEqual({ PATH: "/usr/bin" })
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toMatchObject([{ kind: "sandbox" }])
+  })
+
+  test("no backend, consent: an escape that Bypass granted is still refused once the session is in Plan", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await askEscape(t, "bypass")
+    plannedFor(t, "ses_1", "plan")
+    expect(escaped(t).command).toContain("Plan mode")
+  })
+
+  test("no backend: two grants of one command that Bypass allowed are both Bypass's, never the person's", async () => {
+    const t = linux({})
+    await askEscape(t, "bypass")
+    await askEscape(t, "bypass")
+    t.engine.grantEscape("ses_1", "ls")
+    expect(refused(escaped(t))).toBe(true)
+  })
+
+  test.each(["manual", "auto"] as const)("no backend: in %s the escape is the person's to approve, and an approved one runs without the consent", async (mode) => {
+    const t = linux({})
+    expect(await askEscape(t, mode)).toBe("ask")
+    const inv = escaped(t)
+    expect(inv.command).toBe("ls")
+    expect(inv.env.GITHUB_TOKEN).toBe("secret")
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toMatchObject([{ kind: "escape" }])
+  })
+
+  test("an escape whose boundary profile cannot be built is refused, and the log does not say it was used", async () => {
+    const t = setup()
+    await askEscape(t, "bypass")
+    t.engine.grantEscape("ses_1", "ls")
+    t.engine.toolBefore(call("c1", "ls"))
+    // A file where the wrappers go: the profile cannot be installed.
+    writeFileSync(path.join(t.home, ".molly", "sandbox", "bin"), "not a directory")
+    const inv = run(t)
+    expect(refused(inv)).toBe(true)
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toEqual([])
+  })
+
+  test("with a backend an escape that Bypass granted keeps the boundary profile, consent or not", async () => {
+    for (const input of [{}, { runWithoutBackend: true }]) {
+      const t = setup(input)
+      await askEscape(t, "bypass")
+      const inv = escaped(t)
+      expect(readFileSync(inv.shell, "utf8")).toContain("sandbox-exec")
+    }
   })
 
   test("the consent changes nothing where there is a backend: the command is still wrapped", () => {
