@@ -261,6 +261,25 @@ describe("what the page shows", () => {
     expect(state.file).toBe("~/.molly-test-not-created/sandbox/config.json")
   })
 
+  test("the consent for a platform with no backend is written as true, removed by false, and leaves the rest alone", () => {
+    const s = setup({ futureField: 1, agents: { custom: { mode: "on" } } })
+    expect(view(s.env).runWithoutBackend).toBe(false)
+    s.patch({ runWithoutBackend: true })
+    expect(s.written()).toEqual({ futureField: 1, agents: { custom: { mode: "on" } }, runWithoutBackend: true })
+    expect(load(s.env).runWithoutBackend).toBe(true)
+    expect(view(s.env)).toMatchObject({ runWithoutBackend: true, sandboxOff: false, mode: "ask" })
+    s.patch({ runWithoutBackend: false })
+    expect(s.written()).toEqual({ futureField: 1, agents: { custom: { mode: "on" } } })
+    expect(view(s.env).runWithoutBackend).toBe(false)
+  })
+
+  test("a damaged file gives no consent and is not overwritten by one", () => {
+    const s = setup("{ nope")
+    expect(view(s.env).runWithoutBackend).toBe(false)
+    expect(() => s.patch({ runWithoutBackend: true })).toThrow(InvalidPatch)
+    expect(readFileSync(s.file, "utf8")).toBe("{ nope")
+  })
+
   test("merge still agrees with what was written", () => {
     const s = setup()
     s.patch({ mode: "on", class: { name: "executors", mode: "off" } })

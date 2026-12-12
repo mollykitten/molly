@@ -50,6 +50,11 @@ export const Sandbox = Schema.Struct({
   defaultMode: PermissionMode,
   /** The advanced setting in Developer: some agent runs with no sandbox at all. Not a permission mode. */
   sandboxOff: Schema.Boolean,
+  /**
+   * Whether the person allowed commands to run where there is no backend (`supported` false). Absent from a server that
+   * predates the question: such a server ignores the answer, so a client must not ask it.
+   */
+  runWithoutBackend: Schema.optionalKey(Schema.Boolean),
   /** The mode agents with no class-specific setting follow (`mode` in the user's file). */
   mode: SandboxMode,
   network: Schema.Boolean,
@@ -133,6 +138,8 @@ export const SandboxPatch = Schema.Struct({
   defaultMode: Schema.optionalKey(PermissionMode),
   /** `true` turns the sandbox off for every agent, `false` takes every `off` away so the built-in modes apply again. */
   sandboxOff: Schema.optionalKey(Schema.Boolean),
+  /** Allows commands to run unsandboxed where there is no backend; `false` withdraws it. Only the person sends this. */
+  runWithoutBackend: Schema.optionalKey(Schema.Boolean),
   mode: Schema.optionalKey(SandboxMode),
   network: Schema.optionalKey(Schema.Boolean),
   keychain: Schema.optionalKey(Schema.Boolean),

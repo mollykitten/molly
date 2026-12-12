@@ -5,6 +5,7 @@ import { MollySettings } from "@opencode/schema/molly-settings"
 import { decisionsFile } from "@molly/plugin-sandbox/log"
 import { read as readDecisions } from "@molly/plugin-sandbox/decisions"
 import { mollyHome } from "@molly/plugin-sandbox/paths"
+import { hasBackend } from "@molly/plugin-sandbox/process-sandbox"
 import * as SandboxConfig from "@molly/plugin-sandbox/user-config"
 import { Effect, Semaphore } from "effect"
 import { JudgeProfile } from "./judge-profile.js"
@@ -55,7 +56,7 @@ export const Plugin = define({
     const safety = Effect.fn("MollySettings.safety")(function* (): Effect.fn.Return<MollySettings.Safety> {
       const view = SandboxConfig.view()
       return {
-        sandbox: { supported: process.platform === "darwin", ...view },
+        sandbox: { supported: hasBackend(process.platform), ...view },
         judge: SettingsJudge.view(directory),
         verify: yield* verify(),
         decisionsFile: SandboxConfig.tilde(decisionsFile(mollyHome())),
