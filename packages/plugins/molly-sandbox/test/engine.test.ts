@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { merge, resolve, type Config } from "../src/config.js"
@@ -530,8 +530,38 @@ describe("shellCreate", () => {
     engine.shellCreate(inv)
     const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
     expect(proc.exitCode).toBe(126)
-    expect(proc.stderr.toString()).toContain("molly-sandbox could not set up the sandbox")
+    expect(proc.stdout.toString()).toContain("molly-sandbox could not set up the sandbox")
     expect(inv.command).not.toContain('"')
+  })
+
+  // A login shell may be csh or tcsh, where `>&2` writes a file named `2` into the project, `!` expands history even
+  // inside single quotes, and a quoted string cannot span lines.
+  test.skipIf(process.platform !== "darwin")("a refusal reads the same in every login shell and writes no file", () => {
+    const hostile = mkdtempSync(path.join(os.tmpdir(), "molly-refusal-"))
+    const molly = path.join(hostile, "it's !boom\nnext")
+    mkdirSync(molly)
+    writeFileSync(path.join(molly, "sandbox"), "not a directory")
+    const broken = setup({}, { env: { MOLLY_HOME: molly, PATH: process.env.PATH } })
+    const linux = setup({}, { platform: "linux" })
+    const cases = [
+      { from: broken, says: "it's !boom" },
+      { from: linux, says: "tell them and stop." },
+    ]
+
+    for (const { from, says } of cases) {
+      const inv = invocation("ls", from.root)
+      from.engine.shellCreate(inv)
+
+      for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/csh", "/bin/tcsh"]) {
+        const cwd = mkdtempSync(path.join(os.tmpdir(), "molly-refusal-cwd-"))
+        const proc = Bun.spawnSync([shell, "-c", inv.command], { cwd })
+        const out = proc.stdout.toString()
+        expect(`${shell} ${proc.exitCode}`).toBe(`${shell} 126`)
+        expect(out).toContain("molly-sandbox")
+        expect(out).toContain(says)
+        expect(readdirSync(cwd)).toEqual([])
+      }
+    }
   })
 
   test("fails closed: if the sandbox can't be set up the command does not run", () => {
@@ -600,11 +630,11 @@ describe("shellCreate", () => {
     engine.shellCreate(inv)
     const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
     expect(proc.exitCode).toBe(126)
-    expect(proc.stderr.toString()).toContain("no sandbox backend for linux")
+    expect(proc.stdout.toString()).toContain("no sandbox backend for linux")
     // The way out named to the model is the person's consent in Molly, not a file to edit.
-    expect(proc.stderr.toString()).toContain("Settings, Servers")
-    expect(proc.stderr.toString()).toContain("Do not try to allow it yourself")
-    expect(proc.stderr.toString()).not.toContain("config.json")
+    expect(proc.stdout.toString()).toContain("Settings, Servers")
+    expect(proc.stdout.toString()).toContain("Do not try to allow it yourself")
+    expect(proc.stdout.toString()).not.toContain("config.json")
     expect(inv.shell).toBe("/bin/zsh")
     expect(decisions()[0]).toMatchObject({ kind: "sandbox", effect: "refused" })
     const off = setup({ mode: "off" }, { platform: "linux" })

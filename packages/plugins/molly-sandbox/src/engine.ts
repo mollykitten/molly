@@ -625,7 +625,10 @@ export function createEngine(deps: Deps) {
   /** Replaces the command with a message and a failing exit, so it is never run, and logs why. */
   function refuse(invocation: ShellInvocation, message: string, owner?: Call) {
     log({ kind: "sandbox", effect: "refused", reason: message, sessionID: owner?.sessionID, agent: owner?.agent })
-    invocation.command = `printf '%s\\n' ${shellQuote(message)} >&2; exit 126`
+    // The user's own shell runs this line, so it has to mean the same in sh and csh. No `>&2`: csh reads it as "both
+    // streams into the file `2`", and the shell tool reads the two streams together anyway. One line, because csh cannot
+    // quote a newline, and every `!` outside the quotes, because csh expands history inside them.
+    invocation.command = `printf '%s\\n' ${shellQuote(message.replace(/[\r\n]+/g, " ")).replaceAll("!", `'\\!'`)}; exit 126`
   }
 
   const escapeKey = (sessionID: string, command: string) => `${sessionID}\0${command}`
