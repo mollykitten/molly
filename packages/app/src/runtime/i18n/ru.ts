@@ -1049,7 +1049,7 @@ export const dict = {
   "quiet.safety.never.hintMore": "{{paths}} и ещё {{count}}.",
   "quiet.safety.edit": "Изменить",
   "quiet.safety.unsupported":
-    "Linux и Windows пока без песочницы. Команды и форматтеры запускаются там, только если разрешить это в «Настройки → Серверы». Правила ниже всё равно действуют.",
+    "Linux и Windows пока без песочницы. Команды и форматтеры запускаются там, только если разрешить это в «Настройки → Серверы». Правила разрешений Molly всё равно действуют.",
   "quiet.safety.agents.agent": "Агент",
   "quiet.safety.agents.mode": "Режим",
   "quiet.safety.agents.network": "Сеть",

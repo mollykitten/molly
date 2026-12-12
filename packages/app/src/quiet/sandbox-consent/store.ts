@@ -96,9 +96,11 @@ export function createSandboxConsent(target: Accessor<ConsentTarget | undefined>
     } catch (failure) {
       setServers(key, { error: messageOf(failure) })
 
-      // The server may have saved the change and only its answer was lost: ask what it holds now.
-      await current.client().safety({}, call()).then(
-        (answer) => apply(key, next(key), answer.sandbox),
+      // The server may have saved the change and only its answer was lost: ask what it holds now. Not waited for, so the
+      // buttons are free again even over a connection that has stalled.
+      const sequence = next(key)
+      void current.client().safety({}, call()).then(
+        (answer) => apply(key, sequence, answer.sandbox),
         () => undefined,
       )
     } finally {

@@ -1321,7 +1321,7 @@ export const dict = {
   "quiet.safety.never.hintMore": "{{paths}}, and {{count}} more.",
   "quiet.safety.edit": "Edit",
   "quiet.safety.unsupported":
-    "Linux and Windows are not sandboxed yet. Commands and formatters run there only if you allow it in Settings → Servers. The rules below still apply.",
+    "Linux and Windows are not sandboxed yet. Commands and formatters run there only if you allow it in Settings → Servers. Molly's permission rules still apply.",
   "quiet.safety.agents.agent": "Agent",
   "quiet.safety.agents.mode": "Mode",
   "quiet.safety.agents.network": "Network",

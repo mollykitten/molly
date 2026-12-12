@@ -125,6 +125,8 @@ describe("createSandboxConsent", () => {
 
     await consent!.allow()
     expect(consent!.error()).toBe("connection lost")
+    expect(consent!.busy()).toBe(false)
+    await settle()
     expect(consent!.state()).toBe("allowed")
     mounted.dispose()
   })
