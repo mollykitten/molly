@@ -59,6 +59,9 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
   const detach = () => follow.dispatch({ type: "detach" })
 
   let scroller: HTMLDivElement | undefined
+  // molly: the scroller of a view that pages history but has no cursor, scroll state or reveal (Quiet's transcript).
+  let historyScroller: HTMLDivElement | undefined
+  const pagingScroller = () => scroller ?? historyScroller
   const [revealState, setRevealState] = createSignal(createRouteRevealState())
   createEffect(() => {
     const event = { type: "route.synced", entryKey: location.key, target: location.state?.reveal } as const
@@ -239,14 +242,26 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
   }
 
   const onHistoryScroll = () => {
+    const paging = pagingScroller()
+
     if (
-      !scroller ||
-      scroller.scrollTop >= HISTORY_SCROLL_THRESHOLD ||
+      !paging ||
+      paging.scrollTop >= HISTORY_SCROLL_THRESHOLD ||
       !canRequestScrollPage(untrack(historyState)) ||
       untrack(follow.following)
     )
       return
     dispatchHistory(SCROLL_TOP_EVENT)
+  }
+
+  // molly: `setScrollRef` would also start the cursor, which has no message to reveal in Quiet. Returns the release.
+  const setHistoryScroller = (element: HTMLDivElement) => {
+    historyScroller = element
+    requestFill()
+
+    return () => {
+      if (historyScroller === element) historyScroller = undefined
+    }
   }
 
   // Runs inside the virtualizer's ref and resize effects, so it reads untracked: they must not rerun on each phase.
@@ -272,11 +287,13 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
       // Like the scroll state, measures in the shared frame loop's read phase.
       historyProbe = frameLoop.addMeasured(
         () => {
+          const paging = pagingScroller()
+
           load =
-            !!scroller &&
+            !!paging &&
             (effect.probe === "fill"
-              ? follow.following() && scroller.scrollHeight <= scroller.clientHeight + 1
-              : !follow.following() && scroller.scrollTop < HISTORY_SCROLL_THRESHOLD)
+              ? follow.following() && paging.scrollHeight <= paging.clientHeight + 1
+              : !follow.following() && paging.scrollTop < HISTORY_SCROLL_THRESHOLD)
         },
         () => {
           historyProbe = undefined
@@ -461,6 +478,7 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
           setRevealState((current) => transitionRouteReveal(current, { type: "reveal.attempted", entryKey })),
       },
       setScrollRef,
+      setHistoryScroller,
       setScrollToEnd: (scroll: (behavior?: ScrollBehavior) => void) => {
         scrollToEnd = scroll
       },
