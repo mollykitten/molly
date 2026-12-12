@@ -41,14 +41,19 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
         timeline.view.onHistoryScroll()
       }
 
-      // At the very top nothing scrolls, so a wheel there is the only sign that the reader asks for more again.
+      // At the very top, or in a view too short to scroll, nothing moves: a wheel is the only sign that the reader asks for
+      // more again. The page's own follow state is set again first, since sending a message turns it to following.
       const wheeled = (event: WheelEvent) => {
-        if (event.deltaY < 0 && element.scrollTop < HISTORY_SCROLL_THRESHOLD) timeline.view.onHistoryScroll()
+        if (event.deltaY >= 0 || element.scrollTop >= HISTORY_SCROLL_THRESHOLD) return
+        timeline.follow.dispatch({ type: following ? "follow" : "detach" })
+        timeline.view.onHistoryScroll()
+        timeline.view.contentResized()
       }
 
       const grown = new ResizeObserver(() => {
+        // At the end there is no line to hold, and a streaming reply would have it measured on every frame.
         if (following) element.scrollTo({ top: element.scrollHeight })
-        keep()
+        else keep()
         timeline.view.contentResized()
       })
 

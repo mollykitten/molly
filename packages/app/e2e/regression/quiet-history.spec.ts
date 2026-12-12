@@ -4,6 +4,7 @@ import {
   partDelta,
   partUpdated,
   setupTimeline,
+  shell,
   textPart,
   userMessage,
   userText,
@@ -21,8 +22,9 @@ const filler = "The controller waits for the old core to close before it starts 
  * `exchanges` questions, each answered in `steps` messages: a run of one turn that a page boundary cuts in the middle.
  * Every message carries its own marker, so a test finds the same line again whatever node draws it.
  */
-function conversation(exchanges: number, steps: number): TimelineMessage[] {
-  return Array.from({ length: exchanges }, (_, exchange) => {
+function conversation(exchanges: number, steps: number, first = 0): TimelineMessage[] {
+  return Array.from({ length: exchanges }, (_, index) => {
+    const exchange = first + index
     const tag = String(exchange).padStart(3, "0")
     const asked = `msg_0${tag}_0`
 
@@ -39,6 +41,24 @@ function conversation(exchanges: number, steps: number): TimelineMessage[] {
       }),
     ]
   }).flat()
+}
+
+/** One question answered by tool calls alone, a message each: one group of steps, longer than several pages. */
+function toolRun(steps: number): TimelineMessage[] {
+  const asked = "msg_0000_0000"
+
+  return [
+    userMessage([userText("Question 000", { id: `prt_${asked}` })], { id: asked, created: 1690000000000 }),
+    ...Array.from({ length: steps }, (_, step) => {
+      const id = `msg_0000_${String(step + 1).padStart(4, "0")}`
+
+      return assistantMessage([shell(`tool_${id}`, "completed", "ok", `echo 000.${step}`)], {
+        id,
+        parentID: asked,
+        created: 1690000000000 + step + 1,
+      })
+    }),
+  ]
 }
 
 type Options = {
@@ -97,36 +117,50 @@ declare global {
 
 const scrollTo = (page: Page, top: number) => scroller(page).evaluate((element, top) => (element.scrollTop = top), top)
 
-/** The marker of the first answer that starts inside the view, and where it sits there. */
+/** What a test reads by: a paragraph of an answer, or a step's row, and the marker that names it. */
+const LINES = '[data-quiet="markdown"] p, [data-quiet="toolRow"]'
+
+const MARKER = /Answer \d{3}\.\d+:|echo \d{3}\.\d+/
+
+/** The marker of the first such line that starts inside the view, and where it sits there. */
 function reading(page: Page) {
-  return scroller(page).evaluate((element) => {
-    const box = element.getBoundingClientRect()
+  return scroller(page).evaluate(
+    (element, { lines, marker }) => {
+      const box = element.getBoundingClientRect()
 
-    for (const paragraph of element.querySelectorAll('[data-quiet="markdown"] p')) {
-      const rect = paragraph.getBoundingClientRect()
-      const marker = paragraph.textContent?.match(/^Answer \d{3}\.\d+:/)?.[0]
+      for (const line of element.querySelectorAll(lines)) {
+        const rect = line.getBoundingClientRect()
+        const found = line.textContent?.match(new RegExp(marker))?.[0]
 
-      if (marker && rect.top >= box.top && rect.top < box.bottom) return { marker, top: rect.top - box.top }
-    }
+        if (found && rect.top >= box.top && rect.top < box.bottom) return { marker: found, top: rect.top - box.top }
+      }
 
-    throw new Error("No answer starts inside the view")
-  })
+      throw new Error("No marked line starts inside the view")
+    },
+    { lines: LINES, marker: MARKER.source },
+  )
 }
 
 /** Records on every frame where the marked line sits, or null while it is not on the page. */
 async function watch(page: Page, marker: string) {
-  await scroller(page).evaluate((element, marker) => {
-    const seen: (number | null)[] = []
-    window.__places = seen
+  await scroller(page).evaluate(
+    (element, { lines, pattern, marker }) => {
+      const seen: (number | null)[] = []
+      window.__places = seen
 
-    const frame = () => {
-      const line = [...element.querySelectorAll('[data-quiet="markdown"] p')].find((item) => item.textContent?.startsWith(marker))
-      seen.push(line ? line.getBoundingClientRect().top - element.getBoundingClientRect().top : null)
+      const frame = () => {
+        const line = [...element.querySelectorAll(lines)].find(
+          (item) => item.textContent?.match(new RegExp(pattern))?.[0] === marker,
+        )
+
+        seen.push(line ? line.getBoundingClientRect().top - element.getBoundingClientRect().top : null)
+        requestAnimationFrame(frame)
+      }
+
       requestAnimationFrame(frame)
-    }
-
-    requestAnimationFrame(frame)
-  }, marker)
+    },
+    { lines: LINES, pattern: MARKER.source, marker },
+  )
 }
 
 /** How far the watched line ever was from where it was read; Infinity when a frame did not have it at all. */
@@ -145,8 +179,8 @@ function gate() {
 test("scrolling to the top loads the older page and the line being read stays put", async ({ page }) => {
   const history = conversation(29, 6)
   const hold = gate()
-  const { older } = await open(page, history, { older: () => (holding ? hold.wait() : Promise.resolve()) })
   let holding = false
+  const { older } = await open(page, history, { older: () => (holding ? hold.wait() : Promise.resolve()) })
 
   await settled(page, older)
   const loaded = await page.locator('[data-quiet="userBubble"]').count()
@@ -291,4 +325,59 @@ test("a failed page is not asked for again until the reader scrolls", async ({ p
   await scrollTo(page, 100)
   await expect.poll(() => older.length).toBe(before + 2)
   await expect.poll(() => page.locator('[data-quiet="userBubble"]').count()).toBeGreaterThan(loaded)
+})
+
+test("an open group of tool calls that a page extends stays open with its rows in place", async ({ page }) => {
+  // Text after the run fills the screen: a closed group is one line, and history would load until there is more.
+  const history = [...toolRun(200), ...conversation(2, 6, 1)]
+  const { older } = await open(page, history)
+  await settled(page, older)
+
+  const summary = page.locator('[data-quiet="toolSummary"]')
+  await summary.click()
+  await expect(summary).toHaveAttribute("aria-expanded", "true")
+  await settled(page, older)
+  const rows = await page.locator('[data-quiet="toolRow"]').count()
+  const before = older.length
+
+  await scrollTo(page, 150)
+  await expect.poll(() => older.length).toBe(before + 1)
+  const place = await reading(page)
+  await watch(page, place.marker)
+
+  await expect.poll(() => page.locator('[data-quiet="toolRow"]').count()).toBeGreaterThan(rows)
+  await settled(page, older)
+  await expect(summary).toHaveAttribute("aria-expanded", "true")
+  expect(await moved(page, place.top)).toBeLessThanOrEqual(2)
+})
+
+test("a failed page in a view too short to scroll waits for the reader's wheel", async ({ page }) => {
+  let failing = true
+
+  const { older } = await open(page, conversation(40, 1), {
+    page: 2,
+    older: async () => {
+      if (failing) throw new Error("The server is down")
+    },
+  })
+
+  await expect.poll(() => older.length).toBe(1)
+  await page.waitForTimeout(5000)
+  expect(older.length).toBe(1)
+
+  failing = false
+  await scroller(page).hover()
+  await page.mouse.wheel(0, -200)
+  await expect.poll(() => older.length).toBeGreaterThan(1)
+})
+
+test("a conversation that is off screen loads nothing", async ({ page }) => {
+  const { older } = await open(page, conversation(29, 6))
+  await settled(page, older)
+  const before = older.length
+
+  await page.locator('[data-slot="session-chat-panel"]').evaluate((element) => (element.style.display = "none"))
+  await page.waitForTimeout(2000)
+
+  expect(older.length).toBe(before)
 })

@@ -289,8 +289,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
         () => {
           const paging = pagingScroller()
 
+          // molly: a view that is off screen has no height, so it would read as never filled and load the whole history.
           load =
             !!paging &&
+            paging.clientHeight > 0 &&
             (effect.probe === "fill"
               ? follow.following() && paging.scrollHeight <= paging.clientHeight + 1
               : !follow.following() && paging.scrollTop < HISTORY_SCROLL_THRESHOLD)
@@ -362,7 +364,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     if (effect.type === "cooldown.cancel") return
     historyCooldown = setTimeout(() => {
       historyCooldown = undefined
-      dispatchHistory({ type: "cooldown.settled", attempt: effect.attempt, following: follow.following() })
+      // molly: Quiet asks again only for the reader or a change on screen. Retrying by itself, a view too short to scroll
+      // would ask a failing server every cooldown for as long as it is open.
+      const following = !historyScroller && follow.following()
+      dispatchHistory({ type: "cooldown.settled", attempt: effect.attempt, following })
     }, HISTORY_RETRY_COOLDOWN_MS)
   }
 

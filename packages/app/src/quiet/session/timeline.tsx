@@ -57,7 +57,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { showToast } from "@/shell/notifications/toast"
 import { turnLive, turnText } from "./copy"
-import { blockKeys, createTurnKeys } from "./keys"
+import { createBlockKeys, createTurnKeys } from "./keys"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
 import { QuietPlan } from "./plan"
@@ -329,9 +329,11 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
   const copyable = () => !turnLive(props.turn) && text() !== ""
   const stats = createMemo(() => (props.turn.stats ? turnStats(props.turn.stats, language) : undefined))
 
+  const keysOf = createBlockKeys()
+
   const runs = createMemo(() => {
     const list = runsOf(props.turn.blocks)
-    const keys = blockKeys(list.map((run) => (run.type === "block" ? run.block : run.rows[0])))
+    const keys = keysOf(list.map((run) => (run.type === "block" ? run.block : run.rows[0])))
 
     return list.map((run, index) => ({ key: keys[index], run }))
   })
@@ -555,7 +557,7 @@ function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }
       live={props.block.live ? <Live live={props.block.live} /> : undefined}
       fresh={props.block.live !== undefined}
     >
-      <Index each={props.block.steps}>
+      <Key each={props.block.steps} by={(step) => step.id}>
         {(step) => (
           <StepRow
             quiet="toolRow"
@@ -575,7 +577,7 @@ function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }
             <Show when={step().tail}>{(tail) => <Tail tail={tail()} place="list" />}</Show>
           </StepRow>
         )}
-      </Index>
+      </Key>
     </Steps>
   )
 }

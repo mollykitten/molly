@@ -1,34 +1,23 @@
 import type { QuietBlock, QuietTurn } from "./model"
 
 /**
- * What a turn or block is known by on the page, so an older page landing above it keeps its nodes. A turn an older page
- * extends at its start takes the id of its new first message, so it is known again by the blocks it already had.
+ * Gives each item of a list the key it had the last time, when it still has any of the marks it had then. So an older page
+ * landing above keeps the page's nodes: what it extends at its start takes a new id, but keeps what it already held.
  */
-export function createTurnKeys() {
+function createKeeper() {
   let known = new Map<string, string>()
 
-  return (turns: readonly QuietTurn[]) => {
+  return (items: readonly { own: string; marks: readonly string[] }[]) => {
     const next = new Map<string, string>()
     const taken = new Set<string>()
-    let asked: string | undefined
 
-    const keys = turns.map((turn) => {
-      const marks = [turn.id]
-
-      if (turn.type === "user") asked = turn.id
-      else {
-        // The reply the agent is thinking about has no message yet: it is the first after what the person asked.
-        if (asked) marks.push(`reply:${asked}`)
-        asked = undefined
-        marks.push(...turn.blocks.flatMap((block) => blockMark(block) ?? []))
-      }
-
-      const found = marks.map((mark) => known.get(mark)).find((key) => key !== undefined && !taken.has(key))
-      let key = found ?? turn.id
+    const keys = items.map((item) => {
+      const found = item.marks.map((mark) => known.get(mark)).find((key) => key !== undefined && !taken.has(key))
+      let key = found ?? item.own
 
       while (taken.has(key)) key += "+"
       taken.add(key)
-      marks.forEach((mark) => next.set(mark, key))
+      item.marks.forEach((mark) => next.set(mark, key))
 
       return key
     })
@@ -39,14 +28,61 @@ export function createTurnKeys() {
   }
 }
 
-function blockMark(block: QuietBlock) {
-  return "id" in block ? `${block.type}:${block.id}` : undefined
+// What a block is known by. A group of steps takes the id of its first tool, so it is known by every step it holds.
+function blockMarks(block: QuietBlock) {
+  if (!("id" in block)) return []
+
+  if (block.type !== "actions") return [`${block.type}:${block.id}`]
+
+  return [`actions:${block.id}`, ...block.steps.map((step) => `step:${step.id}`)]
+}
+
+/** The keys of the conversation's turns. */
+export function createTurnKeys() {
+  const keep = createKeeper()
+
+  return (turns: readonly QuietTurn[]) => {
+    let asked: string | undefined
+
+    return keep(
+      turns.map((turn) => {
+        const marks = [turn.id]
+
+        if (turn.type === "user") asked = turn.id
+        else {
+          // The reply the agent is thinking about has no message yet: it is the first after what the person asked.
+          if (asked) marks.push(`reply:${asked}`)
+          asked = undefined
+          marks.push(...turn.blocks.flatMap(blockMarks))
+        }
+
+        return { own: turn.id, marks }
+      }),
+    )
+  }
 }
 
 /**
- * Keys of the blocks inside one reply. A block with no id is counted from the reply's end, where such blocks wait (an
- * approval, the plan, the next-step box) while text and tool steps come in before them.
+ * The keys of the blocks inside one reply. A block with no id (an approval, the plan, the next-step box) is known by its
+ * kind and its turn among that kind, so it stays itself while text comes in before it or another card after it goes.
  */
-export function blockKeys(blocks: readonly QuietBlock[]) {
-  return blocks.map((block, index) => blockMark(block) ?? `${block.type}#${blocks.length - index}`)
+export function createBlockKeys() {
+  const keep = createKeeper()
+
+  return (blocks: readonly QuietBlock[]) => {
+    const seen = new Map<string, number>()
+
+    return keep(
+      blocks.map((block) => {
+        const marks = blockMarks(block)
+
+        if (marks.length) return { own: marks[0], marks }
+        const at = seen.get(block.type) ?? 0
+        seen.set(block.type, at + 1)
+        const own = `${block.type}#${at}`
+
+        return { own, marks: [own] }
+      }),
+    )
+  }
 }
