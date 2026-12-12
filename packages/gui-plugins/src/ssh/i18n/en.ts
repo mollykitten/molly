@@ -18,7 +18,7 @@ export default {
   "error.input": "Enter a host or SSH connection command. Remote commands and unsupported SSH options aren’t allowed.",
   "error.connection": "Could not establish the SSH connection. Check your network and SSH configuration.",
   "error.platform":
-    "This remote platform is not supported. Automatic setup currently requires Linux or macOS on x64 or arm64.",
+    "This remote platform is not supported. Automatic setup currently requires Linux on x64 or arm64, or macOS on Apple silicon.",
   "error.version": "Molly on that machine does not match this app. Update it to connect.",
   "error.install":
     "Could not install Molly on that machine. Check its network connection and disk space, and that tar is installed.",
