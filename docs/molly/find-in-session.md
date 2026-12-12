@@ -18,7 +18,7 @@ Scrolling up loads older messages a page at a time (`reader.ts`), which is not e
 
 ## Marks and steps
 
-- Marks use the CSS Custom Highlight API (`quiet-find`, `quiet-find-current`), coloured by `--qk-find-*` tokens. Nothing is added to the DOM, so the text and the layout do not move. When a turn changes, only its ranges are removed from the highlight and added to it; the bar removes only its own highlight objects on close, as another pane may hold the same names.
+- Marks use the CSS Custom Highlight API (`quiet-find`, `quiet-find-current`), coloured by `--qk-find-*` tokens. Nothing is added to the DOM, so the text and the layout do not move. While the bar is open the conversation has an empty box above its first message (`session.css`), or the bar would cover a match there; the reader's place holds the line on screen through it. When a turn changes, only its ranges are removed from the highlight and added to it; the bar removes only its own highlight objects on close, as another pane may hold the same names.
 - Matches are recomputed from a `MutationObserver` at most once per frame. The current match is held by its turn id and its index inside the turn, so a reply that is still streaming adds matches but neither moves the current one nor scrolls.
 - The first current match is the nearest to what is on screen (visible, else the nearest above, else below). Enter and "next" go down, Shift+Enter and "previous" go up, both wrap. A step brings the match into view in every block on the way that scrolls by itself (a long output, a wide code block; each way on its own), then centres it in the conversation's scroller, and turns off following the end of the conversation until the person scrolls back down.
 

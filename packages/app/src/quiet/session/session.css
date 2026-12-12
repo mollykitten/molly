@@ -42,6 +42,14 @@
   position: relative;
 }
 
+/* Nothing is above the first message to scroll to, so while the bar is open the conversation starts below it. It is a box and
+ * not a padding: the column's size changes with it, and the reader's place (`reader.ts`) holds the line they are on. */
+.q-root .q-page:has(> .qk-find) .q-column::before {
+  content: "";
+  flex: none;
+  height: var(--qk-control-xl);
+}
+
 /* What the find marks in the text (`find.ts`: the Highlights API). One rule on the scroller: Chromium inherits highlight styles
  * down to the text, so no rule has to match every element of a long conversation. The current match is solid, the rest a tint. */
 .q-root .q-scroll::highlight(quiet-find) {

@@ -595,6 +595,9 @@ export function QuietSessionPanel(props: {
   // A jump to a match moves the reader: what the column grows by before the scroll event says so must not pull them back.
   onCleanup(find.onJump(reader.jumped))
 
+  // The conversation makes room for the bar above its first message (`session.css`): the line being read stays where it is.
+  createEffect(on(find.open, () => reader.settle(), { defer: true }))
+
   // The key that quotes text selected in a reply, for a person who selected it with the keyboard or does not want to reach
   // for the bar. Without such a selection the key is not this command's: it goes on to whatever else has it.
   const command = useCommand()

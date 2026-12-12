@@ -502,3 +502,40 @@ test("a search whose match is already at the end leaves the end followed", async
   await settled(page, older)
   expect(await fromEnd()).toBeLessThanOrEqual(2)
 })
+
+test("the bar does not cover a match in the first message, and opening and closing it moves no line", async ({ page }) => {
+  const { older } = await open(page, conversation(50, 1))
+  const bar = page.getByRole("search", { name: "Find in session" })
+
+  await settled(page, older)
+  await scroller(page).hover()
+  await page.mouse.wheel(0, -700)
+  await settled(page, older)
+
+  const place = await reading(page)
+  await watch(page, place.marker)
+  await page.keyboard.press("ControlOrMeta+f")
+  await expect(bar).toBeVisible()
+  await settled(page, older)
+  await page.keyboard.press("Escape")
+  await expect(bar).toHaveCount(0)
+  await settled(page, older)
+  expect(await moved(page, place.top)).toBeLessThanOrEqual(2)
+
+  await page.keyboard.press("ControlOrMeta+f")
+  await bar.getByRole("textbox").fill("Question 000")
+  await expect(bar.locator(".qk-find-count")).toHaveText("1 of 1")
+  await settled(page, older)
+
+  const covered = await bar.evaluate((element) => {
+    const item = Array.from(CSS.highlights.get("quiet-find-current") ?? []).find((range) => range instanceof StaticRange)!
+    const range = new Range()
+    range.setStart(item.startContainer, item.startOffset)
+    range.setEnd(item.endContainer, item.endOffset)
+
+    return element.getBoundingClientRect().bottom - range.getBoundingClientRect().top
+  })
+
+  // Nothing is above the first message to scroll to, so the conversation makes room for the bar.
+  expect(covered).toBeLessThanOrEqual(0)
+})
