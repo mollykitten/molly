@@ -107,6 +107,28 @@ describe("createSandboxConsent", () => {
     mounted.dispose()
   })
 
+  test("a change the server saved but could not answer for is read back, so it can be withdrawn", async () => {
+    const a = server()
+
+    const mounted = await mount([
+      target("ssh:lost-answer", {
+        ...a.client,
+        updateSandbox: async (input) => {
+          await a.client.updateSandbox(input)
+
+          return Promise.reject(new Error("connection lost"))
+        },
+      }),
+    ])
+
+    const [consent] = mounted.consents
+
+    await consent!.allow()
+    expect(consent!.error()).toBe("connection lost")
+    expect(consent!.state()).toBe("allowed")
+    mounted.dispose()
+  })
+
   test("a read that was slower than the change does not bring the old answer back", async () => {
     const a = server()
     const slow = Promise.withResolvers<{ sandbox: ConsentSandbox }>()

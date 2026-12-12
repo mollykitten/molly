@@ -95,6 +95,12 @@ export function createSandboxConsent(target: Accessor<ConsentTarget | undefined>
       apply(key, next(key), answer.sandbox)
     } catch (failure) {
       setServers(key, { error: messageOf(failure) })
+
+      // The server may have saved the change and only its answer was lost: ask what it holds now.
+      await current.client().safety({}, call()).then(
+        (answer) => apply(key, next(key), answer.sandbox),
+        () => undefined,
+      )
     } finally {
       setServers(key, { busy: false })
     }

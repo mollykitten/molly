@@ -84,7 +84,7 @@ export function QuietSafety(props: SafetyProps) {
 
   return (
     <SettingsPage page="safety" title={t("quiet.safety.title")} description={t("quiet.safety.description")}>
-      <Section quiet="sandboxSection" gap={3} title={t("quiet.safety.sandbox.title")} description={t("quiet.safety.sandbox.description")}>
+      <Section quiet="sandboxSection" gap={3} title={t("quiet.safety.sandbox.title")} description={t(sandbox().supported ? "quiet.safety.sandbox.description" : "quiet.safety.sandbox.description.unsupported")}>
         <Row quiet="modeRow" title={t("quiet.safety.defaultMode.title")} description={t("quiet.safety.defaultMode.hint")}>
           <Segmented
             label={t("quiet.safety.defaultMode.label")}
