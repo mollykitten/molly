@@ -136,6 +136,8 @@ export function Field(props: {
   label: string
   help?: JSX.Element
   error?: string
+  /** The `id` of the error line, for the control's `aria-describedby`. */
+  errorId?: string
   for?: string
   layout?: "row"
   invalidTone?: "warn"
@@ -151,7 +153,7 @@ export function Field(props: {
         <span class="qk-field-help">{props.help}</span>
       </Show>
       <Show when={props.error}>
-        <span class="qk-field-error" role="alert">
+        <span class="qk-field-error" id={props.errorId} role="alert">
           {props.error}
         </span>
       </Show>
@@ -270,6 +272,10 @@ export function TextField(props: TextFieldProps) {
     if (own.onCommit && gate.take()) own.onCommit(event.currentTarget.value, "enter")
   }
 
+  const errorId = () => `${own.id ?? id}-error`
+  // The field's own error line joins whatever the screen already describes the input with.
+  const describedBy = () => [rest["aria-describedby"], own.error && errorId()].filter(Boolean).join(" ") || undefined
+
   const input = () => (
     <input
       spellcheck={false}
@@ -283,6 +289,7 @@ export function TextField(props: TextFieldProps) {
       class={own.class ? `qk-field-input ${own.class}` : "qk-field-input"}
       aria-label={own.labelled ? undefined : own.label}
       aria-invalid={own.error ? "true" : undefined}
+      aria-describedby={describedBy()}
       data-width={own.width}
       data-size={own.size}
       data-variant={own.variant}
@@ -307,7 +314,7 @@ export function TextField(props: TextFieldProps) {
 
   return (
     <Show when={own.labelled || own.help || own.error} fallback={input()}>
-      <Field label={own.label} help={own.help} error={own.error} for={own.id ?? id} layout={own.layout} invalidTone={own.invalidTone}>
+      <Field label={own.label} help={own.help} error={own.error} errorId={errorId()} for={own.id ?? id} layout={own.layout} invalidTone={own.invalidTone}>
         {input()}
       </Field>
     </Show>

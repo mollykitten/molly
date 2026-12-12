@@ -2,11 +2,9 @@ export default {
   label: "SSH",
   placeholder: "ssh user@example.com",
   add: "Добавить SSH-сервер",
-  "server.menu.label": "SSH-сервер",
   target: "Хост или SSH-команда",
   connect: "Подключиться",
   connectTo: "Подключиться к {{host}}",
-  authenticate: "SSH-аутентификация",
   "session.disconnected": "SSH-подключение не активно",
   "session.connecting": "Подключение к SSH-серверу",
   "session.reconnectDescription":
@@ -33,10 +31,10 @@ export default {
   "error.ssh-missing": "OpenSSH не найден. Установите клиент OpenSSH и убедитесь, что ssh доступен в PATH.",
   "action.authenticate": "Аутентифицироваться",
   "stage.connecting": "Подключение по SSH…",
-  "stage.authentication": "Требуется аутентификация",
   "form.name": "Имя сервера (необязательно)",
   "form.namePlaceholder": "Localhost",
   "form.add": "Добавить сервер",
   "menu.delete": "Удалить",
+  "row.remove": "Удалить {{name}}",
   "error.unavailable": "SSH недоступен",
 }

@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test"
 import type { PluginServer } from "@/runtime/plugin/servers"
 import type { SettingsServerAvailability } from "@/settings/servers/machine"
 import { ServerConnection } from "@/runtime/server/registry"
-import { serverActions, serverPageGate, serverStatus } from "./servers-view"
+import { indicatorState, serverActions, serverPageGate, serverStatus } from "./servers-view"
 
 const connection: ServerConnection.Any = { type: "http", http: { url: "http://build.example:4096" } }
 
+// SAFETY: `serverStatus` reads only the entry's `state` and, for a label, its name; the plugin's other hooks are not called.
 const entry = (state: "stopped" | "failed") =>
   ({ key: "ssh:1", plugin: "ssh", entry: { id: "1", name: "build", state } }) as PluginServer
 
@@ -84,5 +85,20 @@ describe("serverPageGate", () => {
       type: "unavailable",
       status: { state: "failed" },
     })
+  })
+})
+
+describe("indicatorState", () => {
+  test("a sign-in outranks an attempt, and an attempt outranks the last health check", () => {
+    expect(indicatorState({ auth: true, connecting: true })).toBe("signIn")
+    expect(indicatorState({ connecting: true, health: { healthy: true } })).toBe("connecting")
+    expect(indicatorState({ health: { healthy: false, checking: true } })).toBe("connecting")
+  })
+
+  test("otherwise the last health check speaks, and without one the server is not connected", () => {
+    expect(indicatorState({ health: { healthy: true } })).toBe("connected")
+    expect(indicatorState({ health: { healthy: false } })).toBe("failed")
+    expect(indicatorState({ health: { healthy: false, incompatible: true } })).toBe("incompatible")
+    expect(indicatorState({})).toBe("disconnected")
   })
 })

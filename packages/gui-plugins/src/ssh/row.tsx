@@ -1,13 +1,10 @@
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { Loader } from "@opencode/ui/loader"
 import { Show } from "solid-js"
+import { Badge, Button, Inline, ListItem, Text } from "@molly/quiet-kit"
 import { usePlugin, type ServerRow } from "@opencode/plugin/gui"
 import { sshName } from "./name"
 import type { SshController } from "./state"
 
+/** A saved SSH server in the host's list of servers: an `li`, drawn with the host's state badge and row actions. */
 export default function SshRow(props: { row: ServerRow; id: string; ssh: SshController }) {
   const plugin = usePlugin()
   const pending = () => props.ssh.pending(props.id)
@@ -25,71 +22,55 @@ export default function SshRow(props: { row: ServerRow; id: string; ssh: SshCont
           return undefined
         }
 
+        const name = () => sshName(item().config)
+        const failure = () => (item().stage === "ready" || item().stage === "connecting" ? undefined : item().error)
+
         return (
-          <div class="settings-servers-row">
-            <div class="settings-servers-lead">
-              <props.row.Indicator
-                health={indicator()}
-                connecting={item().stage === "connecting"}
-                auth={item().stage === "authentication"}
-              />
-              <div class="settings-servers-copy">
-                <span class="flex min-w-0 items-center gap-1">
-                  <bdi class="settings-servers-name truncate" dir={item().config.name ? "auto" : "ltr"}>
-                    {sshName(item().config)}
-                  </bdi>
-                  <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
-                    {plugin.t("label")}
-                  </span>
-                </span>
-                <Show
-                  when={item().stage === "authentication"}
-                  fallback={
-                    <Show when={props.row.health()?.version}>
-                      {(version) => <span class="settings-servers-meta">v{version()}</span>}
-                    </Show>
-                  }
-                >
-                  <span class="settings-servers-meta">{plugin.t("stage.authentication")}</span>
-                </Show>
-              </div>
-            </div>
-            <div class="settings-servers-actions">
-              <Show when={item().stage === "authentication" || pending()}>
-                <Button
-                  size="small"
-                  variant="ghost-muted"
-                  disabled={pending()}
-                  aria-busy={pending()}
-                  onClick={() => props.ssh.connect(item().config)}
-                >
-                  <Show when={pending()}>
-                    <Loader class="size-3.5" />
-                  </Show>
-                  {pending() ? plugin.t("session.connecting") : plugin.t("action.authenticate")}
-                </Button>
-              </Show>
-              <Menu gutter={4} modal={false} placement="bottom-end">
-                <Menu.Trigger
-                  as={IconButton}
-                  variant="ghost-muted"
-                  size="small"
-                  icon={<Icon name="outline-dots" />}
-                  aria-label={plugin.t("common.moreOptions")}
+          <ListItem
+            quiet="serverRow"
+            data-server={props.row.key}
+            title={<bdi dir={item().config.name ? "auto" : "ltr"}>{name()}</bdi>}
+            meta={
+              <>
+                <Badge>{plugin.t("label")}</Badge>
+                <props.row.Indicator
+                  health={indicator()}
+                  connecting={item().stage === "connecting" || pending()}
+                  auth={item().stage === "authentication" && !pending()}
                 />
-                <Menu.Portal>
-                  <Menu.Content>
-                    <Menu.Group>
-                      <Menu.GroupLabel>{plugin.t("server.menu.label")}</Menu.GroupLabel>
-                      <props.row.Items />
-                      <Menu.Separator />
-                      <Menu.Item onSelect={() => void props.row.remove()}>{plugin.t("menu.delete")}</Menu.Item>
-                    </Menu.Group>
-                  </Menu.Content>
-                </Menu.Portal>
-              </Menu>
-            </div>
-          </div>
+                <Show when={item().stage === "ready" && props.row.health()?.version}>
+                  {(version) => (
+                    <Text size="caption" tone="muted">
+                      v{version()}
+                    </Text>
+                  )}
+                </Show>
+              </>
+            }
+            description={<bdi dir="ltr">{item().config.target}</bdi>}
+            actions={
+              <Inline gap={2} wrap justify="end">
+                {/* Connect and authenticate are this plugin's own row menu items, drawn by the host among them. */}
+                <props.row.Items />
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label={plugin.t("row.remove", { name: name() })}
+                  onClick={() => void props.row.remove()}
+                >
+                  {plugin.t("menu.delete")}
+                </Button>
+              </Inline>
+            }
+          >
+            <Show when={failure()}>
+              {(error) => (
+                <Text size="small" tone="danger">
+                  {plugin.t(`error.${error()}`)}
+                </Text>
+              )}
+            </Show>
+          </ListItem>
         )
       }}
     </Show>

@@ -21,7 +21,7 @@ export { PageTitle, Row, RowGroup, Section, SettingsHeadControl, SettingsPage } 
 
 export type { RowProps, SectionProps, SettingsPageProps } from "./page"
 
-export { Badge, Card, Chip, ConnectionBadge, createListRoving, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th, Tr } from "./surfaces"
+export { Badge, Card, Chip, ConnectionBadge, createListRoving, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th, Tr, Verbatim } from "./surfaces"
 export type { ConnectionState } from "./surfaces"
 
 export { ToastHost } from "./toast"

@@ -2,11 +2,9 @@ export default {
   label: "SSH",
   placeholder: "ssh user@example.com",
   add: "Add SSH server",
-  "server.menu.label": "SSH server",
   target: "Host or SSH command",
   connect: "Connect",
   connectTo: "Connect to {{host}}",
-  authenticate: "SSH authentication",
   "session.disconnected": "SSH connection inactive",
   "session.connecting": "Connecting to SSH server",
   "session.reconnectDescription":
@@ -32,9 +30,9 @@ export default {
   "error.unavailable": "SSH is unavailable",
   "action.authenticate": "Authenticate",
   "stage.connecting": "Connecting over SSH…",
-  "stage.authentication": "Authentication required",
   "form.name": "Server name (optional)",
   "form.namePlaceholder": "Localhost",
   "form.add": "Add server",
-  "menu.delete": "Delete",
+  "menu.delete": "Remove",
+  "row.remove": "Remove {{name}}",
 }

@@ -69,3 +69,23 @@ export function serverPageGate(server: Pick<SettingsServer, "availability" | "so
 
   return { type: "unavailable", status: serverStatus(server) }
 }
+
+/**
+ * The state a plugin's row asks the host to draw, from what the plugin knows: a sign-in outranks everything, then an attempt
+ * or a health check on its way, then what the last health check said.
+ */
+export function indicatorState(input: {
+  health?: { healthy: boolean; incompatible?: boolean; checking?: boolean }
+  connecting?: boolean
+  auth?: boolean
+}): ConnectionState {
+  if (input.auth) return "signIn"
+
+  if (input.connecting || input.health?.checking) return "connecting"
+
+  if (input.health?.incompatible) return "incompatible"
+
+  if (!input.health) return "disconnected"
+
+  return input.health.healthy ? "connected" : "failed"
+}

@@ -11,7 +11,7 @@ import { useServerCollectionController } from "@/servers/registry/controller"
 import { toPluginHealth } from "@/servers/registry/plugin-row"
 import { useSettingsServers, type SettingsServer } from "@/settings/servers/inventory"
 import { HostServerRow, QuietServers } from "./servers"
-import { serverActions, serverStatus, type ServerAction } from "./servers-view"
+import { indicatorState, serverActions, serverStatus, type ServerAction } from "./servers-view"
 
 type Controller = ReturnType<typeof useServerCollectionController>
 
@@ -20,7 +20,7 @@ function useConfirmRemove(controller: Controller) {
   const dialog = useDialog()
   const t = useLanguage().t
 
-  return (server: SettingsServer) =>
+  return (server: Pick<SettingsServer, "key" | "name">) =>
     new Promise<void>((resolve) => {
       showConfirm(dialog, {
         title: t("quiet.servers.remove.title", { name: server.name }),
@@ -63,7 +63,7 @@ function RowItems(props: { server: ServerConnection.Key; controller: Controller 
 }
 
 /** A contributed server's row, drawn by its plugin with the host's parts. */
-function PluginRow(props: { server: SettingsServer; controller: Controller }) {
+export function PluginRow(props: { server: Pick<SettingsServer, "key" | "name" | "source">; controller: Controller }) {
   const t = useLanguage().t
   const confirmRemove = useConfirmRemove(props.controller)
   // The entry changes with every state update; its row follows the plugin's state on its own.
@@ -72,21 +72,9 @@ function PluginRow(props: { server: SettingsServer; controller: Controller }) {
   const row: ServerRow = {
     key: props.server.key,
     health: () => toPluginHealth(props.controller.collection.health()[props.server.key]),
-    Indicator: (input) => {
-      const state = () => {
-        if (input.auth) return "signIn" as const
-
-        if (input.connecting || input.health?.checking) return "connecting" as const
-
-        if (input.health?.incompatible) return "incompatible" as const
-
-        if (!input.health) return "disconnected" as const
-
-        return input.health.healthy ? ("connected" as const) : ("failed" as const)
-      }
-
-      return <ConnectionBadge state={state()} label={t(`quiet.servers.state.${state()}`)} />
-    },
+    Indicator: (input) => (
+      <ConnectionBadge state={indicatorState(input)} label={t(`quiet.servers.state.${indicatorState(input)}`)} />
+    ),
     remove: () => confirmRemove(props.server),
     Items: () => <RowItems server={props.server.key} controller={props.controller} />,
   }

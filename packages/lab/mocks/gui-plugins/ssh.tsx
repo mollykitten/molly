@@ -1,4 +1,6 @@
 import { useDialog } from "@opencode/ui/context/dialog"
+import { useTheme } from "@opencode/ui/theme/context"
+import { List } from "@molly/quiet-kit"
 import { showToast } from "@opencode/ui/toast"
 import { createContext, createEffect, createSignal, For, onCleanup, Show, untrack, useContext } from "solid-js"
 import type { ParentProps } from "solid-js"
@@ -10,15 +12,15 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { PlatformProvider, usePlatform, type Platform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCollectionController } from "@/servers/registry/controller"
-import { PluginServerRow } from "@/servers/registry/plugin-row"
+import { PluginRow } from "@/quiet/settings/servers-page"
 import { builtins } from "../../../gui-plugins/src/renderer"
 import type { IpcClient, Layout } from "../../../plugin/src/gui/index"
 import type { Ssh, SshConfig, SshHttp, SshItem, SshStart } from "../../../gui-plugins/src/ssh/contract"
 import { DialogSsh } from "../../../gui-plugins/src/ssh/dialog"
 import { createSshController } from "../../../gui-plugins/src/ssh/state"
 import { createLabHostApis } from "../../src/plugin"
-// Settings rows render inside the app's settings page, which brings these styles.
-import "@/settings/settings.css"
+// Every piece below is drawn with the Quiet kit; in the app the shell's root brings these tokens.
+import "@/quiet/shell/tokens.css"
 
 // The app API the SSH dialog pages were written against, before SSH moved into its GUI plugin. The SSH
 // plugin's renderer runs in the app's plugin host; only its main process and the HostApis it reads are
@@ -222,10 +224,24 @@ export function SshConnectionPanel(props: { item: SshItem; pending?: boolean; on
   )
 }
 
-// The settings page's rows for the servers the SSH plugin contributes.
+// The Quiet root the app's shell puts around every screen: the colors and type of the kit.
+export function QuietRoot(props: ParentProps) {
+  const theme = useTheme()
+
+  createEffect(() => theme.themeId() !== "quiet" && theme.setTheme("quiet"))
+
+  return (
+    <div class="q-root" data-th={theme.mode()}>
+      {props.children}
+    </div>
+  )
+}
+
+// The Servers page's rows for the servers the SSH plugin contributes.
 export function SshServerSettings(props: { filter: string; id?: string; domain: ServerCollectionController }) {
   const servers = usePluginServers()
-  const keys = () =>
+  const language = useLanguage()
+  const found = () =>
     servers
       .entries()
       .filter(
@@ -234,8 +250,22 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
           (!props.id || item.entry.id === props.id) &&
           item.entry.name.toLowerCase().includes(props.filter.toLowerCase()),
       )
-      .map((item) => ServerConnection.Key.make(item.key))
-  return <For each={keys()}>{(key) => <PluginServerRow server={key} controller={props.domain} />}</For>
+  const keys = () => found().map((item) => item.key)
+  return (
+    <List divided label={language.t("quiet.servers.title")}>
+      <For each={keys()}>
+        {(key) => {
+          const source = found().find((item) => item.key === key)!
+          return (
+            <PluginRow
+              server={{ key: ServerConnection.Key.make(key), name: source.entry.name, source }}
+              controller={props.domain}
+            />
+          )
+        }}
+      </For>
+    </List>
+  )
 }
 
 export {

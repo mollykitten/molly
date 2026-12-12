@@ -1,7 +1,4 @@
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
-import { Divider } from "@opencode/ui/divider"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button, Dialog, Notice, QuietScope, Stack, TextField, Verbatim } from "@molly/quiet-kit"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { uuid } from "@opencode/util/uuid"
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
@@ -17,8 +14,6 @@ import {
 } from "./dialog-machine"
 import { sshName } from "./name"
 import type { SshController } from "./state"
-
-export { default as css } from "./ssh.css?inline"
 
 export function DialogSsh(props: {
   ssh: SshController
@@ -93,144 +88,106 @@ export function DialogSsh(props: {
   })
   onCleanup(() => dispatch({ type: "disposed" }))
 
-  const keyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.isComposing) return
-    event.preventDefault()
-    submit()
+  const error = () => {
+    const found = view().error
+
+    return found && plugin.t(found)
   }
 
-  const ConnectionError = () => (
-    <Show when={view().error}>
-      {(error) => (
-        <span id="ssh-error" class="settings-server-dialog-error !leading-[var(--line-height-compact)]" role="alert">
-          {plugin.t(error())}
-        </span>
-      )}
-    </Show>
-  )
-
   return (
-    <Dialog fit class="settings-server-dialog">
-      <DialogHeader hideClose={true}>
-        <DialogTitle>
-          {view().title === "connectTo" ? plugin.t("connectTo", { host: sshName(dialogState()) }) : plugin.t("add")}
-        </DialogTitle>
-      </DialogHeader>
-      <Divider />
-      <DialogBody class="flex w-full min-w-0 flex-1 flex-col px-4 pt-4 pb-2">
-        <div class="flex w-full min-w-0 flex-col gap-6">
+    <QuietScope>
+      <Dialog
+        open
+        embedded
+        quiet="sshDialog"
+        title={view().title === "connectTo" ? plugin.t("connectTo", { host: sshName(dialogState()) }) : plugin.t("add")}
+        onClose={() => dialog.close()}
+        actions={
+          <>
+            <Button
+              data-autofocus
+              ref={(element: HTMLButtonElement) => {
+                cancelButton = element
+              }}
+              onClick={() => dialog.close()}
+            >
+              {plugin.t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={view().primary.disabled}
+              onClick={() => (view().primary.action === "respond" ? respond() : submit())}
+            >
+              {plugin.t(view().primary.label)}
+            </Button>
+          </>
+        }
+      >
+        <Stack gap={4}>
           <Show when={view().showForm}>
-            <div class="flex w-full min-w-0 flex-col gap-2">
-              <label class="settings-server-dialog-label" for="ssh-target">
-                {plugin.t("target")}
-              </label>
-              <TextInput
-                id="ssh-target"
-                type="text"
-                appearance="large"
-                class="!w-full self-stretch"
-                dir="ltr"
-                value={dialogState().target}
-                autofocus
-                placeholder={plugin.t("placeholder")}
-                spellcheck={false}
-                autocomplete="off"
-                disabled={view().inputsDisabled}
-                invalid={!!view().error}
-                aria-describedby={view().error ? "ssh-error" : undefined}
-                onInput={(event) => dispatch({ type: "target.changed", value: event.currentTarget.value })}
-                onKeyDown={keyDown}
-              />
-              <ConnectionError />
-            </div>
-            <div class="flex w-full min-w-0 flex-col gap-2">
-              <label class="settings-server-dialog-label" for="ssh-name">
-                {plugin.t("form.name")}
-              </label>
-              <TextInput
-                id="ssh-name"
-                type="text"
-                appearance="large"
-                class="!w-full self-stretch"
-                dir="auto"
-                value={dialogState().name}
-                placeholder={plugin.t("form.namePlaceholder")}
-                disabled={view().inputsDisabled}
-                onInput={(event) => dispatch({ type: "name.changed", value: event.currentTarget.value })}
-                onKeyDown={keyDown}
-              />
-            </div>
+            <TextField
+              id="ssh-target"
+              labelled
+              label={plugin.t("target")}
+              width="fill"
+              mono
+              dir="ltr"
+              value={dialogState().target}
+              autofocus
+              placeholder={plugin.t("placeholder")}
+              disabled={view().inputsDisabled}
+              error={error()}
+              onInput={(value) => dispatch({ type: "target.changed", value })}
+              onSubmit={submit}
+            />
+            <TextField
+              id="ssh-name"
+              labelled
+              label={plugin.t("form.name")}
+              width="fill"
+              dir="auto"
+              value={dialogState().name}
+              placeholder={plugin.t("form.namePlaceholder")}
+              disabled={view().inputsDisabled}
+              onInput={(value) => dispatch({ type: "name.changed", value })}
+              onSubmit={submit}
+            />
           </Show>
           <Show when={view().incompatible}>
-            <div class="flex w-full min-w-0 flex-col gap-2" role="status" aria-live="polite">
-              <span class="text-14-medium text-v2-text-text-base">{plugin.t("stage.incompatible")}</span>
-              <span class="text-13-regular text-v2-text-text-muted">{plugin.t("error.version")}</span>
-            </div>
+            <Notice tone="warning" variant="filled" role="status" title={plugin.t("stage.incompatible")}>
+              {plugin.t("error.version")}
+            </Notice>
           </Show>
           <Show when={prompt()} keyed>
             {(prompt) => (
-              <div class="flex w-full min-w-0 flex-col gap-2">
-                <p
-                  id="ssh-prompt"
-                  class="settings-server-dialog-label max-h-[200px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
-                  dir="auto"
-                >
-                  {prompt.text}
-                </p>
+              <Stack gap={2}>
+                <Verbatim id="ssh-prompt">{prompt.text}</Verbatim>
                 <Show when={!prompt.confirm}>
-                  <TextInput
+                  <TextField
                     id="ssh-response"
+                    label={prompt.text}
                     aria-labelledby="ssh-prompt"
-                    ref={(element) =>
-                      queueMicrotask(() => {
-                        if (element.isConnected) element.focus()
-                      })
-                    }
                     type="password"
-                    appearance="large"
-                    class="!w-full self-stretch"
+                    width="fill"
                     autofocus
                     value={view().response}
-                    autocomplete="off"
-                    spellcheck={false}
                     disabled={view().waiting}
-                    onInput={(event) =>
-                      dispatch({ type: "response.changed", prompt: prompt.id, value: event.currentTarget.value })
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.isComposing) {
-                        event.preventDefault()
-                        respond()
-                      }
-                    }}
+                    onInput={(value) => dispatch({ type: "response.changed", prompt: prompt.id, value })}
+                    onSubmit={respond}
                   />
                 </Show>
-              </div>
+              </Stack>
             )}
           </Show>
-          <Show when={!view().showForm}>
-            <ConnectionError />
+          <Show when={!view().showForm && error()}>
+            {(message) => (
+              <Notice tone="danger" variant="filled" role="alert">
+                {message()}
+              </Notice>
+            )}
           </Show>
-        </div>
-      </DialogBody>
-      <DialogFooter>
-        <Button
-          ref={(element: HTMLButtonElement) => {
-            cancelButton = element
-          }}
-          variant="neutral"
-          onClick={() => dialog.close()}
-        >
-          {plugin.t("common.cancel")}
-        </Button>
-        <Button
-          variant="contrast"
-          disabled={view().primary.disabled}
-          onClick={() => (view().primary.action === "respond" ? respond() : submit())}
-        >
-          {plugin.t(view().primary.label)}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+        </Stack>
+      </Dialog>
+    </QuietScope>
   )
 }

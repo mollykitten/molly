@@ -39,7 +39,9 @@ import {
   TextField,
   Th,
   Toggle,
+  Verbatim,
 } from "@molly/quiet-kit"
+import { LockIcon } from "@molly/quiet-kit/icons"
 
 // Every component of the Quiet kit in every state, on one page. `?globals=theme:dark|light` picks the scheme. The same page
 // is what `quiet-fidelity/real-settings-grid.mjs` measures against the real Settings pages: if a row here and a row there
@@ -234,6 +236,14 @@ function Everything() {
         <EmptyState tone="error" action={<LinkButton>Retry</LinkButton>}>
           Could not load.
         </EmptyState>
+        <div style={{ height: "260px" }}>
+          <EmptyState fill icon={<LockIcon />} title="In place of a screen" action={<Button>Reconnect</Button>}>
+            <Text size="small" tone="muted">
+              Centred in the panel, with an icon over it.
+            </Text>
+          </EmptyState>
+        </div>
+        <Verbatim>{"Another program's words, kept as they came:\nED25519 key fingerprint is SHA256:EXAMPLE-FINGERPRINT-FOR-LAB-ONLY.\nAre you sure you want to continue connecting?"}</Verbatim>
       </Section>
 
       <Section title="Table">
