@@ -1,11 +1,9 @@
-import { createMemo, Show } from "solid-js"
+import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { serverPagesConnection } from "@/settings/servers/machine"
-import { SettingsServerDataScope } from "@/settings/server-scope"
-import { useSettingsSurface } from "@/settings/surface"
 import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 import { createProjectsData } from "./data"
 import { QuietProjects } from "./page"
+import { PerServer } from "../settings/per-server"
 
 function Status(props: { failure?: string; retry?: () => void }) {
   const t = useLanguage().t
@@ -41,21 +39,7 @@ function ProjectsBody() {
  * own for, so the page opens the same one Models does.
  */
 export function ProjectsPage() {
-  const surface = useSettingsSurface()
+  const t = useLanguage().t
 
-  const reachable = createMemo(() => {
-    const entry = surface.server()
-
-    return entry && serverPagesConnection(entry.availability)
-  })
-
-  return (
-    <Show when={reachable()} keyed fallback={<Status />}>
-      {(server) => (
-        <SettingsServerDataScope server={server}>
-          <ProjectsBody />
-        </SettingsServerDataScope>
-      )}
-    </Show>
-  )
+  return <PerServer title={t("quiet.projects.title")}>{() => <ProjectsBody />}</PerServer>
 }

@@ -1,6 +1,7 @@
 // What Settings → Servers says about a server and offers for it. Pure: the page draws the words and the buttons.
 
 import type { ConnectionState } from "@molly/quiet-kit"
+import type { ServerConnection } from "@/runtime/server/registry"
 import type { SettingsServer } from "@/settings/servers/inventory"
 
 export type ServerStatus = {
@@ -47,4 +48,24 @@ export function serverActions(input: { state: ConnectionState; http: boolean; re
   if (input.removable) actions.push("remove")
 
   return actions
+}
+
+export type ServerPageGate =
+  | { type: "ready"; connection: ServerConnection.Any }
+  | { type: "connecting" }
+  | { type: "unavailable"; status: ServerStatus }
+
+/**
+ * What a page that shows one server's settings draws: the page, a line that the server is on its way, or where the server
+ * stands with a way to reach it. No server listed yet counts as on its way.
+ */
+export function serverPageGate(server: Pick<SettingsServer, "availability" | "source"> | undefined): ServerPageGate {
+  if (!server) return { type: "connecting" }
+
+  // A server that has not answered a health check yet is still asked for its settings.
+  if (server.availability.status === "ready") return { type: "ready", connection: server.availability.connection }
+
+  if (server.availability.status === "starting") return { type: "connecting" }
+
+  return { type: "unavailable", status: serverStatus(server) }
 }

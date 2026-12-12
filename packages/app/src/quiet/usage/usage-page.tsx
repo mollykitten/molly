@@ -1,9 +1,8 @@
-import { createMemo, Show } from "solid-js"
+import { useLanguage } from "@/runtime/i18n/language"
 import { useSettingsSurface } from "@/settings/surface"
-import { serverPagesConnection } from "@/settings/servers/machine"
-import { SettingsServerDataScope } from "@/settings/server-scope"
 import { createSettingsUsage } from "./data"
 import { QuietUsage } from "./page"
+import { PerServer } from "../settings/per-server"
 
 function UsageBody() {
   const surface = useSettingsSurface()
@@ -24,21 +23,7 @@ function UsageBody() {
 
 /** Settings, Usage, on the server the settings screen shows. */
 export function UsagePage() {
-  const surface = useSettingsSurface()
+  const t = useLanguage().t
 
-  const reachable = createMemo(() => {
-    const entry = surface.server()
-
-    return entry && serverPagesConnection(entry.availability)
-  })
-
-  return (
-    <Show when={reachable()} keyed fallback={<QuietUsage state={undefined} now={Date.now()} retry={() => {}} refresh={() => {}} openModels={() => {}} />}>
-      {(server) => (
-        <SettingsServerDataScope server={server}>
-          <UsageBody />
-        </SettingsServerDataScope>
-      )}
-    </Show>
-  )
+  return <PerServer title={t("quiet.usage.title")}>{() => <UsageBody />}</PerServer>
 }

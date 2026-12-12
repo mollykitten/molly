@@ -17,7 +17,7 @@ export type { LinkRun } from "./links"
 
 export type { Gap, TextProps } from "./layout"
 
-export { PageTitle, Row, RowGroup, Section, SettingsPage } from "./page"
+export { PageTitle, Row, RowGroup, Section, SettingsHeadControl, SettingsPage } from "./page"
 
 export type { RowProps, SectionProps, SettingsPageProps } from "./page"
 

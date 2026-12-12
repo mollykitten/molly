@@ -17,10 +17,11 @@ import { UsagePage } from "../usage/usage-page"
 import { ProvidersPage } from "./providers-page"
 import { ForgesPage } from "./forges-page"
 import { ServersPage } from "./servers-page"
+import { PerServer } from "./per-server"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
-import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
+import { EmptyState, LinkButton, SettingsHeadControl, SettingsPage } from "@molly/quiet-kit"
 
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
 const SUFFIX = {
@@ -112,10 +113,10 @@ export function QuietSettingsScreen() {
           <AboutPage />
         </Match>
         <Match when={page() === "safety"}>
-          <SafetyPage />
+          <PerServer title={language.t("quiet.safety.title")}>{() => <SafetyPage />}</PerServer>
         </Match>
         <Match when={page() === "bench"}>
-          <BenchPage />
+          <PerServer title={language.t("quiet.settings.nav.bench")}>{() => <BenchPage />}</PerServer>
         </Match>
       </Switch>
     </Show>
@@ -158,7 +159,9 @@ function BenchPage() {
       </Show>
       {/* Apart from the runs: shown only when the server answers for safety, so a server without it just has the runs. */}
       <Show when={sandbox.ready()}>
-        <QuietDeveloperSandbox {...sandbox.props} />
+        <SettingsHeadControl control={undefined}>
+          <QuietDeveloperSandbox {...sandbox.props} />
+        </SettingsHeadControl>
       </Show>
     </>
   )

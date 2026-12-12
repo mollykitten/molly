@@ -1,4 +1,4 @@
-import { Show, splitProps, type JSX } from "solid-js"
+import { createContext, Show, splitProps, useContext, type JSX } from "solid-js"
 
 // The frame of every Settings page and of the setup's steps: one column, one left edge, one rhythm between blocks, one grid for
 // a label and its control. Pages put content in these and say nothing about space.
@@ -29,8 +29,21 @@ export type SettingsPageProps = {
   children?: JSX.Element
 } & Omit<JSX.HTMLAttributes<HTMLDivElement>, "title">
 
+const HeadControl = createContext<() => JSX.Element>()
+
+/**
+ * Puts a control at the right of the heading of every `SettingsPage` below, before the page's own `actions`: something that
+ * applies to the whole page, like which server it shows. `control` is called once per page that draws it.
+ */
+export function SettingsHeadControl(props: { control: (() => JSX.Element) | undefined; children?: JSX.Element }) {
+  return <HeadControl.Provider value={props.control}>{props.children}</HeadControl.Provider>
+}
+
 export function SettingsPage(props: SettingsPageProps) {
   const [own, rest] = splitProps(props, ["title", "description", "page", "actions", "embedded", "width", "quiet", "class", "children"])
+  const context = useContext(HeadControl)
+  // A page inside a dialog or the setup is not the page the control is about.
+  const control = () => (own.embedded ? undefined : context)
 
   return (
     <div
@@ -41,17 +54,20 @@ export function SettingsPage(props: SettingsPageProps) {
       data-width={own.width}
       data-quiet={own.quiet}
     >
-      <Show when={own.title}>
+      <Show when={own.title || control()}>
         {/* "intro": the key the fidelity scripts measure the page heading by, as the Settings pages had it before #51 */}
         <div class="qk-page-head" data-quiet="intro">
           <div class="qk-page-intro">
-            <PageTitle>{own.title}</PageTitle>
+            <Show when={own.title}>
+              <PageTitle>{own.title}</PageTitle>
+            </Show>
             <Show when={own.description}>
               <div class="qk-page-description">{own.description}</div>
             </Show>
           </div>
-          <Show when={own.actions}>
-            <div class="qk-inline" data-gap="2">
+          <Show when={own.actions || control()}>
+            <div class="qk-inline" data-gap="2" data-wrap="">
+              {control()?.()}
               {own.actions}
             </div>
           </Show>

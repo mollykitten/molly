@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { PluginServer } from "@/runtime/plugin/servers"
 import type { SettingsServerAvailability } from "@/settings/servers/machine"
 import { ServerConnection } from "@/runtime/server/registry"
-import { serverActions, serverStatus } from "./servers-view"
+import { serverActions, serverPageGate, serverStatus } from "./servers-view"
 
 const connection: ServerConnection.Any = { type: "http", http: { url: "http://build.example:4096" } }
 
@@ -59,5 +59,30 @@ describe("serverActions", () => {
   test("only an HTTP server signs in by hand", () => {
     expect(serverActions({ state: "signIn", http: true, removable: true })).toEqual(["signIn", "remove"])
     expect(serverActions({ state: "signIn", http: false, removable: false })).toEqual([])
+  })
+})
+
+describe("serverPageGate", () => {
+  test("a reachable server opens its page, before the first health check too", () => {
+    expect(serverPageGate({ availability: { status: "ready", connection, health: undefined } })).toEqual({
+      type: "ready",
+      connection,
+    })
+  })
+
+  test("a server on its way, or none listed yet, waits", () => {
+    expect(serverPageGate({ availability: { status: "starting" } })).toEqual({ type: "connecting" })
+    expect(serverPageGate(undefined)).toEqual({ type: "connecting" })
+  })
+
+  test("any other server says where it stands", () => {
+    expect(serverPageGate({ availability: { status: "unauthorized", connection } })).toEqual({
+      type: "unavailable",
+      status: { state: "signIn" },
+    })
+    expect(serverPageGate({ availability: { status: "unreachable", reason: "offline", connection } })).toEqual({
+      type: "unavailable",
+      status: { state: "failed" },
+    })
   })
 })
