@@ -33,6 +33,26 @@ export function isRootTab(value: string): value is SettingsRootTab {
   return Object.hasOwn(rootTabs, value)
 }
 
+/** The pages that do not say which server they show. */
+const WITHOUT_SERVER: Partial<Record<SettingsRootTab, true>> = { appearance: true, servers: true, shortcuts: true, about: true }
+
+/**
+ * The server a page was told to show. A page without the server choice has none, so what it does (running the setup again
+ * from About) stays on the server Settings opened from; the address keeps the choice for the next per-server page.
+ */
+export function chosenServer(view: SettingsView) {
+  return WITHOUT_SERVER[view.tab] ? undefined : view.server
+}
+
+/** The Providers page with a provider's key form open, on the server the person is looking at. */
+export function connectView(from: SettingsView, provider: string): SettingsView {
+  const view: SettingsView = { type: "root", tab: "providers", connect: provider }
+
+  if (from.server) view.server = from.server
+
+  return view
+}
+
 /**
  * The page a link names. Plain `/settings` and a link to a page Settings no longer has (an old `?tab=general`, a saved
  * route) open Appearance, the first page.

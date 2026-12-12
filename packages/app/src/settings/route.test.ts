@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { isRootTab, parseSettingsView, settingsViewUrl, type SettingsView } from "./route"
+import { chosenServer, connectView, isRootTab, parseSettingsView, settingsViewUrl, type SettingsView } from "./route"
 
 const pages = ["appearance", "models", "usage", "projects", "providers", "servers", "forges", "extensions", "shortcuts", "safety", "bench", "about"] as const
 
@@ -37,6 +37,30 @@ describe("settings route", () => {
 
     views.forEach((view) =>
       expect(parseSettingsView(new URL(settingsViewUrl(view), "http://localhost").search)).toEqual(view),
+    )
+  })
+
+  test("sending a person to a provider's key form stays on the server they chose", () => {
+    expect(connectView({ type: "root", tab: "models", server: "ssh:build" }, "openrouter")).toEqual({
+      type: "root",
+      tab: "providers",
+      server: "ssh:build",
+      connect: "openrouter",
+    })
+    expect(connectView({ type: "root", tab: "models" }, "openrouter")).toEqual({
+      type: "root",
+      tab: "providers",
+      connect: "openrouter",
+    })
+  })
+
+  test("a chosen server counts only on the pages that show which one it is", () => {
+    const withoutChoice = ["appearance", "servers", "shortcuts", "about"]
+
+    pages.forEach((tab) =>
+      expect(chosenServer({ type: "root", tab, server: "ssh:build" })).toBe(
+        withoutChoice.includes(tab) ? undefined : "ssh:build",
+      ),
     )
   })
 

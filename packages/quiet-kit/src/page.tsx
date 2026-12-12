@@ -29,21 +29,22 @@ export type SettingsPageProps = {
   children?: JSX.Element
 } & Omit<JSX.HTMLAttributes<HTMLDivElement>, "title">
 
-const HeadControl = createContext<() => JSX.Element>()
+const HeadControl = createContext<() => (() => JSX.Element) | undefined>()
 
 /**
  * Puts a control at the right of the heading of every `SettingsPage` below, before the page's own `actions`: something that
  * applies to the whole page, like which server it shows. `control` is called once per page that draws it.
  */
 export function SettingsHeadControl(props: { control: (() => JSX.Element) | undefined; children?: JSX.Element }) {
-  return <HeadControl.Provider value={props.control}>{props.children}</HeadControl.Provider>
+  // A provider reads its value once; the accessor keeps a control that comes or goes later in step.
+  return <HeadControl.Provider value={() => props.control}>{props.children}</HeadControl.Provider>
 }
 
 export function SettingsPage(props: SettingsPageProps) {
   const [own, rest] = splitProps(props, ["title", "description", "page", "actions", "embedded", "width", "quiet", "class", "children"])
   const context = useContext(HeadControl)
   // A page inside a dialog or the setup is not the page the control is about.
-  const control = () => (own.embedded ? undefined : context)
+  const control = () => (own.embedded ? undefined : context?.())
 
   return (
     <div

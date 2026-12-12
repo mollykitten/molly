@@ -8,7 +8,7 @@ import { useServers } from "@/runtime/server/registry"
 import { useCommand } from "@/shell/commands/command"
 import { createSettingsPages } from "@/runtime/plugin/settings-pages"
 import { useSettingsServers } from "./servers/inventory"
-import { parseSettingsView, settingsViewUrl, type SettingsRootTab, type SettingsView } from "./route"
+import { chosenServer, parseSettingsView, settingsViewUrl, type SettingsRootTab, type SettingsView } from "./route"
 
 export type { SettingsRootTab, SettingsView } from "./route"
 
@@ -59,7 +59,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
     const server = createMemo(() => {
       const list = servers()
-      const key = view().server ?? sourceServer()
+      const key = chosenServer(view()) ?? sourceServer()
 
       return (
         list.find((item) => item.key === key) ??

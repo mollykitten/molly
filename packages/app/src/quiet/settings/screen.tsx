@@ -1,4 +1,4 @@
-import { createEffect, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
+import { createEffect, createMemo, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettingsSurface } from "@/settings/surface"
@@ -49,7 +49,8 @@ export function QuietSettingsScreen() {
 
   const dialog = useDialog()
 
-  const page = () => quietSettingsPage(surface.view())
+  // A memo: the import screen closes when the page changes, not when the same page shows another server.
+  const page = createMemo(() => quietSettingsPage(surface.view()))
 
   // Escape leaves Settings, as it does upstream, wherever focus is (the screen has no focus root of its own).
   onMount(() => {
