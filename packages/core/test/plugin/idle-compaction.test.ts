@@ -8,10 +8,14 @@ import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { aiClient } from "@opencode/core/effect/app-node-platform"
 import { EventTable } from "@opencode/core/event/sql"
+import type { FileSystem } from "@opencode/core/filesystem"
 import { Flag } from "@opencode/core/flag"
+import { Instance } from "@opencode/core/instance/service"
 import { Instructions } from "@opencode/core/instructions/index"
 import { Job } from "@opencode/core/job"
 import { Location } from "@opencode/core/location"
+import { LocationServiceMap } from "@opencode/core/location-service-map"
+import type { LocationServices } from "@opencode/core/location-services"
 import { ModelGate } from "@opencode/core/model-gate"
 import { ModelResolver } from "@opencode/core/model-resolver"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -27,16 +31,19 @@ import { SessionContext } from "@opencode/core/session/context"
 import { BusyError } from "@opencode/core/session/error"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionExecution } from "@opencode/core/session/execution"
+import { SessionInbox } from "@opencode/core/session/inbox"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionModelRequest } from "@opencode/core/session/model-request"
 import { SessionProjector } from "@opencode/core/session/projector"
+import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
 import { LayerNode } from "@opencode/util/effect/layer-node"
-import { DateTime, Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { Context, DateTime, Deferred, Effect, Fiber, Layer, Logger, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq } from "drizzle-orm"
+import { makeLocationServiceMap } from "../fixture/location-service-map"
 import { testEffect } from "../lib/effect"
 import { host } from "./host"
 
@@ -74,6 +81,7 @@ const layer = AppNodeBuilder.build(
     Flag.node,
     Job.node,
     ModelGate.node,
+    SessionInbox.node,
     SessionProjector.node,
     SessionStore.node,
     SessionCompaction.node,
@@ -149,6 +157,8 @@ const setup = Effect.fnUntraced(function* (options?: {
   readonly auto?: boolean
   /** The model or agent the user switched to after the latest response. */
   readonly switched?: { readonly model?: string; readonly agent?: string }
+  /** Replaces the fake execution service. */
+  readonly execution?: SessionExecution.Interface
 }) {
   requests = []
   beforeResponse = Effect.void
@@ -211,7 +221,7 @@ const setup = Effect.fnUntraced(function* (options?: {
 
   const running = new Set<Session.ID>()
   const holds = { taken: 0, requests: 0 }
-  const execution = SessionExecution.Service.of({
+  const fakeExecution = SessionExecution.Service.of({
     active: Effect.sync(() => running),
     isActive: (id) => Effect.sync(() => running.has(id)),
     exclusive: <A, E, R>(id: Session.ID, effect: Effect.Effect<A, E, R>) =>
@@ -238,6 +248,10 @@ const setup = Effect.fnUntraced(function* (options?: {
 
   const flags = yield* Flag.Service
   const toggle = { on: true }
+  const warnings: unknown[] = []
+  const logger = Logger.make((entry) => {
+    if (entry.logLevel === "Warn" || entry.logLevel === "Error") warnings.push(entry.message)
+  })
 
   yield* IdleCompactionPlugin.Plugin.effect(
     host({
@@ -257,12 +271,13 @@ const setup = Effect.fnUntraced(function* (options?: {
     }),
   ).pipe(
     Effect.provideService(SessionContext.Service, contexts),
-    Effect.provideService(SessionExecution.Service, execution),
+    Effect.provideService(SessionExecution.Service, options?.execution ?? fakeExecution),
     Effect.provideService(ModelResolver.Service, resolver),
     Effect.provideService(Flag.Service, {
       ...flags,
       enabled: (key) => (toggle.on ? flags.enabled(key) : Effect.succeed(false)),
     }),
+    Effect.provide(Logger.layer([logger])),
   )
   yield* settle
 
@@ -279,6 +294,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     history,
     running,
     holds,
+    warnings,
     compaction,
     setFlag: (on: boolean) => Effect.sync(() => (toggle.on = on)),
     turnStarted: publish(bus.publish(SessionEvent.Execution.Started, { sessionID })),
@@ -317,6 +333,84 @@ const holdSummaries = Effect.gen(function* () {
     Effect.onInterrupt(() => Effect.sync(() => (summary.interrupted = true))),
   )
   return { summary, release: Deferred.succeed(release, undefined).pipe(Effect.andThen(settle)) }
+})
+
+/** The real execution service and run coordinator, with `drain` standing in for the runner. */
+const buildExecution = Effect.fnUntraced(function* (drain: (sessionID: Session.ID) => Effect.Effect<void>) {
+  const runner = Layer.succeed(
+    SessionRunner.Service,
+    SessionRunner.Service.of({
+      drain: (input) => drain(input.sessionID).pipe(Effect.as(SessionRunner.DrainResult.Complete())),
+    }),
+  )
+  const locations = Layer.effect(
+    LocationServiceMap.Service,
+    makeLocationServiceMap(
+      () =>
+        // Execution only needs the Session runner from the Location graph.
+        // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
+        runner as unknown as Layer.Layer<LocationServices, FileSystem.DirectoryNotFoundError>,
+    ),
+  )
+  const context = yield* Layer.build(
+    Layer.fresh(SessionExecution.layer).pipe(
+      Layer.provide(
+        AppNodeBuilder.build(Instance.node, [LocationServiceMap.node.replace(locations)]).pipe(Layer.fresh),
+      ),
+    ),
+  )
+  return Context.get(context, SessionExecution.Service)
+})
+
+/**
+ * The real execution service, turns that run until `finish`, and one-shot hooks around the plugin's hold so a test can
+ * act at an exact instant. Everything, `exclusive` included, is the real implementation.
+ */
+const realExecution = Effect.gen(function* () {
+  const store = yield* SessionStore.Service
+  /** The history each turn started with. */
+  const seen: (readonly SessionMessage.Info[])[] = []
+  const started = yield* Deferred.make<void>()
+  const finish = yield* Deferred.make<void>()
+  const execution = yield* buildExecution((sessionID) =>
+    store.context(sessionID).pipe(
+      Effect.orDie,
+      Effect.tap((history) => Effect.sync(() => seen.push(history))),
+      Effect.andThen(Deferred.succeed(started, undefined)),
+      Effect.andThen(Deferred.await(finish)),
+    ),
+  )
+  const hooks: {
+    /** Runs right before the hold is asked for. */
+    before?: Effect.Effect<void>
+    /** Runs under the hold, before the plugin writes anything. */
+    during?: Effect.Effect<void>
+  } = {}
+  const refused: unknown[] = []
+  const once = (name: keyof typeof hooks) =>
+    Effect.suspend(() => {
+      const hook = hooks[name] ?? Effect.void
+      hooks[name] = undefined
+      return hook
+    })
+  const service = SessionExecution.Service.of({
+    ...execution,
+    exclusive: <A, E, R>(sessionID: Session.ID, effect: Effect.Effect<A, E, R>) =>
+      once("before").pipe(
+        Effect.andThen(execution.exclusive!(sessionID, once("during").pipe(Effect.andThen(effect)))),
+        Effect.tapError((error) => Effect.sync(() => refused.push(error))),
+      ),
+  })
+  return {
+    execution,
+    service,
+    hooks,
+    refused,
+    seen,
+    started: Deferred.await(started),
+    finish: (sessionID: Session.ID) =>
+      Deferred.succeed(finish, undefined).pipe(Effect.andThen(execution.awaitIdle(sessionID)), Effect.andThen(settle)),
+  }
 })
 
 describe("IdleCompactionPlugin", () => {
@@ -544,6 +638,74 @@ describe("IdleCompactionPlugin", () => {
       yield* at(4)
       expect(requests).toHaveLength(0)
       expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+})
+
+describe("IdleCompactionPlugin with the real SessionExecution", () => {
+  it.effect("applies a ready summary while it holds the session idle", () =>
+    Effect.gen(function* () {
+      const real = yield* realExecution
+      const idle = yield* setup({ execution: real.service })
+      const active: boolean[] = []
+      real.hooks.during = real.execution.isActive(idle.sessionID).pipe(Effect.map((value) => void active.push(value)))
+      yield* idle.turnEnded
+      yield* at(4)
+
+      expect(active).toEqual([true])
+      expect((yield* idle.messages)[0]).toMatchObject({ type: "compaction", status: "completed" })
+      expect(yield* real.execution.isActive(idle.sessionID)).toBe(false)
+      expect(real.seen).toEqual([])
+    }),
+  )
+
+  it.effect("starts a turn woken during the apply afterwards, on the compacted history", () =>
+    Effect.gen(function* () {
+      const real = yield* realExecution
+      const idle = yield* setup({ execution: real.service })
+      // Before anything is written, so a turn that did not wait for the hold would see the old history.
+      real.hooks.during = real.execution.wake(idle.sessionID).pipe(Effect.andThen(settle))
+      yield* idle.turnEnded
+      yield* at(4)
+      yield* real.started
+
+      expect(real.seen).toHaveLength(1)
+      expect(real.seen[0][0]).toMatchObject({ type: "compaction", status: "completed" })
+      expect(
+        (yield* idle.events)
+          .map((event) => event.type.replace(/\.\d+$/, ""))
+          .filter((type) => type.startsWith("session.compaction.") || type === "session.execution.started"),
+      ).toEqual(["session.compaction.started", "session.compaction.ended", "session.execution.started"])
+
+      // The turn's end starts a new idle period, which has nothing left to summarize.
+      yield* real.finish(idle.sessionID)
+      yield* at(60)
+      expect(requests).toHaveLength(1)
+      expect(idle.warnings).toEqual([])
+    }),
+  )
+
+  it.effect("applies nothing, quietly, when a turn is already running", () =>
+    Effect.gen(function* () {
+      const real = yield* realExecution
+      const idle = yield* setup({ execution: real.service })
+      // The narrowest race: the turn holds the session, and its started event has not reached the plugin yet.
+      real.hooks.before = real.execution.wake(idle.sessionID)
+      yield* idle.turnEnded
+      const stored = yield* idle.messages
+      yield* at(4)
+      yield* real.started
+
+      expect(real.refused).toEqual([expect.any(BusyError)])
+      expect(yield* idle.compactionEvents).toEqual([])
+      expect(real.seen).toEqual([stored])
+      expect(yield* idle.messages).toEqual(stored)
+      // The summary was dropped, not left for the runner to trip over.
+      expect(yield* idle.applyHeld).toEqual({ status: "skipped" })
+      expect(idle.warnings).toEqual([])
+
+      yield* idle.setFlag(false)
+      yield* real.finish(idle.sessionID)
     }),
   )
 })
