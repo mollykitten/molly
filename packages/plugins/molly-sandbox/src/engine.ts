@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, narrower, resolve, resolveEvery, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { globMatch, hasBackend, load, narrower, resolve, resolveEvery, scrub, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
 import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
 import { readSessionMode, sessionModeFile } from "./session-mode.js"
@@ -31,8 +31,11 @@ export interface ShellInvocation {
 
 /** What a process the server starts for a session (not a shell command) runs under. See `forProcess`. */
 export type ProcessSandbox =
-  /** The user's config turned the sandbox off: such a process runs as a shell command would, unprotected. */
-  | { readonly kind: "off"; readonly reason: string }
+  /**
+   * The user's config turned the sandbox off, or allowed commands where there is no backend: such a process runs as a shell
+   * command would, unprotected. `scrubEnv` is set in the second case: the variables it must not inherit, as for a command.
+   */
+  | { readonly kind: "off"; readonly reason: string; readonly scrubEnv?: readonly string[] }
   /** No profile can be built here: the process is not to run. */
   | { readonly kind: "refused"; readonly reason: string }
   /** Run it as `sandbox-exec -f <profile> <program> ...`. */
@@ -228,6 +231,10 @@ export function createEngine(deps: Deps) {
 
     return `The sandbox is OFF ${scope}, by ${path.join(data, "sandbox", "config.json")}. Shell commands there run with the user's full access; the permission classifier still applies.`
   }
+
+  /** Why a command ran unwrapped on a platform with no backend: the person said it may. */
+  const consented = `Ran without a sandbox: there is no backend for ${platform} yet, and the person allowed commands to run there (runWithoutBackend in ${path.join(data, "sandbox", "config.json")}).`
+  const noBackend = `molly-sandbox has no sandbox backend for ${platform} yet`
 
   const warnedOff = new Set<string>()
 
@@ -698,9 +705,14 @@ export function createEngine(deps: Deps) {
       const config = loadConfig()
       const settings = strictest(resolveEvery(config, home))
       if (settings.mode === "off") return { kind: "off", reason: offReason(config) ?? "The sandbox is off." }
-      if (platform !== "darwin") return { kind: "refused", reason: `molly-sandbox has no sandbox backend for ${platform} yet.` }
+      if (!hasBackend(platform) && !config.runWithoutBackend) return { kind: "refused", reason: `${noBackend}.` }
       try {
         const plan = sessionID !== undefined && readSessionMode({ sessionID, env, home }) === "plan"
+        if (!hasBackend(platform)) {
+          // Plan promises that nothing is written, and nothing here would enforce it.
+          if (plan) return { kind: "refused", reason: `${noBackend}, so nothing runs in Plan mode: Plan writes nothing and nothing here can enforce that.` }
+          return { kind: "off", reason: consented, scrubEnv: config.scrubEnv }
+        }
         const confined = confine({ config, settings, sessionID, plan, sockets: [env.SSH_AUTH_SOCK] })
         if ("refusal" in confined) return { kind: "refused", reason: confined.refusal }
         return { kind: "profile", profile: installProfile(data, confined.profile), mode: settings.mode, network: confined.network, plan: confined.plan }
@@ -760,16 +772,18 @@ export function createEngine(deps: Deps) {
         log({
           kind: "escape",
           effect: "unsandboxed",
-          reason: escape.boundary
-            ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
-            : "A one-time sandbox escape approved by the user was used.",
+          reason: !escape.boundary
+            ? "A one-time sandbox escape approved by the user was used."
+            : hasBackend(platform)
+              ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
+              : `A one-time sandbox escape allowed by the session's permission mode was used. There is no sandbox backend for ${platform}, so no boundary profile applies.`,
           resources: [invocation.command],
           sessionID: owner.sessionID,
           agent: owner.agent,
         })
         // An escape the person approved lifts the sandbox. One a mode approved lifts everything but the boundary around the
         // harness: its state and secrets, `$MOLLY_HOME` and the server's port (docs/molly/security-boundary.md).
-        if (!escape.boundary || platform !== "darwin") return
+        if (!escape.boundary || !hasBackend(platform)) return
         try {
           const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
           // The boundary profile of an escape a mode granted: writes anywhere but the home directory's dotfiles and `~/Library`,
@@ -803,14 +817,35 @@ export function createEngine(deps: Deps) {
         }
         return
       }
-      if (platform !== "darwin") {
-        // No backend here yet. Running the command anyway would look protected and not be, so refuse; `mode: "off"` is the
-        // explicit way to run unsandboxed (the classifier still applies).
-        refuse(
-          invocation,
-          `molly-sandbox has no sandbox backend for ${platform} yet, so it won't run this command. Set "mode": "off" in ${path.join(data, "sandbox", "config.json")} to run commands unsandboxed (the permission classifier still applies).`,
-          owner,
-        )
+      if (!hasBackend(platform)) {
+        // No backend here yet. Running the command anyway would look protected and not be, so it is refused until the person
+        // allows it (`runWithoutBackend`); the permission classifier applies either way.
+        if (!config.runWithoutBackend) {
+          refuse(
+            invocation,
+            `${noBackend}, so it won't run this command. Only the person can allow commands to run here without a sandbox, in Molly: Settings, Servers. Do not try to allow it yourself and do not work around it; tell them and stop.`,
+            owner,
+          )
+          return
+        }
+        try {
+          const plan = owner?.plan ?? (invocation.sessionID !== undefined && readSessionMode({ sessionID: invocation.sessionID, env, home }) === "plan")
+          if (plan) {
+            refuse(invocation, `${noBackend}, so it won't run commands in Plan mode: Plan writes nothing and nothing here can enforce that.`, owner)
+            return
+          }
+          scrub(invocation.env, config.scrubEnv)
+          log({
+            kind: "sandbox",
+            effect: "unsandboxed",
+            reason: consented,
+            resources: [invocation.command],
+            sessionID: owner?.sessionID,
+            agent: owner?.agent,
+          })
+        } catch (error) {
+          refuse(invocation, `molly-sandbox could not check the session before an unsandboxed command: ${error instanceof Error ? error.message : String(error)}`, owner)
+        }
         return
       }
       // A command on a remote machine runs there, where this host's sandbox does not apply. Trust the core when it says
@@ -835,9 +870,7 @@ export function createEngine(deps: Deps) {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         const wrapper = install(data, confined.profile, real)
         invocation.shell = wrapper.shell
-        for (const name of Object.keys(invocation.env)) {
-          if (config.scrubEnv.some((pattern) => globMatch(pattern, name))) delete invocation.env[name]
-        }
+        scrub(invocation.env, config.scrubEnv)
         if (owner) owner.sandbox = { mode: settings.mode, network: confined.network, writable: confined.writable }
         log({
           kind: "sandbox",
@@ -1075,7 +1108,7 @@ export function createEngine(deps: Deps) {
             .map((dir) => canonical(resolveLiteral(dir, { home, cwd: rules.cwd ?? root })))
             .find((dir) => credentials.some((credential) => isWithin(credential, dir)))
           // A shell command reaches the folder under the sandbox profile, which keeps the credential locations unreadable to it.
-          const sandboxedShell = call !== undefined && resolved.mode !== "off" && platform === "darwin"
+          const sandboxedShell = call !== undefined && resolved.mode !== "off" && hasBackend(platform)
           if (reaches)
             verdict = read
               ? {

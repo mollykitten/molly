@@ -1,6 +1,6 @@
 export * as ProcessSandbox from "./process-sandbox.js"
 
-import { processSandbox } from "@molly/plugin-sandbox/process-sandbox"
+import { processSandbox, scrub } from "@molly/plugin-sandbox/process-sandbox"
 
 /**
  * A program the server starts for a session, but not as that session's shell command, runs under the profile that session's shell
@@ -10,7 +10,9 @@ import { processSandbox } from "@molly/plugin-sandbox/process-sandbox"
  * the server's own rights.
  *
  * - The user turned the sandbox off for every agent: the program runs as before, the way a shell command does then.
- * - A profile cannot be built (not macOS, a folder the profile cannot hold, `sandbox-exec` gone): the program does not run. Fail closed.
+ * - There is no backend and the person allowed commands to run without one: the program runs unwrapped, without the variables a
+ *   command there is not given (`scrubEnv`).
+ * - A profile cannot be built (not macOS without that consent, a folder the profile cannot hold, `sandbox-exec` gone): the program does not run. Fail closed.
  * - The session is in Plan mode: its profile is read-only, so a program that rewrites a file is not run either.
  * - Otherwise `sandbox-exec -f <profile> <program> ...` with a small environment: the server's own is not passed on, so no provider key,
  *   registration or token reaches it. `PATH` is, because the program is a node or bun tool of the project.
@@ -28,7 +30,8 @@ const FALLBACK_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 export type Plan =
   /** No sandbox applies: run the program as it is, with the server's environment extended by the formatter's own. */
-  | { readonly kind: "plain" }
+  /** With `env`, run it with exactly that; without, with the server's environment extended by the formatter's own. */
+  | { readonly kind: "plain"; readonly env?: Record<string, string | undefined> }
   /** Run `command` with `args` and exactly `env`. */
   | {
       readonly kind: "sandboxed"
@@ -76,7 +79,12 @@ export const confine = (options: Options): Plan => {
     home: options.home,
     platform: options.platform,
   })
-  if (sandbox.kind === "off") return { kind: "plain" }
+  if (sandbox.kind === "off") {
+    if (!sandbox.scrubEnv) return { kind: "plain" }
+    const env = { ...(options.env ?? process.env) }
+    scrub(env, sandbox.scrubEnv)
+    return { kind: "plain", env: { ...env, ...options.environment } }
+  }
   if (sandbox.kind === "refused") return { kind: "refused", reason: sandbox.reason }
   if (sandbox.plan) return { kind: "readOnly" }
   return {

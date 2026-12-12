@@ -61,6 +61,11 @@ export interface Config {
   modeExplicit: boolean
   network: boolean
   /**
+   * The person's consent for a platform with no sandbox backend: run commands there unwrapped instead of refusing them.
+   * Not `mode: "off"`: it changes nothing where a backend exists, so a backend that arrives later simply applies.
+   */
+  runWithoutBackend: boolean
+  /**
    * Names of registered remote machines (`name:/path` working directories). Their commands run elsewhere and are not
    * wrapped. Anything else, including `local:` and unknown prefixes, is local and is wrapped.
    */
@@ -242,6 +247,7 @@ export function defaults(): Config {
     mode: "ask",
     modeExplicit: false,
     network: true,
+    runWithoutBackend: false,
     allowKeychain: false,
     remoteMachines: [],
     caches: [...DEFAULT_CACHES],
@@ -278,6 +284,8 @@ export function merge(input: unknown): Config {
     config.modeExplicit = true
   }
   if (typeof input.network === "boolean") config.network = input.network
+  // Consent is only the literal `true`: a string, a number or anything else is not a yes.
+  config.runWithoutBackend = input.runWithoutBackend === true
   if (typeof input.allowKeychain === "boolean") config.allowKeychain = input.allowKeychain
   config.remoteMachines = (strings(input.remoteMachines) ?? []).filter((name) => name !== "local")
   config.caches = strings(input.caches) ?? config.caches
@@ -319,6 +327,14 @@ export function merge(input: unknown): Config {
     }
   }
   return config
+}
+
+/** Whether this platform can wrap a command at all. Only macOS can (`sandbox-exec`). */
+export const hasBackend = (platform: NodeJS.Platform): boolean => platform === "darwin"
+
+/** Removes from `env`, in place, the variables a command must not inherit (`scrubEnv`). */
+export function scrub(env: Record<string, string | undefined>, patterns: readonly string[]): void {
+  for (const name of Object.keys(env)) if (patterns.some((pattern) => globMatch(pattern, name))) delete env[name]
 }
 
 export function configFile(env: Record<string, string | undefined> = process.env, home?: string): string {

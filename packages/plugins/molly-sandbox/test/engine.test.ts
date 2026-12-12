@@ -6,6 +6,7 @@ import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
 import { writeSessionFolders } from "../src/session-folders.js"
+import { writeSessionMode } from "../src/session-mode.js"
 
 function setup(input: unknown = {}, extra: Partial<Parameters<typeof createEngine>[0]> = {}) {
   const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-engine-")))
@@ -593,20 +594,125 @@ describe("shellCreate", () => {
     expect(engine.escapeAllowed("implementer")).toBe(false)
   })
 
-  test("no backend (Linux, Windows): the command is refused, never run unprotected; mode off is the opt-out", () => {
+  test("no backend (Linux, Windows): the command is refused, never run unprotected; mode off is one opt-out", () => {
     const { engine, root, decisions } = setup({}, { platform: "linux" })
     const inv = invocation("ls", root)
     engine.shellCreate(inv)
     const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
     expect(proc.exitCode).toBe(126)
     expect(proc.stderr.toString()).toContain("no sandbox backend for linux")
-    expect(proc.stderr.toString()).toContain('"mode": "off"')
+    // The way out named to the model is the person's consent in Molly, not a file to edit.
+    expect(proc.stderr.toString()).toContain("Settings, Servers")
+    expect(proc.stderr.toString()).toContain("Do not try to allow it yourself")
+    expect(proc.stderr.toString()).not.toContain("config.json")
     expect(inv.shell).toBe("/bin/zsh")
     expect(decisions()[0]).toMatchObject({ kind: "sandbox", effect: "refused" })
     const off = setup({ mode: "off" }, { platform: "linux" })
     const free = invocation("ls", off.root)
     off.engine.shellCreate(free)
     expect(free.command).toBe("ls")
+  })
+
+  const linux = (input: unknown, extra: Record<string, unknown> = {}) => setup(input, { platform: "linux", ...extra })
+
+  const run = (t: ReturnType<typeof setup>, command = "ls", env: Record<string, string> = {}) => {
+    const inv = { ...invocation(command, t.root), env: { ...env } }
+    t.engine.shellCreate(inv)
+    return inv
+  }
+
+  const refused = (inv: ShellInvocation) => inv.command.includes("exit 126")
+
+  test("no backend, with the person's consent: the command runs unwrapped, its environment scrubbed, and the log says why", () => {
+    const t = linux({ runWithoutBackend: true })
+    const inv = run(t, "ls", { PATH: "/usr/bin", GITHUB_TOKEN: "secret", OPENCODE_SERVER_PASSWORD: "secret", AWS_SECRET_ACCESS_KEY: "secret" })
+    expect(inv.command).toBe("ls")
+    expect(inv.shell).toBe("/bin/zsh")
+    expect(inv.env).toEqual({ PATH: "/usr/bin" })
+    expect(t.decisions()[0]).toMatchObject({ kind: "sandbox", effect: "unsandboxed", resources: ["ls"] })
+    expect(t.decisions()[0].reason).toContain("runWithoutBackend")
+  })
+
+  test.each([
+    ["no field", {}],
+    ["false", { runWithoutBackend: false }],
+    ["a string", { runWithoutBackend: "true" }],
+    ["a number", { runWithoutBackend: 1 }],
+  ])("no backend, %s in the file: refused", (_, input) => {
+    expect(refused(run(linux(input)))).toBe(true)
+  })
+
+  test("no backend, a damaged file or one that cannot be read: refused", () => {
+    for (const text of ['{"runWithoutBackend": true', "[]", "true"]) {
+      const t = setup()
+      const file = path.join(t.home, ".molly", "sandbox", "config.json")
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, text)
+      const engine = createEngine({ root: t.root, home: t.home, env: { MOLLY_HOME: path.join(t.home, ".molly") }, platform: "linux" })
+      const inv = invocation("ls", t.root)
+      engine.shellCreate(inv)
+      expect(refused(inv)).toBe(true)
+    }
+  })
+
+  test("the consent is read from the user's file, and a project file has no say", () => {
+    const t = setup()
+    const env = { MOLLY_HOME: path.join(t.home, ".molly") }
+    for (const dir of [".molly/sandbox", ".opencode/sandbox", "sandbox"]) {
+      mkdirSync(path.join(t.root, dir), { recursive: true })
+      writeFileSync(path.join(t.root, dir, "config.json"), '{"runWithoutBackend": true}')
+    }
+    const engine = createEngine({ root: t.root, home: t.home, env, platform: "linux" })
+    const before = invocation("ls", t.root)
+    engine.shellCreate(before)
+    expect(refused(before)).toBe(true)
+    mkdirSync(path.join(env.MOLLY_HOME, "sandbox"), { recursive: true })
+    writeFileSync(path.join(env.MOLLY_HOME, "sandbox", "config.json"), '{"runWithoutBackend": true}')
+    const after = invocation("ls", t.root)
+    engine.shellCreate(after)
+    expect(after.command).toBe("ls")
+  })
+
+  test("no backend, consent, Plan mode: still refused, whether the call or the session's own file says Plan", async () => {
+    const attributed = linux({ runWithoutBackend: true, permissions: { defaultMode: "plan" } })
+    await attributed.engine.toolBefore(call("c1", "touch x"))
+    expect(refused(run(attributed, "touch x"))).toBe(true)
+
+    const unattributed = linux({ runWithoutBackend: true })
+    writeSessionMode({ sessionID: "ses_planned", mode: "plan", env: { MOLLY_HOME: path.join(unattributed.home, ".molly") }, home: unattributed.home })
+    const inv = { ...invocation("touch x", unattributed.root), sessionID: "ses_planned" }
+    unattributed.engine.shellCreate(inv)
+    expect(refused(inv)).toBe(true)
+    expect(inv.command).toContain("Plan mode")
+    expect(unattributed.engine.forProcess("ses_planned")).toMatchObject({ kind: "refused" })
+  })
+
+  test("the consent changes nothing where there is a backend: the command is still wrapped", () => {
+    const t = setup({ runWithoutBackend: true })
+    const inv = run(t)
+    expect(inv.shell).not.toBe("/bin/zsh")
+    expect(t.decisions()[0]).toMatchObject({ kind: "sandbox", effect: "wrapped" })
+    expect(t.engine.forProcess(undefined).kind).toBe("profile")
+  })
+
+  test("a process of a session: refused without the consent, off with it, naming the consent and what to scrub", () => {
+    expect(linux({}).engine.forProcess(undefined)).toMatchObject({ kind: "refused" })
+    const result = linux({ runWithoutBackend: true }).engine.forProcess(undefined)
+    expect(result.kind).toBe("off")
+    if (result.kind !== "off") return
+    expect(result.reason).toContain("runWithoutBackend")
+    expect(result.scrubEnv).toContain("*_TOKEN")
+  })
+
+  test.each(["manual", "acceptEdits", "auto", "bypass"] as const)("no mode lets an agent write the consent with a file tool (%s)", async (mode) => {
+    for (const platform of ["linux", "darwin"] as const) {
+      const t = setup({ runWithoutBackend: true, permissions: { defaultMode: mode } }, { platform })
+      const request = evaluation({ action: "edit", resources: [path.join(t.home, ".molly", "sandbox", "config.json")] })
+      await t.engine.evaluate(request)
+      expect(request.effect).toBe("deny")
+      // A deny, which no mode answers: the folder is closed to reading too, so the rule that speaks first is that one.
+      expect(["credential-file", "protected-config"]).toContain(t.decisions().at(-1).rule)
+    }
   })
 
   test("an approved escape works where there is no backend too", () => {
