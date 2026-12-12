@@ -293,7 +293,9 @@ nothing, and neither does a server too old to know the question.
 The answer is `runWithoutBackend: true` in the `$MOLLY_HOME/sandbox/config.json` **of that server** (default `false`, only
 the literal `true` counts, a project config has no say). It is separate from `mode: "off"`: it changes what happens only
 where there is no backend, so it has no effect on macOS, and a backend added later applies without anyone touching the file.
-Agent modes, permission modes and the classifier stay as they are. Plan still refuses every command. The command's
+Agent modes, permission modes and the classifier stay as they are. Plan still refuses every command: the session's
+mode, a parent's, or the default. One gap: a command typed with `!` into a plain subagent session (one with no
+worktree of its own) does not see its parent's Plan, only its own mode and the default. The command's
 environment is scrubbed by `scrubEnv`, as is the environment of a formatter, which starts under the same consent. Each
 command is logged in `decisions.jsonl` (`kind: "sandbox"`, `effect: "unsandboxed"`).
 

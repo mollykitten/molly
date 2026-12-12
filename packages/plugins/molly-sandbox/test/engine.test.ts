@@ -5,6 +5,7 @@ import path from "node:path"
 import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
+import { writeSessionFamily } from "../src/session-family.js"
 import { writeSessionFolders } from "../src/session-folders.js"
 import { writeSessionMode } from "../src/session-mode.js"
 
@@ -717,6 +718,42 @@ describe("shellCreate", () => {
     expect(unattributed.engine.forProcess("ses_planned")).toMatchObject({ kind: "refused" })
   })
 
+  const plannedFor = (t: ReturnType<typeof setup>, sessionID: string, mode: "plan" | "manual") =>
+    writeSessionMode({ sessionID, mode, env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+
+  const typed = (t: ReturnType<typeof setup>, sessionID: string | undefined) => {
+    const inv = { ...invocation("touch x", t.root), sessionID }
+    t.engine.shellCreate(inv)
+    return inv
+  }
+
+  test("no backend, consent, Plan by default: a command nobody ran as a tool is refused until the session has another mode", () => {
+    const t = linux({ runWithoutBackend: true, permissions: { defaultMode: "plan" } })
+    expect(refused(typed(t, "ses_new"))).toBe(true)
+    expect(refused(typed(t, undefined))).toBe(true)
+    expect(t.engine.forProcess("ses_new")).toMatchObject({ kind: "refused" })
+    plannedFor(t, "ses_new", "manual")
+    expect(refused(typed(t, "ses_new"))).toBe(false)
+    expect(t.engine.forProcess("ses_new")).toMatchObject({ kind: "off" })
+  })
+
+  test("no backend, consent: Plan set while the same command is still running refuses the next one", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await t.engine.toolBefore(call("c1", "touch x"))
+    expect(refused(typed(t, "ses_1"))).toBe(false)
+    plannedFor(t, "ses_1", "plan")
+    expect(refused(typed(t, "ses_1"))).toBe(true)
+  })
+
+  test("no backend, consent: a recorded sub-session is held by its parent's Plan", () => {
+    const t = linux({ runWithoutBackend: true })
+    writeSessionFamily({ sessionID: "ses_child", parent: "ses_parent", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+    plannedFor(t, "ses_child", "manual")
+    expect(refused(typed(t, "ses_child"))).toBe(false)
+    plannedFor(t, "ses_parent", "plan")
+    expect(refused(typed(t, "ses_child"))).toBe(true)
+  })
+
   test("the consent changes nothing where there is a backend: the command is still wrapped", () => {
     const t = setup({ runWithoutBackend: true })
     const inv = run(t)
@@ -1001,6 +1038,12 @@ describe("status", () => {
     expect(engine.status(undefined)).toEqual({ mode: "on", network: true })
     expect(engine.status("scout")).toEqual({ mode: "ask", network: false })
     expect(engine.status("other")).toEqual({ mode: "on", network: true })
+  })
+
+  test("never reports a sandbox where there is no backend, with or without the consent", () => {
+    for (const input of [{ mode: "on", network: false }, { runWithoutBackend: true, network: false }]) {
+      expect(setup(input, { platform: "linux" }).engine.status("build")).toEqual({ mode: "off", network: true })
+    }
   })
 })
 

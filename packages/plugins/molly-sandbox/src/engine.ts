@@ -631,6 +631,21 @@ export function createEngine(deps: Deps) {
     invocation.command = `printf '%s\\n' ${shellQuote(message.replace(/[\r\n]+/g, " ")).replaceAll("!", `'\\!'`)}; exit 126`
   }
 
+  /**
+   * Whether Plan mode holds a command where there is no profile to hold it, as far as its session tells without the call: its
+   * own mode file, a parent's up the recorded chain, and `untold` (what the default says) when nothing is written. A chain
+   * that cannot be read to its end is not read as "not Plan".
+   */
+  function planned(sessionID: string | undefined, untold: boolean, depth = 0): boolean {
+    if (sessionID === undefined) return untold
+    const own = readSessionMode({ sessionID, env, home })
+    if (own === "plan") return true
+    const family = readSessionFamily({ sessionID, env, home })
+    if (!family) return own === undefined && untold
+    if (family.damaged || depth >= 4) return true
+    return planned(family.parent, false, depth + 1)
+  }
+
   const escapeKey = (sessionID: string, command: string) => `${sessionID}\0${command}`
 
   type Confined =
@@ -713,7 +728,7 @@ export function createEngine(deps: Deps) {
         const plan = sessionID !== undefined && readSessionMode({ sessionID, env, home }) === "plan"
         if (!hasBackend(platform)) {
           // Plan promises that nothing is written, and nothing here would enforce it.
-          if (plan) return { kind: "refused", reason: `${noBackend}, so nothing runs in Plan mode: Plan writes nothing and nothing here can enforce that.` }
+          if (planned(sessionID, config.defaultPermissionMode === "plan")) return { kind: "refused", reason: `${noBackend}, so nothing runs in Plan mode: Plan writes nothing and nothing here can enforce that.` }
           return { kind: "off", reason: consented, scrubEnv: config.scrubEnv }
         }
         const confined = confine({ config, settings, sessionID, plan, sockets: [env.SSH_AUTH_SOCK] })
@@ -832,7 +847,11 @@ export function createEngine(deps: Deps) {
           return
         }
         try {
-          const plan = owner?.plan ?? (invocation.sessionID !== undefined && readSessionMode({ sessionID: invocation.sessionID, env, home }) === "plan")
+          // Nothing marks a call here as wrapped, so one that is still running is matched again by the same command text: its
+          // mode is not the only word, and Plan set since then counts. The default speaks only for a command nobody ran as a tool.
+          const plan =
+            matches.some((call) => call.plan) ||
+            planned(invocation.sessionID ?? owner?.sessionID, matches.length === 0 && config.defaultPermissionMode === "plan")
           if (plan) {
             refuse(invocation, `${noBackend}, so it won't run commands in Plan mode: Plan writes nothing and nothing here can enforce that.`, owner)
             return
@@ -990,7 +1009,8 @@ export function createEngine(deps: Deps) {
     status(agent: string | undefined): { mode: Mode; network: boolean } {
       const { mode, network } = resolve(loadConfig(), agent, home)
 
-      return { mode, network }
+      // Where there is no backend nothing holds a command, whatever the mode says: the window must not show a sandbox.
+      return hasBackend(platform) ? { mode, network } : { mode: "off", network: true }
     },
 
     escapeAllowed(agent: string): boolean {
