@@ -308,10 +308,10 @@ export function createSessionFind(input: {
 
     if (onlyHidden && rect.top >= box.top + edge && rect.bottom <= box.bottom - edge) return
 
+    page.scrollTo({ top: page.scrollTop + rect.top + rect.height / 2 - (box.top + box.height / 2), behavior: "instant" })
+
     // What follows the end of the conversation must not undo the jump.
     jumps.forEach((jump) => jump())
-
-    page.scrollTo({ top: page.scrollTop + rect.top + rect.height / 2 - (box.top + box.height / 2), behavior: "instant" })
   }
 
   const choose = (at: number) => {
@@ -715,7 +715,7 @@ export function createSessionFind(input: {
       focusNext = false
       focusField()
     },
-    /** `jump` runs before the conversation scrolls for a match, so whatever follows its end can let go of it. */
+    /** `jump` runs right after the conversation scrolled for a match, so whatever keeps the reader's place can take the new one. */
     onJump: (jump: () => void) => {
       jumps.add(jump)
 

@@ -16,13 +16,16 @@ const END_SLACK = 120
 export function createReader(timeline: Pick<SessionTimelineInteraction, "follow" | "view">) {
   let settle = () => {}
 
-  let leave = () => {}
+  let jumped = () => {}
 
   return {
     /** Holds the reader's place at once after older messages land, without waiting for the next frame. */
     settle: () => settle(),
-    /** The reader is about to be taken away from the end (a jump to a match): stop following it now, before the scroll says so. */
-    leave: () => leave(),
+    /**
+     * The reader was taken to another place (a jump to a match): that is their place now. The scroll event would say so too
+     * late for what grows before it, and never comes for a jump that had nowhere to go.
+     */
+    jumped: () => jumped(),
     /** Takes the scroller; the body mounts once the session is ready. */
     ref(element: HTMLDivElement) {
       const column = element.querySelector("[data-quiet='column']")
@@ -72,15 +75,16 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
 
       settle = keep
 
-      leave = () => {
-        following = false
-        timeline.follow.dispatch({ type: "detach" })
+      jumped = () => {
+        place.hold(false)
+        following = atEnd()
+        timeline.follow.dispatch({ type: following ? "follow" : "detach" })
       }
 
       onCleanup(() => {
         settle = () => {}
 
-        leave = () => {}
+        jumped = () => {}
 
         release()
         element.removeEventListener("scroll", scrolled)

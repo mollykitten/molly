@@ -592,9 +592,8 @@ export function QuietSessionPanel(props: {
   // unmoved, a reader still near the top would load page after page.
   createEffect(on(() => session.history.visibleMessages()[0]?.id, () => reader.settle(), { defer: true }))
 
-  // A jump to a match is the reader leaving the end: what the column grows by before the scroll event says so must not pull
-  // them back to it.
-  onCleanup(find.onJump(reader.leave))
+  // A jump to a match moves the reader: what the column grows by before the scroll event says so must not pull them back.
+  onCleanup(find.onJump(reader.jumped))
 
   // The key that quotes text selected in a reply, for a person who selected it with the keyboard or does not want to reach
   // for the bar. Without such a selection the key is not this command's: it goes on to whatever else has it.

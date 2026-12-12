@@ -17,7 +17,9 @@ function createKeeper() {
 
       while (taken.has(key)) key += "+"
       taken.add(key)
-      item.marks.forEach((mark) => next.set(mark, key))
+
+      // The first to have a mark keeps it: two items with the same one would otherwise swap keys on every look.
+      for (const mark of item.marks) if (!next.has(mark)) next.set(mark, key)
 
       return key
     })

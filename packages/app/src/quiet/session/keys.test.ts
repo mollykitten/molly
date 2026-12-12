@@ -76,4 +76,13 @@ describe("block keys", () => {
     expect(keys([reply("m3", group("t3"))])).toEqual(["m3"])
     expect(keys([reply("m1", group("t1", "t2", "t3"))])).toEqual(["m3"])
   })
+
+  test("two blocks with the same id keep a key each, the same ones every time", () => {
+    const keys = createBlockKeys()
+    const first = keys([text("a"), text("a")])
+
+    expect(new Set(first).size).toBe(2)
+    expect(keys([text("a"), text("a")])).toEqual(first)
+    expect(keys([text("a"), text("a")])).toEqual(first)
+  })
 })

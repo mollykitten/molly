@@ -473,3 +473,32 @@ test("a search begun while an older page loads finds the whole history, and its 
   await settled(page, older)
   expect(await currentMatch(page)).toEqual({ text: "Question 049", inView: true })
 })
+
+test("a search whose match is already at the end leaves the end followed", async ({ page }) => {
+  const reply = assistantMessage([], { completed: false })
+  const history = [...conversation(12, 1), userMessage(), reply]
+  const { timeline, older } = await open(page, history)
+  const text = textPart("prt_history_reply", "")
+
+  await timeline.send(partUpdated(text))
+  await timeline.send(partDelta(text.id, "Reading the zebra logs. "))
+  await settled(page, older)
+
+  const fromEnd = () =>
+    scroller(page).evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)
+
+  expect(await fromEnd()).toBeLessThanOrEqual(2)
+
+  await page.keyboard.press("ControlOrMeta+f")
+  const bar = page.getByRole("search", { name: "Find in session" })
+  await bar.getByRole("textbox").fill("zebra")
+  await expect(bar.locator(".qk-find-count")).toHaveText("1 of 1")
+  // The view is as far down as it goes, so the jump moves nothing and no scroll event tells the reader where they are.
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect(bar).toHaveCount(0)
+
+  await timeline.send(partDelta(text.id, `\n\n${filler}`.repeat(12)))
+  await settled(page, older)
+  expect(await fromEnd()).toBeLessThanOrEqual(2)
+})
