@@ -43,7 +43,11 @@ export function binaryPath(version: string) {
   return `$HOME/.molly/remote/${RemoteCli.requireVersion(version)}/opencode`
 }
 
-/** Every script starts with the settings the app gives its own service, and without OpenCode's directory overrides. */
+/**
+ * Every script starts with the settings the app gives its own service and no other `OPENCODE_*`: what a profile on the
+ * machine sets for an OpenCode there would reconfigure Molly's service. `awk` lists the names, so a value of several
+ * lines is not read as more variables.
+ */
 function preamble(env: Readonly<Record<string, string>>) {
   const exports = Object.entries(env).map(([name, value]) => {
     if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new SshFailure("input", name)
@@ -52,7 +56,8 @@ function preamble(env: Readonly<Record<string, string>>) {
   })
 
   return `set -eu
-unset OPENCODE_CONFIG_DIR OPENCODE_DB
+molly_inherited=$(awk 'BEGIN { for (name in ENVIRON) if (name ~ /^OPENCODE_[A-Za-z0-9_]*$/) print name }')
+for molly_name in $molly_inherited; do unset "$molly_name"; done
 ${exports.join("\n")}
 `
 }

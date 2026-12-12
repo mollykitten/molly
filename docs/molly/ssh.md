@@ -1,6 +1,6 @@
 # SSH machines
 
-Adding an SSH machine installs Molly's own CLI there, starts it as a background service, and reaches it through an SSH tunnel. The remote machine needs `sh`, `tar` and an SSH login. A release carries Linux x64 and arm64 (glibc and musl) and macOS arm64; another platform is reported as unsupported.
+Adding an SSH machine installs Molly's own CLI there, starts it as a background service, and reaches it through an SSH tunnel. The remote machine needs `sh`, `awk`, `tar` and an SSH login. A release carries Linux x64 and arm64 (glibc and musl) and macOS arm64; another platform is reported as unsupported.
 
 The code is `packages/gui-plugins/src/ssh/molly-remote.ts` (the remote scripts) and `bootstrap.ts` (their order). WSL setup is separate and stays off (`molly-gates.ts`).
 
@@ -36,7 +36,7 @@ The manifest's `version` is the `OPENCODE_VERSION` the archives were built with:
 | `~/.local/state/molly/service.json`      | The running service's registration, with its secret.                               |
 | `~/.local/share/molly`, `~/.cache/molly` | The service's data and cache.                                                      |
 
-`XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honoured. Every command runs with `OPENCODE_DIR_NAME=molly` and the privacy settings the desktop app gives its own service, and without `OPENCODE_CONFIG_DIR` and `OPENCODE_DB`.
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` are honoured. Every command runs with `OPENCODE_DIR_NAME=molly` and the privacy settings the desktop app gives its own service. Every other `OPENCODE_*` from the machine's environment is unset first, so a profile written for an OpenCode there does not reconfigure Molly's service.
 
 **Port.** `N` is 47474 plus the user id modulo 997, so users of one machine do not collide. The service listens on localhost.
 

@@ -79,6 +79,7 @@ case "$1 $2" in
   "--version ") echo "${version}" ;;
   "service status") if [ -f "$state" ]; then echo http://127.0.0.1:4096; else echo stopped; fi ;;
   "service start"|"service restart")
+    awk 'BEGIN { for (name in ENVIRON) if (name ~ /^OPENCODE_/) print name }' > "$HOME/service-env-names"
     printf '%s %s %s %s [%s]\\n' "$OPENCODE_DIR_NAME" "$OPENCODE_BRAND" "$OPENCODE_DISABLE_AUTOUPDATE" "$OPENCODE_DISABLE_FREE_MODELS" "\${OPENCODE_CONFIG_DIR-unset}" > "$HOME/service-env"
     mkdir -p "$(dirname "$state")"
     if [ "$2" = restart ] || [ ! -f "$state" ]; then
@@ -211,10 +212,8 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
     )
   })
 
-  const run = (stdin: string | Uint8Array, command = "sh -l -s") => {
-    const result = Bun.spawnSync([path.join(local, "ssh"), command], {
-      stdin: typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin,
-    })
+  const run = (stdin: Uint8Array, command = "sh -l -s") => {
+    const result = Bun.spawnSync([path.join(local, "ssh"), command], { stdin })
 
     return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
   }
@@ -274,7 +273,7 @@ exec /usr/bin/env -i HOME='${home}' PATH='${bin}' OPENCODE_CONFIG_DIR=/opencode-
     refuse: (prefix: string) => writeFileSync(path.join(root, "refuse"), prefix),
     /** Both calls of an upload. */
     upload: (sha256: string, bytes: Uint8Array) => {
-      const directory = parseUpload(run(uploadScript({ env, version, sha256 })).stdout)
+      const directory = parseUpload(run(Buffer.from(uploadScript({ env, version, sha256 }))).stdout)
 
       return run(bytes, uploadCommand(directory ?? ""))
     },
@@ -403,6 +402,22 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
     expect(machine.requests).toEqual([])
   })
 
+  test("the service sees no OPENCODE_* but the app's, whatever the profile exports", async () => {
+    const machine = sandbox({ shell })
+    machine.profile(`export OPENCODE_CONFIG=/theirs.json
+export OPENCODE_CONFIG_CONTENT="{
+OPENCODE_X='1'
+}"
+export OPENCODE_PASSWORD=theirs
+export OPENCODE_DB=/theirs.db
+export OPENCODE_DIR_NAME=opencode
+`)
+
+    expect(await machine.connect()).toEqual({ ok: true, value: endpoint })
+    expect(machine.read("service-env-names")?.trim().split("\n").toSorted()).toEqual(Object.keys(env).toSorted())
+    machine.untouched()
+  })
+
   test("installing over an installed version replaces it", () => {
     const machine = sandbox({ shell })
     const archive = machine.manifest.targets[target]
@@ -413,8 +428,8 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
       source: { type: "download", url: baseUrl + file, sha256: archive?.sha256 ?? "" },
     })
 
-    expect(parseInstall(machine.run(body).stdout)).toEqual({ type: "installed" })
-    expect(parseInstall(machine.run(body).stdout)).toEqual({ type: "installed" })
+    expect(parseInstall(machine.run(Buffer.from(body)).stdout)).toEqual({ type: "installed" })
+    expect(parseInstall(machine.run(Buffer.from(body)).stdout)).toEqual({ type: "installed" })
     expect(machine.leftovers()).toEqual([])
   })
 
@@ -530,6 +545,7 @@ describe.skipIf(process.platform === "win32").each(shells)("SSH bootstrap in %s"
     const machine = sandbox({ shell, downloader: "none" })
     const broken = pack(machine.root, "#!/bin/sh\nexit 1\n")
     machine.release.bytes = broken
+
     const manifest = {
       version,
       baseUrl,
