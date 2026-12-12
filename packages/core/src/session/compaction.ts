@@ -62,11 +62,13 @@ export type Estimate = { readonly measured: number; readonly estimated: number }
 export type Trigger =
   /** `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`. */
   | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
+  /** molly: applies the summary `summarizeIdle` made while the Session was idle. Never calls a model. */
+  | { readonly reason: "idle"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
   | { readonly reason: "manual"; readonly context: SessionContext.Loaded; readonly inputID: SessionMessage.ID }
 
 export type Outcome =
-  /** Only `auto` skips: the context fits, or automatic compaction is off. */
+  /** `auto` skips when the context fits or automatic compaction is off, `idle` when no summary is ready to apply. */
   | { readonly status: "skipped" }
   | { readonly status: "completed" }
   | { readonly status: "failed"; readonly error: SessionError.Error }
@@ -81,6 +83,12 @@ export interface Interface extends State.Transformable<Editor> {
     context: Effect.Effect<SessionContext.Loaded, E>,
     estimate?: Estimate,
   ) => Effect.Effect<void, E>
+  /**
+   * molly: idle compaction. Summarizes in the background once the context reaches `share` of the automatic threshold,
+   * and waits for that summary. The history is untouched until `compact` with reason `idle` applies it. Interrupting
+   * stops a summary this call started and keeps one it found. True when a summary of this conversation is ready.
+   */
+  readonly summarizeIdle: (context: SessionContext.Loaded, share: number) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
@@ -309,6 +317,7 @@ export const layer = Layer.effect(
 
       // Only the user compacts when automatic compaction is off, overflow included.
       if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
+      if (trigger.reason === "idle") return yield* applyIdle(trigger, settings.buffer)
       if (
         trigger.reason === "auto" &&
         !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
@@ -356,6 +365,8 @@ export const layer = Layer.effect(
     const precompute = Effect.fn("SessionCompaction.precompute")(function* <E>(
       load: Effect.Effect<SessionContext.Loaded, E>,
       given?: Estimate,
+      // molly: idle compaction's own trigger, as a share of the ceiling.
+      share?: number,
     ) {
       const settings = state.get()
       if (!settings.background || !settings.auto) return
@@ -367,7 +378,8 @@ export const layer = Layer.effect(
       const estimate = given ?? estimatePrompt(context)
       const first = context.messages.find((message) => hasMeasuredPrompt(message, context.model.ref))
       const cycleStart = first?.type === "assistant" ? measuredPromptTokens(first) : 0
-      if (total(estimate) < ceiling - Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)) return
+      const lead = Math.min(PRECOMPUTE_LEAD, (ceiling - cycleStart) / 2)
+      if (total(estimate) < (share === undefined ? ceiling - lead : ceiling * share)) return
 
       const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
       const anchor = context.messages[anchorIndex]
@@ -423,6 +435,56 @@ export const layer = Layer.effect(
         fiber,
       })
     })
+
+    // molly: idle compaction, in two halves so that only the second one has to keep the Session idle.
+    const summarizeIdle = Effect.fn("SessionCompaction.summarizeIdle")(function* (
+      context: SessionContext.Loaded,
+      share: number,
+    ) {
+      const ceiling = calculateCeiling(context.model.limit, state.get().buffer)
+      if (total(estimatePrompt(context)) < ceiling * share) return false
+
+      const sessionID = context.session.id
+      const found = precomputed.get(sessionID)
+      let started: Precomputed | undefined
+      // Only a summary started here is dropped: the runner's may be the one its next step swaps in. Dropping it from
+      // the map as well keeps the interrupted fiber from counting as a failed background summary.
+      const drop = Effect.suspend(() => {
+        if (!started || precomputed.get(sessionID) !== started) return Effect.void
+        precomputed.delete(sessionID)
+        return Fiber.interrupt(started.fiber)
+      })
+      return yield* Effect.gen(function* () {
+        yield* precompute(Effect.succeed(context), undefined, share)
+        const held = precomputed.get(sessionID)
+        if (held !== found) started = held
+        if (!held || heldIndex(held, context) < 0) return false
+        return Exit.isSuccess(yield* Fiber.await(held.fiber))
+      }).pipe(Effect.onInterrupt(() => drop))
+    })
+
+    // molly: the caller holds the Session idle meanwhile, so anything that would need a model call is skipped, with no
+    // events. Uninterruptible, so a started compaction always ends.
+    const applyIdle = Effect.fnUntraced(function* (
+      trigger: Trigger,
+      buffer: Settings["buffer"],
+    ): Effect.fn.Return<Outcome> {
+      const context = trigger.context
+      const sessionID = context.session.id
+      const held = precomputed.get(sessionID)
+      // A summary still being written would be waited for, and a failed one replaced by a new summary.
+      const exit = held?.fiber.pollUnsafe()
+      if (!held || !exit || Exit.isFailure(exit) || context.model.compaction?.type === "native")
+        return { status: "skipped" }
+
+      const model = yield* selectModel(context, buffer, false)
+      const selected = { ...trigger, context: model.context }
+      precomputed.delete(sessionID)
+      const swapped = yield* usePrecomputed(selected, held, model.cap, false)
+      if (!swapped) return { status: "skipped" }
+      yield* bus.publish(SessionEvent.Compaction.Started, { sessionID, reason: "auto" })
+      return yield* publish(selected, swapped)
+    }, Effect.uninterruptible)
 
     /**
      * The held summary plus everything since it, kept verbatim, when it still describes this conversation and that
@@ -991,13 +1053,15 @@ export const layer = Layer.effect(
       compact: (trigger) =>
         compact(trigger).pipe(
           Effect.onInterrupt(() =>
-            trigger.reason === "manual"
+            // molly: `idle` is applied uninterruptibly, so there is no started compaction to fail.
+            trigger.reason === "manual" || trigger.reason === "idle"
               ? Effect.void
               : publish(trigger, { error: { type: "compaction.interrupted", message: "Compaction was interrupted" } }),
           ),
           Effect.ensuring(Effect.sync(() => spent.delete(trigger.context.session.id))),
         ),
       precompute,
+      summarizeIdle,
     })
   }),
 )
@@ -1043,7 +1107,7 @@ const measuredPromptTokens = (message: SessionMessage.Assistant) =>
 const DURATION_UNITS = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
 
 /** Milliseconds a prompt cache entry lives, from a `cache.ttl` such as "5m" or "1h". */
-const cacheLifetime = (ttl: string | undefined) => {
+export const cacheLifetime = (ttl: string | undefined) => {
   const match = ttl?.match(/^(\d+)(ms|s|m|h|d)$/)
   return match ? Number(match[1]) * DURATION_UNITS[match[2] as keyof typeof DURATION_UNITS] : CACHE_LIFETIME
 }

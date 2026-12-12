@@ -1,0 +1,461 @@
+import { describe, expect } from "bun:test"
+import { LanguageModel, StreamEvent, type LLMRequest } from "@opencode/ai/effect"
+import { OpenAIChat } from "@opencode/ai/protocols"
+import { TestAI } from "@opencode/ai/testing"
+import { Agent } from "@opencode/core/agent"
+import { Bus } from "@opencode/core/bus"
+import { Database } from "@opencode/core/database/database"
+import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { aiClient } from "@opencode/core/effect/app-node-platform"
+import { EventTable } from "@opencode/core/event/sql"
+import { Flag } from "@opencode/core/flag"
+import { Instructions } from "@opencode/core/instructions/index"
+import { Job } from "@opencode/core/job"
+import { Location } from "@opencode/core/location"
+import { PluginHooks } from "@opencode/core/plugin/hooks"
+import { IdleCompactionPlugin } from "@opencode/core/plugin/molly/idle-compaction"
+import { Project } from "@opencode/core/project"
+import { ProjectTable } from "@opencode/core/project/sql"
+import { AbsolutePath } from "@opencode/core/schema"
+import { Session } from "@opencode/core/session"
+import { SessionCompaction } from "@opencode/core/session/compaction"
+import { SessionContext } from "@opencode/core/session/context"
+import { BusyError } from "@opencode/core/session/error"
+import { SessionEvent } from "@opencode/core/session/event"
+import { SessionExecution } from "@opencode/core/session/execution"
+import { SessionMessage } from "@opencode/core/session/message"
+import { SessionModelRequest } from "@opencode/core/session/model-request"
+import { SessionProjector } from "@opencode/core/session/projector"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
+import { SessionStore } from "@opencode/core/session/store"
+import { LayerNode } from "@opencode/util/effect/layer-node"
+import { DateTime, Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
+import { asc, eq } from "drizzle-orm"
+import { testEffect } from "../lib/effect"
+import { host } from "./host"
+
+let requests: LLMRequest[] = []
+/** Runs before a summary request's response streams; tests hold it back to keep the summary in flight. */
+let beforeResponse: Effect.Effect<void> = Effect.void
+
+const resolved = SessionRunnerModel.resolved(
+  LanguageModel.make({ id: "summary-model", provider: "test", route: OpenAIChat.route }),
+  {
+    capabilities: { tools: true, input: ["text"], output: ["text"] },
+    cost: [],
+    limit: { context: 200_000, output: 32_000 },
+  },
+)
+const client = TestAI.layer({
+  stream: (request: LLMRequest) => {
+    requests.push(request)
+    return Stream.fromEffect(beforeResponse).pipe(
+      Stream.drain,
+      Stream.concat(
+        Stream.make(
+          StreamEvent.textDelta({ id: "summary", text: "## Objective\n- idle summary" }),
+          StreamEvent.finish({ reason: "stop", usage: { inputTokens: 15, outputTokens: 6 } }),
+        ),
+      ),
+    )
+  },
+  generate: () => Effect.die("unused"),
+})
+const layer = AppNodeBuilder.build(
+  LayerNode.group([
+    Database.node,
+    Bus.node,
+    Flag.node,
+    Job.node,
+    SessionProjector.node,
+    SessionStore.node,
+    SessionCompaction.node,
+    SessionModelRequest.node,
+    PluginHooks.node,
+  ]),
+  [
+    Bus.node.replace(Bus.configured({ persist: true })),
+    aiClient.replace(client),
+    Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
+  ],
+)
+const flag = (override: string) => testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrides, override))))
+const it = flag("idle_compaction")
+const off = flag("-idle_compaction")
+
+const user = (text: string) =>
+  SessionMessage.User.make({
+    id: SessionMessage.ID.create(),
+    type: "user",
+    text,
+    time: { created: DateTime.makeUnsafe(0) },
+  })
+// The latest request was sent at time 0, which is when its prompt cache started to live.
+const answer = (text: string, input: number) =>
+  Schema.decodeUnknownSync(SessionMessage.Assistant)({
+    id: SessionMessage.ID.create(),
+    type: "assistant",
+    agent: Agent.defaultID,
+    model: { id: "summary-model", providerID: "test" },
+    content: [{ type: "text", text }],
+    tokens: { input, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 0, completed: 1 },
+  })
+/** A 200k window compacts at 170k, so idle compaction starts at 85k. */
+const conversation = (input: number) => [
+  user("First question"),
+  answer("First answer", 40_000),
+  user("Second question"),
+  answer("Second answer", input),
+]
+
+const storeMessages = (sessionID: Session.ID, messages: readonly SessionMessage.Info[], from = 0) =>
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    yield* db
+      .insert(SessionMessageTable)
+      .values(
+        messages.map((message, index) => {
+          const { id, type, ...data } = Schema.encodeSync(SessionMessage.Info)(message)
+          return {
+            id: SessionMessage.ID.make(id),
+            session_id: sessionID,
+            type,
+            seq: from + index + 1,
+            time_created: 0,
+            data,
+          }
+        }),
+      )
+      .run()
+      .pipe(Effect.orDie)
+    yield* Bus.reserveSequence(db, sessionID, from + messages.length)
+  })
+
+/** Lets the plugin's fibers run; the test clock stands still meanwhile. */
+const settle = TestClock.withLive(Effect.sleep("30 millis"))
+const at = (minutes: number) => TestClock.setTime(minutes * 60_000).pipe(Effect.andThen(settle))
+
+const setup = Effect.fnUntraced(function* (options?: {
+  readonly input?: number
+  readonly parentID?: Session.ID
+  readonly auto?: boolean
+}) {
+  requests = []
+  beforeResponse = Effect.void
+  const db = (yield* Database.Service).db
+  const bus = yield* Bus.Service
+  const store = yield* SessionStore.Service
+  const compaction = yield* SessionCompaction.Service
+  if (options?.auto === false) yield* compaction.transform((editor) => editor.configure({ auto: false }))
+
+  const sessionID = Session.ID.create()
+  yield* db
+    .insert(ProjectTable)
+    .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+    .onConflictDoNothing()
+    .run()
+    .pipe(Effect.orDie)
+  yield* db
+    .insert(SessionTable)
+    .values({
+      id: sessionID,
+      project_id: Project.ID.global,
+      parent_id: options?.parentID,
+      slug: sessionID,
+      directory: "/project",
+      title: sessionID,
+      version: "test",
+    })
+    .run()
+    .pipe(Effect.orDie)
+  const history = conversation(options?.input ?? 100_000)
+  yield* storeMessages(sessionID, history)
+
+  const session = store
+    .get(sessionID)
+    .pipe(Effect.flatMap((info) => (info ? Effect.succeed(info) : Effect.die("session missing"))))
+  const contexts = SessionContext.Service.of({
+    select: () =>
+      session.pipe(
+        Effect.map((info) => ({
+          session: info,
+          agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
+          instructions: Instructions.empty,
+          tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
+        })),
+      ),
+    resolveModel: () => Effect.succeed(resolved),
+    load: () => Effect.die("unused context.load"),
+    selectTitle: () => Effect.die("unused context.selectTitle"),
+    get request(): never {
+      throw new Error("unused context.request")
+    },
+  })
+
+  const running = new Set<Session.ID>()
+  const holds = { taken: 0, requests: 0 }
+  const execution = SessionExecution.Service.of({
+    active: Effect.sync(() => running),
+    isActive: (id) => Effect.sync(() => running.has(id)),
+    exclusive: <A, E, R>(id: Session.ID, effect: Effect.Effect<A, E, R>) =>
+      Effect.suspend((): Effect.Effect<A, E | BusyError, R> => {
+        if (running.has(id)) return Effect.fail(new BusyError({ sessionID: id }))
+        const before = requests.length
+        holds.taken++
+        return effect.pipe(Effect.ensuring(Effect.sync(() => (holds.requests += requests.length - before))))
+      }),
+    resume: () => Effect.die("unused execution.resume"),
+    wake: () => Effect.die("unused execution.wake"),
+    interrupt: () => Effect.die("unused execution.interrupt"),
+    awaitIdle: () => Effect.die("unused execution.awaitIdle"),
+  })
+
+  yield* IdleCompactionPlugin.Plugin.effect(
+    host({
+      // The real bus, so anything the compaction itself publishes reaches the plugin again.
+      event: {
+        subscribe: () =>
+          bus.subscribe([
+            SessionEvent.Execution.Started,
+            SessionEvent.Execution.Succeeded,
+            SessionEvent.Execution.Failed,
+            SessionEvent.Execution.Interrupted,
+            SessionEvent.Archived,
+          ]) as never,
+      },
+      session: { get: () => session },
+    }),
+  ).pipe(
+    Effect.provideService(SessionContext.Service, contexts),
+    Effect.provideService(SessionExecution.Service, execution),
+  )
+  yield* settle
+
+  const publish = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.andThen(settle))
+  const events = db
+    .select()
+    .from(EventTable)
+    .where(eq(EventTable.aggregate_id, sessionID))
+    .orderBy(asc(EventTable.seq))
+    .all()
+    .pipe(Effect.orDie)
+  return {
+    sessionID,
+    history,
+    running,
+    holds,
+    compaction,
+    turnStarted: publish(bus.publish(SessionEvent.Execution.Started, { sessionID })),
+    turnEnded: publish(bus.publish(SessionEvent.Execution.Succeeded, { sessionID })),
+    shutdown: publish(bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: "shutdown" })),
+    archive: publish(bus.publish(SessionEvent.Archived, { sessionID })),
+    messages: store.context(sessionID),
+    events,
+    compactionEvents: events.pipe(
+      Effect.map((rows) => rows.filter((row) => row.type.startsWith("session.compaction."))),
+    ),
+    row: db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie),
+  }
+})
+
+/** Holds summary responses back until released, and records whether a held request was interrupted. */
+const holdSummaries = Effect.gen(function* () {
+  const release = yield* Deferred.make<void>()
+  const summary = { interrupted: false }
+  beforeResponse = Deferred.await(release).pipe(
+    Effect.onInterrupt(() => Effect.sync(() => (summary.interrupted = true))),
+  )
+  return { summary, release: Deferred.succeed(release, undefined).pipe(Effect.andThen(settle)) }
+})
+
+describe("IdleCompactionPlugin", () => {
+  it.effect("compacts before the prompt cache expires, counted from the latest request", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      // The response kept streaming for two minutes after its request was sent.
+      yield* at(2)
+      yield* idle.turnEnded
+      const before = yield* idle.row
+      yield* at(3.9)
+      expect(requests).toHaveLength(0)
+
+      yield* at(4)
+      expect(requests).toHaveLength(1)
+      const messages = yield* idle.messages
+      expect(messages[0]).toMatchObject({
+        type: "compaction",
+        status: "completed",
+        reason: "auto",
+        metadata: { keepID: idle.history.at(-1)?.id },
+      })
+      const compaction = yield* idle.compactionEvents
+      expect(compaction.map((event) => event.type.replace(/\.\d+$/, ""))).toEqual([
+        "session.compaction.started",
+        "session.compaction.ended",
+      ])
+      expect(compaction[0].data).toMatchObject({ reason: "auto" })
+      // Held idle only to write: the summary was requested before.
+      expect(idle.holds).toEqual({ taken: 1, requests: 0 })
+
+      // It is no turn: the session does not move in the list or turn unread.
+      const after = yield* idle.row
+      expect(before?.time_idle).toBeGreaterThan(0)
+      expect(after?.time_idle).toBe(before?.time_idle!)
+      expect(after?.time_updated).toBe(before?.time_updated!)
+      expect(after?.time_busy).toBe(before?.time_busy!)
+    }),
+  )
+
+  it.effect("compacts once per idle period", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* at(4)
+      yield* at(60)
+      expect(requests).toHaveLength(1)
+      expect(yield* idle.compactionEvents).toHaveLength(2)
+    }),
+  )
+
+  it.effect("a turn that starts first cancels the timer", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* at(2)
+      yield* idle.turnStarted
+      yield* at(60)
+      expect(requests).toHaveLength(0)
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("a prompt that arrives while summarizing stops the summary and nothing is applied", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      const held = yield* holdSummaries
+      yield* idle.turnEnded
+      const stored = yield* idle.messages
+      yield* at(4)
+      expect(requests).toHaveLength(1)
+
+      yield* idle.turnStarted
+      expect(held.summary.interrupted).toBe(true)
+      yield* held.release
+      yield* at(60)
+      expect(yield* idle.compactionEvents).toEqual([])
+      expect(yield* idle.messages).toEqual(stored)
+      expect(idle.holds.taken).toBe(0)
+    }),
+  )
+
+  it.effect("applies nothing when the history changed while summarizing", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      const held = yield* holdSummaries
+      yield* idle.turnEnded
+      yield* at(4)
+      yield* storeMessages(idle.sessionID, [user("Ran outside a turn")], idle.history.length + 10)
+      yield* held.release
+      expect(idle.holds.taken).toBe(1)
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("gives up quietly when the session is busy by the time the summary is ready", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      const held = yield* holdSummaries
+      yield* idle.turnEnded
+      yield* at(4)
+      idle.running.add(idle.sessionID)
+      yield* held.release
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("skips a context below half the automatic threshold", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ input: 80_000 })
+      yield* idle.turnEnded
+      yield* at(60)
+      expect(requests).toHaveLength(0)
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("skips a subagent's session", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ parentID: Session.ID.make("ses_parent") })
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
+  it.effect("does nothing when automatic compaction is off", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ auto: false })
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+
+  it.effect("arms no timer for a shutdown interruption", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.shutdown
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
+  it.effect("an archived session's timer is dropped", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* idle.archive
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+    }),
+  )
+
+  off.effect("does nothing with the flag off", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup()
+      yield* idle.turnEnded
+      yield* at(4)
+      expect(requests).toHaveLength(0)
+      expect(yield* idle.compactionEvents).toEqual([])
+    }),
+  )
+})
+
+describe("SessionCompaction.summarizeIdle", () => {
+  it.effect("interrupting it keeps a summary the runner started", () =>
+    Effect.gen(function* () {
+      const idle = yield* setup({ input: 156_000 })
+      const held = yield* holdSummaries
+      const context = {
+        session: (yield* (yield* SessionStore.Service).get(idle.sessionID))!,
+        agent: { id: Agent.defaultID, info: Agent.Info.default(Agent.defaultID) },
+        model: resolved,
+        initial: [],
+        tools: { definitions: [], execute: () => Effect.die("Compaction must not execute tools") },
+        messages: idle.history,
+      }
+      yield* idle.compaction.precompute(Effect.succeed(context))
+      const waiting = yield* idle.compaction.summarizeIdle(context, 0.5).pipe(Effect.forkChild)
+      yield* settle
+      yield* Fiber.interrupt(waiting)
+      expect(held.summary.interrupted).toBe(false)
+      yield* held.release
+      expect(yield* idle.compaction.compact({ reason: "idle", context })).toEqual({ status: "completed" })
+      expect(requests).toHaveLength(1)
+    }),
+  )
+})
