@@ -145,10 +145,16 @@ test("shared packaging defaults", async () => {
   expect(await Bun.file(include).exists()).toBe(true)
   expect(config.files).toContain("!resources/opencode-cli*")
   expect(config.extraResources).toEqual([
-    { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    {
+      from: "resources/",
+      to: "",
+      // The CLI and its version, and the hashes of the CLI archives for remote machines (release builds only).
+      filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version", "remote-cli.json"],
+    },
     // The license files go to Resources/licenses, so the asar does not carry a second copy.
     { from: "resources/licenses", to: "licenses" },
   ])
+  expect(config.files).toContain("!resources/remote-cli.json")
   expect(config.files).toContain("!resources/licenses{,/**/*}")
 })
 

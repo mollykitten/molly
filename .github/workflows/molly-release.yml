@@ -4,6 +4,9 @@ run-name: "molly release ${{ inputs.version || github.ref_name }}"
 # Builds Molly for macOS (arm64) and, when the signing secrets exist, signs and notarizes it; otherwise the DMG is built
 # unsigned and says so in the job summary and the release notes. Setup and the signing details: docs/molly/release.md.
 #
+# It also builds Molly's CLI for remote machines (molly-cli-<version>-<target>.tgz, Linux and darwin-arm64); the app
+# carries their sha256 in remote-cli.json and downloads them from the published release.
+#
 # This workflow publishes nothing to upstream's channels: no npm, no R2, no Homebrew. Its only output is an artifact
 # and, on request, a DRAFT release of this repository. The release carries Molly's own update feed (the zip, its
 # .blockmap and latest-mac.yml); installed apps see it only once you publish the draft. The build and signing logic
@@ -63,7 +66,7 @@ jobs:
     if: ${{ github.ref_type == 'tag' || github.ref_name == 'molly-base' || github.ref_name == github.event.repository.default_branch }}
     environment: molly-release
     runs-on: ${{ fromJSON(inputs.runner || vars.MOLLY_RUNNER || '"macos-26"') }}
-    timeout-minutes: 75
+    timeout-minutes: 100
     outputs:
       version: ${{ steps.version.outputs.version }}
       state: ${{ steps.result.outputs.state }}
@@ -147,12 +150,14 @@ jobs:
         with:
           install-flags: --os=darwin --cpu=arm64
 
-      # No secrets in this step: it runs the repository's build code.
+      # No secrets in this step: it runs the repository's build code. --out is the same as in Package: the CLI archives
+      # for remote machines are written there, and Package checks the app against them. The build also installs the
+      # other platforms' native packages for them (several GB of node_modules).
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: script/molly-release.sh build --version "$VERSION" --skip-install
+        run: script/molly-release.sh build --version "$VERSION" --out "$RUNNER_TEMP/molly-out" --skip-install
 
       # Placed after Build on purpose: no repository code (bun install, build, pack) runs while the Developer ID key is
       # in an unlocked keychain. A temporary keychain in RUNNER_TEMP holds only this certificate. The step after Package
@@ -253,6 +258,7 @@ jobs:
             ${{ runner.temp }}/molly-out/*-mac.zip
             ${{ runner.temp }}/molly-out/*-mac.zip.blockmap
             ${{ runner.temp }}/molly-out/latest-mac.yml
+            ${{ runner.temp }}/molly-out/molly-cli-*.tgz
             ${{ runner.temp }}/molly-out/summary.md
           if-no-files-found: error
           retention-days: 14
@@ -264,7 +270,7 @@ jobs:
     # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one. The steps
     # below run on Linux and on macOS.
     runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -306,6 +312,10 @@ jobs:
           # unsigned draft harmless, though: published, it becomes the latest release, and every installed app's update
           # check then fails (no latest-mac.yml in it) until the next signed release is published.
           keep=("$dmg" "$dmg.sha256")
+          # The CLI for remote machines goes with every DMG: the app in it pins these files' hashes.
+          for target in linux-x64-baseline linux-arm64 linux-x64-baseline-musl linux-arm64-musl darwin-arm64; do
+            keep+=("molly-cli-$VERSION-$target.tgz")
+          done
           [ "$STATE" = signed ] && keep+=("$zip" "$zip.blockmap" latest-mac.yml)
           files=("${keep[@]/#/dmg/}")
 
@@ -338,7 +348,7 @@ jobs:
             exclude=()
             for name in "${keep[@]}"; do exclude+=(-e "$name"); done
             gh release view "$tag" --json assets --jq '.assets[].name' |
-              { grep -E -x -e "Molly-${VERSION//./\\.}-.*" -e "latest-mac\.yml" || true; } |
+              { grep -E -x -e "Molly-${VERSION//./\\.}-.*" -e "molly-cli-${VERSION//./\\.}-.*" -e "latest-mac\.yml" || true; } |
               { grep -v -x -F "${exclude[@]}" || true; } |
               while IFS= read -r old; do gh release delete-asset "$tag" "$old" --yes; done
             gh release upload "$tag" "${files[@]}" --clobber
@@ -350,9 +360,9 @@ jobs:
             echo "### Draft release"
             echo
             if [ "$STATE" = signed ]; then
-              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` and the update feed (\`$zip\`, its blockmap, \`latest-mac.yml\`). Review it and publish it on GitHub: installed apps update once it is published."
+              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\`, the CLI archives for remote machines (\`molly-cli-$VERSION-*.tgz\`) and the update feed (\`$zip\`, its blockmap, \`latest-mac.yml\`). Review it and publish it on GitHub: installed apps update once it is published, and only then can this version's app download the CLI it installs over SSH."
             else
-              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` only. The build is unsigned, so the draft has **no update feed** (no zip, blockmap or \`latest-mac.yml\`): installed apps cannot update from it."
+              echo "[$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases) is a draft with \`$dmg\` and the CLI archives for remote machines. The build is unsigned, so the draft has **no update feed** (no zip, blockmap or \`latest-mac.yml\`): installed apps cannot update from it."
               echo
               echo "**Do not publish it.** Published, it becomes the latest release and every installed app's update check fails (no \`latest-mac.yml\`) until the next signed release."
             fi
