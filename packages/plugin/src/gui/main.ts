@@ -135,6 +135,42 @@ export interface Cli {
   readonly binary?: string
   /** An unpackaged app running the CLI from source. */
   readonly development: boolean
+  /** What the app installs on a remote machine. Absent when the host has no remote support. */
+  readonly remote?: CliRemote
+}
+
+/** How the app installs and runs its CLI on another machine. */
+export interface CliRemote {
+  /** The environment variables every remote command exports, the ones the app gives its own service. */
+  readonly env: Readonly<Record<string, string>>
+  /** The service's port on this machine. A remote user's service listens at this port or a little above it. */
+  readonly port: number
+  /** The archives to install. Absent when the app has none; `unavailable` then says why. */
+  readonly manifest?: CliManifest
+  /** A local directory holding the manifest's archives, instead of its `baseUrl`. Only in unpackaged apps. */
+  readonly directory?: string
+  /** Why there is no `manifest`, for an error message. */
+  readonly unavailable?: string
+}
+
+/** The CLI archives of one version, one per platform. */
+export interface CliManifest {
+  /** The CLI's version, without build metadata. */
+  readonly version: string
+  /** The `https:` URL the archive names are appended to; ends with `/`. */
+  readonly baseUrl: string
+  /** Archives by platform, such as `linux-x64-baseline` or `darwin-arm64`. */
+  readonly targets: Readonly<Record<string, CliArchive>>
+}
+
+/** One platform's CLI archive: a `.tgz` with `package/bin/opencode`. */
+export interface CliArchive {
+  /** The archive's file name. */
+  readonly file: string
+  /** The SHA-256 of the archive, 64 lowercase hexadecimal characters. */
+  readonly sha256: string
+  /** The archive's size in bytes. */
+  readonly size: number
 }
 
 /** The server endpoints the app's windows use. */

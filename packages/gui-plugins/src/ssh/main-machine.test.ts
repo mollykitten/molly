@@ -209,6 +209,11 @@ describe("ssh reconnect budget", () => {
         { type: "attempt.failed", id: box.id, attempt: 2, code: "service", detail: "Permission denied (publickey)" },
       ],
       ["version", { type: "attempt.failed", id: box.id, attempt: 2, code: "version", detail: "1.0.0" }],
+      // A second try would download the whole CLI again.
+      [
+        "failed install",
+        { type: "attempt.failed", id: box.id, attempt: 2, code: "install", detail: "Checksum mismatch for cli.tgz" },
+      ],
       ["prompt", { type: "prompt.received", id: box.id, attempt: 2, prompt }],
     ]
 

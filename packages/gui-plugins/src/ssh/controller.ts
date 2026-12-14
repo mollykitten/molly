@@ -17,6 +17,7 @@ import {
 } from "effect"
 import { HttpClient } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import type { CliRemote } from "@opencode/plugin/gui/main"
 import type { SshConfig, SshHttp, SshStart, SshState } from "./contract"
 import { createAskpass } from "./askpass"
 import { bootstrap } from "./bootstrap"
@@ -32,7 +33,7 @@ import {
 
 /** Runs the SSH machine's effects and reports their outcomes back to it; the machine alone decides what is current. */
 export const createSshController = Effect.fn("Ssh.controller")(function* (input: {
-  version: string
+  remote: CliRemote | undefined
   development?: boolean
   binary: string
   command?: readonly string[]
@@ -171,7 +172,7 @@ export const createSshController = Effect.fn("Ssh.controller")(function* (input:
 
     if (process.platform !== "win32") {
       target.args.unshift("-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", `ControlPath=${control}`)
-      // Close only our local SSH master. The remote OpenCode service owns its
+      // Close only our local SSH master. The remote Molly service owns its
       // own lifetime and must survive disconnect, failure, and app shutdown.
       yield* Effect.addFinalizer(() =>
         exec({ args: ["-o", `ControlPath=${control}`, "-O", "exit", target.host], timeout: 2000 }).pipe(Effect.ignore),
@@ -210,7 +211,7 @@ export const createSshController = Effect.fn("Ssh.controller")(function* (input:
 
       const remote = yield* bootstrap({
         target,
-        version: input.version,
+        remote: input.remote,
         development: input.development,
         env: askpass.env,
         replace,
