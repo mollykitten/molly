@@ -1,5 +1,16 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  type Accessor,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -590,6 +601,10 @@ export function QuietSessionPanel(props: {
   const reader = createReader(props.timeline, (column, messageID) =>
     messageElement(column, session.history.visibleMessages(), messageID),
   )
+
+  // The body stays mounted from one loaded session to the next, and where the reader was in the last is not theirs in
+  // this one. A render effect, so it comes before anything that takes them somewhere here.
+  createRenderEffect(on(session.identity.sessionKey, () => reader.reset(), { defer: true }))
 
   // A link to a message (a search result in the sidebar) is followed by the page's cursor: it pages the history toward it
   // and asks the reader to bring it in. While that runs, the end of the conversation is not where the reader is.

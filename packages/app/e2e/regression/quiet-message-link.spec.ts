@@ -48,7 +48,6 @@ const LINKS = {
   oldQuestion: { word: "walrus", messageID: "msg_0003_0" },
   oldReply: { word: "otter", messageID: "msg_0003_4" },
   loadedReply: { word: "badger", messageID: "msg_0027_2" },
-  lastReply: { word: "heron", messageID: "msg_0028_6" },
   beforeAll: { word: "lynx", messageID: "msg_0000" },
   goneLoaded: { word: "marten", messageID: "msg_0027_9" },
   goneOlder: { word: "stoat", messageID: "msg_0003_9" },
@@ -117,15 +116,19 @@ async function settled(page: Page, older: readonly string[]) {
   const state = async () =>
     `${older.length}:${await scroller(page).evaluate((element) => `${element.scrollHeight}:${element.scrollTop}`)}`
 
+  let before = ""
+
+  // Longer apart than the reader holds a message: two looks alike say that is over too.
   await expect
     .poll(
       async () => {
-        const before = await state()
-        await page.waitForTimeout(1200)
+        const now = await state()
+        const same = now === before
+        before = now
 
-        return (await state()) === before
+        return same
       },
-      { timeout: 30_000 },
+      { intervals: [1200], timeout: 30_000 },
     )
     .toBe(true)
 }
@@ -241,21 +244,95 @@ test("a result of a session that is not open opens it on the message", async ({ 
   expect(await inView(answer(page, "003.4"))).toBe(true)
 })
 
+const elsewhere = () =>
+  conversation(12, 3).map((message) => ({ ...message, id: message.id.replace("msg_", "msg_z") }))
+
+/** Opens a session from the sidebar's list, which a search in its field hides. */
+async function openSession(page: Page, name: string) {
+  await page.locator('[data-quiet="sidebarSearch"] input').fill("")
+  await page.locator('[data-quiet="sessionList"]').getByRole("link", { name }).click()
+}
+
 test("another session opened after a jump is at its own end", async ({ page }) => {
-  const elsewhere = conversation(12, 3).map((message) => ({ ...message, id: message.id.replace("msg_", "msg_z") }))
-  const { older } = await open(page, { other: elsewhere })
+  const { older } = await open(page, { other: elsewhere() })
+  await settled(page, older)
+  // Seen once, so it is there at once the second time, in the same body.
+  await openSession(page, "Other session")
+  await expect(question(page, "011")).toBeAttached()
+  await openSession(page, title)
+  await expect(question(page, "028")).toBeAttached()
   await settled(page, older)
 
   await follow(page, LINKS.oldQuestion)
   await expect(question(page, "003")).toBeAttached()
   await settled(page, older)
-  // Clearing the search brings the list of sessions back.
-  await page.locator('[data-quiet="sidebarSearch"] input').fill("")
-  await page.locator('[data-quiet="sessionList"]').getByRole("link", { name: "Other session" }).click()
+  await openSession(page, "Other session")
 
   await expect(question(page, "011")).toBeAttached()
   await settled(page, older)
   expect(await fromEnd(page)).toBeLessThanOrEqual(2)
+})
+
+test("another session opened while the history still loads is at its own end", async ({ page }) => {
+  const hold = gate()
+  let holding = false
+
+  const { older } = await open(page, {
+    other: elsewhere(),
+    older: () => (holding ? hold.wait() : Promise.resolve()),
+  })
+
+  await settled(page, older)
+  await openSession(page, "Other session")
+  await expect(question(page, "011")).toBeAttached()
+  await openSession(page, title)
+  await expect(question(page, "028")).toBeAttached()
+  await settled(page, older)
+  const before = older.length
+
+  holding = true
+  await follow(page, LINKS.oldQuestion)
+  await expect.poll(() => older.length).toBe(before + 1)
+  await openSession(page, "Other session")
+  await expect(question(page, "011")).toBeAttached()
+  holding = false
+  hold.release()
+  await settled(page, older)
+
+  expect(await fromEnd(page)).toBeLessThanOrEqual(2)
+})
+
+/** Runs a command of the session from the palette. */
+async function run(page: Page, name: RegExp) {
+  await page.keyboard.press("ControlOrMeta+Shift+P")
+  const palette = page.getByRole("dialog")
+  await palette.getByRole("combobox").fill(name.source.replace("^", ""))
+  await palette.getByRole("option", { name }).click()
+  await expect(palette).toHaveCount(0)
+}
+
+test("previous and next message step from a reply a result chose", async ({ page }) => {
+  const { older } = await open(page)
+  await settled(page, older)
+
+  await follow(page, LINKS.oldReply)
+  await expect(answer(page, "003.4")).toBeAttached()
+  await settled(page, older)
+
+  await run(page, /^Previous message/)
+  await expect.poll(() => inView(question(page, "003"))).toBe(true)
+  await run(page, /^Next message/)
+  await expect.poll(() => inView(question(page, "004"))).toBe(true)
+})
+
+test("previous message keeps walking back when the last prompt is already on screen at the end", async ({ page }) => {
+  const { older } = await openStreaming(page)
+
+  await run(page, /^Previous message/)
+  await settled(page, older)
+  await run(page, /^Previous message/)
+
+  await expect.poll(() => inView(question(page, "028"))).toBe(true)
 })
 
 /** A session with a reply being written at its end, to see afterwards whether the end is still followed. */

@@ -20,12 +20,16 @@ Scrolling up loads older messages a page at a time (`reader.ts`), which is not e
 
 A search result in the sidebar opens its session on the message it found (`#message-<id>`). The page's timeline cursor (`session/timeline/cursor.ts`, the one the upstream timeline used) reads the hash and pages the history toward the message; Quiet gives it the way to bring a message on screen (`view.setHistoryScroller`).
 
+- Where the reader is (at the end, reading elsewhere, a link on its way, held on its message) is one machine, `session/reader-machine.ts`; `reader.ts` drives it.
 - While the link is on its way the reader is not "at the end", wherever the view is (`reader.leave`): pages that land do not pull the view down, and the line on screen stays put.
-- A reply's message lands on its own text (`data-message-id`), also inside a long turn that took an earlier message's id. A message that draws nothing lands on the nearest one before it.
-- The message is held near the top until the column has stopped changing for a second, since markdown above it renders late.
+- A reply's message lands on its own text (`data-message-id`), also inside a long turn that took an earlier message's id. A message that draws nothing lands on the nearest one before it, or the first after.
+- The message is held near the top until it has stayed where it is for a second, since markdown above it renders late. A reply streaming below does not move it and does not keep it held.
+- Held near the end, it is not followed from there: the page is told the reader is away until they scroll. Only where nothing at all is below the view does the end go on being followed, and even then the page is not told until the view next scrolls, so the link's hash stays and "previous message" steps on from it.
 - A wheel, a touch, a press in the conversation or a key that scrolls calls the link off and clears the hash.
-- A message that is gone (rewound, deleted) leaves the reader where they were: paging stops at the page it would have been on, at once when it is newer than the oldest loaded message.
+- A message that is gone (rewound, deleted) leaves the reader where they were (at the end if they were there, whatever landed meanwhile): paging stops at the page it would have been on, at once when it is newer than the oldest loaded message.
 - The same result clicked again follows the link again: the sidebar puts a new `jump` in the navigation's state.
+- The body stays mounted between loaded sessions, so another session starts the reader over, at its end.
+- A scroll event that finds the view short of the end without it having moved up does not detach: an older page can land, or markdown render, between the reader taking the view down and that event.
 
 ## Marks and steps
 

@@ -219,7 +219,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     if (messages.length === 0) return
     const current = freshCursorMessageID(untrack(cursor.state)) ?? promptInView()
     const base = current ? messages.findIndex((message) => message.id === current) : messages.length
-    const target = (base === -1 ? messages.length : base) + offset
+    // molly: a link may have chosen a reply, which is not among the prompts: step from where it sits between them.
+    const after = current && base === -1 ? messages.findIndex((message) => message.id > current) : -1
+    const between = after === -1 ? messages.length : offset > 0 ? after - 1 : after
+    const target = (base === -1 ? between : base) + offset
 
     if (target < 0 || target > messages.length) return
 
