@@ -18,6 +18,8 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
 
   let jumped = () => {}
 
+  let reset = () => {}
+
   return {
     /** Holds the reader's place at once after older messages land, without waiting for the next frame. */
     settle: () => settle(),
@@ -26,6 +28,8 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
      * late for what grows before it, and never comes for a jump that had nowhere to go.
      */
     jumped: () => jumped(),
+    /** Another session is shown in the same body: it opens at its end. */
+    reset: () => reset(),
     /** Takes the scroller; the body mounts once the session is ready. */
     ref(element: HTMLDivElement) {
       const column = element.querySelector("[data-quiet='column']")
@@ -39,10 +43,25 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
         (element.scrollTop >= 1 || element.scrollHeight <= element.clientHeight + 1) &&
         element.scrollHeight - element.scrollTop - element.clientHeight < END_SLACK
 
+      // Where the view was last seen: a reader leaves the end only by moving up from it.
+      let seen = element.scrollTop
+
+      const toEnd = () => {
+        element.scrollTo({ top: element.scrollHeight })
+        seen = element.scrollTop
+      }
+
       const keep = () => place.hold(!following)
 
       const scrolled = () => {
         keep()
+        const up = element.scrollTop < seen
+        seen = element.scrollTop
+
+        // Short of the end without having moved up: the conversation grew before this event came (an older page landed, the
+        // markdown of another session rendered). Taken there from here, since the column may be as tall as when it was last
+        // measured, and then its size says nothing.
+        if (following && !up && !atEnd()) toEnd()
         following = atEnd()
         timeline.follow.dispatch({ type: following ? "follow" : "detach" })
         timeline.view.onHistoryScroll()
@@ -59,7 +78,7 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
 
       const grown = new ResizeObserver(() => {
         // At the end there is no line to hold, and a streaming reply would have it measured on every frame.
-        if (following) element.scrollTo({ top: element.scrollHeight })
+        if (following) toEnd()
         else keep()
         timeline.view.contentResized()
       })
@@ -77,14 +96,24 @@ export function createReader(timeline: Pick<SessionTimelineInteraction, "follow"
 
       jumped = () => {
         place.hold(false)
+        seen = element.scrollTop
         following = atEnd()
         timeline.follow.dispatch({ type: following ? "follow" : "detach" })
+      }
+
+      reset = () => {
+        following = true
+        toEnd()
+        // What the view shows next is another session's, maybe a shorter one: the reader did not move it up.
+        seen = 0
       }
 
       onCleanup(() => {
         settle = () => {}
 
         jumped = () => {}
+
+        reset = () => {}
 
         release()
         element.removeEventListener("scroll", scrolled)

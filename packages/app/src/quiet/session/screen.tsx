@@ -1,5 +1,16 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  type Accessor,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -587,6 +598,10 @@ export function QuietSessionPanel(props: {
 
   // The reader's place: the end while they are there, the line they read once they scroll up, older messages near the top.
   const reader = createReader(props.timeline)
+
+  // The body stays mounted from one loaded session to the next, and where the reader was in the last is not theirs in
+  // this one. A render effect, so it comes before anything that takes them somewhere here.
+  createRenderEffect(on(session.identity.sessionKey, () => reader.reset(), { defer: true }))
 
   // An older page is on the page by the time this runs, and the history machine has not looked at the position again yet:
   // unmoved, a reader still near the top would load page after page.
