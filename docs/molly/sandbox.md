@@ -30,7 +30,9 @@ In molly the plugin is **built in** and always on: `packages/core/src/plugin/int
 and config have no say after it. It is in `guarded`: plugin `remove` operations from config skip it, and a plugin that
 reuses the ID `molly.sandbox` does not replace it (the supervisor keeps the built-in and logs a warning). Only the
 user's own `$MOLLY_HOME/sandbox/config.json` can turn it off (`mode: "off"`, for everyone or per agent), and then it
-says so: a warning at start and one line per agent in `decisions.jsonl` (`kind: "sandbox"`, `effect: "off"`).
+says so: a warning at start and one line per agent in `decisions.jsonl` (`kind: "sandbox"`, `effect: "off"`). The same
+file holds the person's consent for a system with no sandbox backend (`runWithoutBackend`, see "Systems without a
+sandbox").
 
 Write `$MOLLY_HOME/sandbox/config.json` (all fields optional, see below). With no file it runs with the defaults:
 mode `ask`, network on. A server that is not molly's (an OpenCode build without this registration) can still load the
@@ -281,6 +283,29 @@ advanced setting **Run commands without the sandbox** (`sandboxOff`; in Settings
 `on` is for agents with no human to answer: the classifier turns every `ask` into a `deny` that carries its reason,
 instead of the core's reasonless "nobody is present" message.
 
+## Systems without a sandbox (Linux, Windows)
+
+There is a backend on macOS only. Elsewhere, with `mode` `ask` or `on`, a shell command is refused (exit 126) rather than
+run unprotected. The person can allow commands to run there without a sandbox, one server at a time: the notice in a
+session of that server, or Settings → Servers, which also withdraws it. A connected server that has a sandbox shows
+nothing, and neither does a server too old to know the question.
+
+The answer is `runWithoutBackend: true` in the `$MOLLY_HOME/sandbox/config.json` **of that server** (default `false`, only
+the literal `true` counts, a project config has no say). It is separate from `mode: "off"`: it changes what happens only
+where there is no backend, so it has no effect on macOS, and a backend added later applies without anyone touching the file.
+Agent modes, permission modes and the classifier stay as they are. Plan still refuses every command: the session's
+mode, a parent's, or the default. One gap: a command typed with `!` into a plain subagent session (one with no
+worktree of its own) does not see its parent's Plan, only its own mode and the default. The command's
+environment is scrubbed by `scrubEnv`, as is the environment of a formatter, which starts under the same consent. Each
+command is logged in `decisions.jsonl` (`kind: "sandbox"`, `effect: "unsandboxed"`).
+
+**What a yes means.** A command runs with the full rights of the server's user account. It can read anything that account
+can, including `~/.ssh` and the running Molly server's registration file with its password, so it can also call the server's
+own API, and it can edit this config file and the permission-mode files. The classifier and the permission mode are checks
+on the command's text, not a boundary. In Auto and Bypass no sandbox bounds what the reviewer or the mode lets through:
+the classifier's denials and the reviewer are all that stands in front of it. On a shared or production machine, give the
+server an account of its own that can reach only what the agent may.
+
 **Defaults per agent in molly 0.1.** The one place is `DEFAULT_AGENT_MODES` in `packages/plugins/molly-sandbox/src/config.ts`:
 
 | agent | mode | what the user sees |
@@ -294,6 +319,10 @@ The classifier is on for everyone. Precedence, highest first: the user's `agents
 **Escape (`ask` mode).** The `sandbox_escape` tool asks the user, through the normal permission prompt, to let one exact
 command run once without the sandbox. If approved, the next identical command from the same session runs unsandboxed,
 once, within 10 minutes. The classifier still judges that command: an escape lifts the sandbox, not the rules.
+
+Where there is no backend, an escape the person approved is the one command that runs without `runWithoutBackend`: they saw
+it and allowed it once. An escape Bypass granted does not. A client's own auto-approve switch (the app's auto-accept, the
+TUI's, `opencode run --auto`) answers the escape card too, and the plugin cannot tell that answer from the person's.
 
 ## Configuration
 
@@ -311,6 +340,7 @@ once, within 10 minutes. The classifier still judges that command: an escape lif
     }
   },
   "network": true,
+  "runWithoutBackend": false,          // only where there is no backend (Linux, Windows): the person's consent
   "allowKeychain": false,
   "remoteMachines": [],                // names of registered machines whose `name:/path` workdirs run elsewhere (not wrapped)
   "caches": ["~/.bun", "~/go", "~/Library/Caches/go-build", "~/.gradle", "~/.pub-cache",
@@ -575,9 +605,9 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
     on the path check.
   - **An escape the person approved on the card runs without a profile**, by design: it is the way out of the sandbox, and the card
     says so. (An escape a permission mode granted still runs under the boundary profile, on macOS.)
-  - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected, but an escape a
-    mode granted (Bypass, Auto) is not run under any profile there: `engine.ts` returns before the boundary profile when the platform is not
-    macOS, so that command runs unsandboxed. The file tools there fall back to the path check, which is a hint (the check and the write are two
+  - **Linux and Windows.** There is no backend. With `mode` `ask` or `on` the shell is refused rather than run unprotected unless the
+    person gave `runWithoutBackend` (see "Systems without a sandbox"). An escape a mode granted (Bypass) lifts nothing there, since there
+    is no boundary profile to leave in place: the command is an ordinary one, refused without the consent. The file tools there fall back to the path check, which is a hint (the check and the write are two
     steps, so a background process of the child can swap a directory for a link between them, widest in Manual mode while a card waits).
 
 **Escapes the sandbox can't close**
@@ -679,8 +709,8 @@ What the sandbox does **not** stop. Read this before trusting it with an agent.
 **Behaviour you will notice**
 
 - **macOS only.** On Linux and Windows there is no backend yet, so with `mode` `ask` or `on` the plugin **refuses to run
-  shell commands** (exit 126 and a message saying why) instead of running them unprotected. `"mode": "off"` is the explicit
-  opt-out; the classifier still applies. Planned: `bwrap` or Landlock on Linux.
+  shell commands** (exit 126 and a message saying why) instead of running them unprotected, until the person allows it for
+  that server (see "Systems without a sandbox"). The classifier applies either way. Planned: `bwrap` or Landlock on Linux.
 - **A worktree that is, or contains, your home directory is refused** (with `mode` `ask`/`on`): "writes only in the
   worktree" would allow writes to your dotfiles. Open the session in a project directory.
 - **`sandbox-exec` is deprecated by Apple** but is what Claude Code and Codex use on macOS; there is no replacement CLI.

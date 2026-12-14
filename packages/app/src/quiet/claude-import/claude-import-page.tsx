@@ -1,22 +1,8 @@
-import { createMemo, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { serverPagesConnection } from "@/settings/servers/machine"
-import { SettingsServerDataScope } from "@/settings/server-scope"
-import { useSettingsSurface } from "@/settings/surface"
-import { EmptyState, SettingsPage } from "@molly/quiet-kit"
 import { createClaudeImportData } from "./data"
 import { claudeImportTab, closeClaudeImport } from "./open"
 import { QuietClaudeImport } from "./panel"
-
-function Status() {
-  const t = useLanguage().t
-
-  return (
-    <SettingsPage page="claude-import" title={t("quiet.claudeImport.title")}>
-      <EmptyState tone="loading">{t("quiet.settings.loading")}</EmptyState>
-    </SettingsPage>
-  )
-}
+import { PerServer } from "../settings/per-server"
 
 function ClaudeImportBody() {
   const data = createClaudeImportData()
@@ -29,21 +15,7 @@ function ClaudeImportBody() {
  * panel reads Claude's files when it mounts: opening Settings, or any other page of it, reads nothing.
  */
 export function ClaudeImportPage() {
-  const surface = useSettingsSurface()
+  const t = useLanguage().t
 
-  const reachable = createMemo(() => {
-    const entry = surface.server()
-
-    return entry && serverPagesConnection(entry.availability)
-  })
-
-  return (
-    <Show when={reachable()} keyed fallback={<Status />}>
-      {(server) => (
-        <SettingsServerDataScope server={server}>
-          <ClaudeImportBody />
-        </SettingsServerDataScope>
-      )}
-    </Show>
-  )
+  return <PerServer title={t("quiet.claudeImport.title")}>{() => <ClaudeImportBody />}</PerServer>
 }

@@ -692,7 +692,7 @@ run("sandbox on macOS", () => {
     })
     const refused = exec(wholeHome, `echo x >> ${home}/.ssh/authorized_keys`, home)
     expect(refused.code).toBe(126)
-    expect(refused.err).toContain("home directory")
+    expect(refused.out).toContain("home directory")
     expect(existsSync(path.join(home, ".ssh", "authorized_keys"))).toBe(false)
     // Even with the whole home made writable, the deny-read paths stay unwritable.
     const engine = engineFor({ mode: "on", writable: [home] })
@@ -1426,7 +1426,7 @@ run("an environment's extra folders", () => {
     rmSync(gone, { recursive: true, force: true })
     const result = execAs("ses_gone", "echo hi")
     expect(result.code).not.toBe(0)
-    expect(result.err).toContain("A worktree of this sub-session is gone")
+    expect(result.out).toContain("A worktree of this sub-session is gone")
   })
 
   test("the protections around the worktree surround an extra folder too", () => {

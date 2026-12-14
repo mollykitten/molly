@@ -50,8 +50,12 @@ export type QuietPlaceInput = {
   plural: Plural
   /** Moves the draft to a folder of a project; `workspace` is "main" or the folder the session runs in. */
   moveTo: (directory: string, server: string | undefined, workspace: string) => void
-  /** Opens the system's folder dialog. */
+  /** Opens the folder dialog of the draft's server: the system's on this computer, the in-app one elsewhere. */
   browse: () => void
+  /** The other ready servers, each with the way to choose a folder there. */
+  elsewhere?: readonly { key: string; name: string; current: boolean; browse: () => void }[]
+  /** The draft's server by name, when it is not this computer and several are listed. */
+  remote?: string
   /** Whether the project has worktree choices: a git repository the server knows. */
   worktrees: () => boolean
   onDone: () => void
@@ -183,7 +187,7 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
       if (!input.project) return undefined
 
       const place = mode() === "new" ? (checkBranchName(input.newBranch()).ok ? input.newBranch().trim() : t("quiet.place.newTail")) : branch()
-      const parts = [place, folders()].filter((part): part is string => !!part)
+      const parts = [input.remote, place, folders()].filter((part): part is string => !!part)
 
       return parts.length > 0 ? parts.join(" · ") : undefined
     },
@@ -197,6 +201,13 @@ export function quietPlaceModel(input: QuietPlaceInput): QuietPlaceModel {
       input.moveTo(row.project.worktree, row.project.server?.key, "main")
     },
     onBrowse: input.browse,
+    get elsewhere() {
+      return (input.elsewhere ?? []).map((server) => ({
+        key: server.key,
+        label: server.current ? t("quiet.place.browseHere") : t("quiet.place.browseOn", { name: server.name }),
+        onBrowse: server.browse,
+      }))
+    },
     get newBranch() {
       return input.newBranch()
     },

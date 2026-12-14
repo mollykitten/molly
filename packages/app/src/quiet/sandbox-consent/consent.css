@@ -1,0 +1,15 @@
+/* The question above the composer takes the composer's column. The box, the buttons and the words are the kit's. */
+.q-root .q-sandbox-consent {
+  width: 100%;
+  max-width: var(--qk-transcript);
+  flex: none;
+  text-align: left;
+}
+
+.q-root[data-screen="focus"] .q-composer-wrap .q-sandbox-consent {
+  max-width: var(--qk-transcript-focus);
+}
+
+.q-root .q-composer-wrap .q-sandbox-consent {
+  margin-bottom: var(--qk-s-3);
+}

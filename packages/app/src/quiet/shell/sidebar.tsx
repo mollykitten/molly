@@ -105,6 +105,8 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
     ]
   }
 
+  const title = () => [props.group.name, props.group.host].filter(Boolean).join(" · ")
+
   // A section is renamed or removed; a project starts a session in it (what Home's list of projects did before).
   const menu = (actions: QuietSidebarActions) => {
     const label = language.t("quiet.sidebar.section.menu")
@@ -128,7 +130,7 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
     <Show
       when={props.group.collapsed !== undefined && side()}
       fallback={
-        <NavGroup label={props.group.name}>
+        <NavGroup label={title()}>
           <Rows group={props.group} nav={props.nav} actions={props.actions} />
         </NavGroup>
       }
@@ -136,11 +138,11 @@ function GroupBlock(props: { group: QuietNavGroup; nav: Groups; actions: QuietNa
       {(actions) => (
         <NavSection
           quiet={GROUP_QUIET[props.group.kind ?? "project"]}
-          title={props.group.name}
+          title={title()}
           count={props.group.total}
           expanded={!props.group.collapsed}
           onToggle={() => actions().toggleGroup(props.group.key)}
-          listLabel={language.t("quiet.sidebar.list", { name: props.group.name })}
+          listLabel={language.t("quiet.sidebar.list", { name: title() })}
           menu={menu(actions())}
           edit={
             props.renaming === props.group.key ? (

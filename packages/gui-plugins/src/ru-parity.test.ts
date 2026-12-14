@@ -18,6 +18,7 @@ const STAYS_ENGLISH: Record<string, readonly Stays[]> = {
     { reason: "`main` is the branch name", keys: ["folders.main"] },
     { reason: "PR is the standard abbreviation (docs/molly/i18n-ru.md)", keys: ["linked.pr"] },
   ],
+  ssh: [{ reason: "SSH is the protocol's name, and the placeholder is a command as it is typed", keys: ["label", "placeholder"] }],
   team: [{ reason: "Brain and Advisor are role names (docs/molly/i18n-ru.md)", keys: ["brain.label", "advisor.label"] }],
 }
 
@@ -27,7 +28,7 @@ const STAYS_ENGLISH: Record<string, readonly Stays[]> = {
  * that is not here passes every check. Shrink this list when upstream catches up or Molly takes a catalog over.
  */
 const UPSTREAM_GAPS: Record<string, readonly string[]> = Object.fromEntries(
-  ["browser", "context", "debug", "details", "file", "review", "ssh", "terminal", "updater", "wsl"].map((name) => [
+  ["browser", "context", "debug", "details", "file", "review", "terminal", "updater", "wsl"].map((name) => [
     name,
     ["every English key has a Russian one", "a key that is not translated", "the allowlist has no dead entries"],
   ]),

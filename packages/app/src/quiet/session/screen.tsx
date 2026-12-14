@@ -7,8 +7,10 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Mono, showConfirm, Stack, Text } from "@molly/quiet-kit"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useServers } from "@/runtime/server/registry"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { ServerSandboxNotice } from "@/quiet/sandbox-consent/server-notice"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { MollyProjects } from "@opencode/schema/molly-projects"
 import { MollyExtensions } from "@opencode/schema/molly-extensions"
@@ -72,6 +74,7 @@ export function QuietSessionPanel(props: {
 }) {
   const language = useLanguage()
   const server = useServer()
+  const servers = useServers()
   const tabs = useTabs()
   const session = props.session
 
@@ -551,7 +554,7 @@ export function QuietSessionPanel(props: {
   useQuietTopbar(() => ({
     type: "session",
     title: session.data.info()?.title?.trim() || "",
-    project: project() ? displayName(project()!) : "",
+    project: project() ? [displayName(project()!), servers.tag(server.conn)].filter(Boolean).join(" · ") : "",
     place: place(),
     git: gitHeader,
     folders: bound.latest?.length
@@ -625,6 +628,7 @@ export function QuietSessionPanel(props: {
         phase={phase()}
         working={session.data.working()}
         composer={props.composer}
+        notice={<ServerSandboxNotice directory={session.workspace.directory()} />}
         quote={quote()}
         scrollRef={follow}
       />

@@ -170,7 +170,7 @@ test("the first choice of Bypass permissions asks: Cancel and Escape change noth
 
   // The question is a small block in the composer, with the focus on Cancel, and nothing was sent.
   await expect(bypassAsk(page)).toContainText(
-    "Bypass permissions asks nothing for this session, and grants sandbox escapes without asking. The sandbox stays on, and the hard rules (credentials, the server's API, harness settings) still hold.",
+    "Bypass permissions asks nothing for this session, and grants sandbox escapes without asking. Where this system has a sandbox, it stays on, and the hard rules (credentials, the server's API, harness settings) still hold.",
   )
   await expect(bypassAsk(page).getByRole("button")).toHaveText(["Allow Bypass", "Cancel"])
   await expect(bypassAsk(page).getByRole("button", { name: "Cancel" })).toBeFocused()

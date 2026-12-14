@@ -6,6 +6,7 @@ import { reasonOf, settled, useSettingsRpc } from "../settings/data"
 import { whenAvailable } from "../settings/retry"
 import { openClaudeImportAt } from "../claude-import/open"
 import { readStartFrom, writeStartFrom, type StartFrom } from "../location/last-place"
+import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { projectsClient } from "./client"
 import { announceMigration } from "./migration"
 import { clearRequestedProject, requestedProject } from "./open"
@@ -17,6 +18,7 @@ export function createProjectsData() {
   const language = useLanguage()
   const t = language.t
   const platform = usePlatform()
+  const pickDirectory = useDirectoryPicker()
   const { ctx } = useSettingsRpc()
   const models = useModels()
 
@@ -87,12 +89,19 @@ export function createProjectsData() {
       if (!entry) throw new Error(t("quiet.settings.loading"))
       await entry.sdk.api.project.update({ projectID, name })
     },
+    // The folder is one of the server's: the system dialog for this computer, the in-app browser for another one.
     pickFolder: async () => {
-      if (platform.platform !== "desktop") return undefined
+      const server = ctx()?.sdk.server
 
-      const picked = await platform.openDirectoryPickerDialog({ title: t("quiet.projects.folder.pick") })
+      if (platform.platform !== "desktop" || !server) return undefined
 
-      return Array.isArray(picked) ? picked[0] : (picked ?? undefined)
+      return new Promise<string | undefined>((resolve) =>
+        pickDirectory({
+          server,
+          title: t("quiet.projects.folder.pick"),
+          onSelect: (picked) => resolve(Array.isArray(picked) ? picked[0] : (picked ?? undefined)),
+        }),
+      )
     },
     importPresets: () => openClaudeImportAt("presets"),
   }

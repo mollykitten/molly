@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { globMatch, load, narrower, resolve, resolveEvery, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
+import { globMatch, hasBackend, load, narrower, resolve, resolveEvery, scrub, strictest, type Config, type Mode, type PermissionMode, type Resolved } from "./config.js"
 import { record, redact, type Decision } from "./log.js"
 import { LIMITS as REVIEW_LIMITS, review as askReviewer, type History, type Reviewed } from "./reviewer.js"
 import { readSessionMode, sessionModeFile } from "./session-mode.js"
@@ -31,8 +31,11 @@ export interface ShellInvocation {
 
 /** What a process the server starts for a session (not a shell command) runs under. See `forProcess`. */
 export type ProcessSandbox =
-  /** The user's config turned the sandbox off: such a process runs as a shell command would, unprotected. */
-  | { readonly kind: "off"; readonly reason: string }
+  /**
+   * The user's config turned the sandbox off, or allowed commands where there is no backend: such a process runs as a shell
+   * command would, unprotected. `scrubEnv` is set in the second case: the variables it must not inherit, as for a command.
+   */
+  | { readonly kind: "off"; readonly reason: string; readonly scrubEnv?: readonly string[] }
   /** No profile can be built here: the process is not to run. */
   | { readonly kind: "refused"; readonly reason: string }
   /** Run it as `sandbox-exec -f <profile> <program> ...`. */
@@ -198,7 +201,7 @@ export function createEngine(deps: Deps) {
   const remoteSessions = new Set<string>()
   const escapes = new Map<string, { until: number; boundary: boolean }>()
   /** Sandbox escapes a mode (Bypass or Auto) allowed, not the person: they run with the harness boundary still in place. */
-  const modeEscapes = new Map<string, number>()
+  const modeEscapes = new Map<string, { until: number; count: number }>()
   const logged = new Set<string>()
   const modelCache = new Map<string, Promise<Verdict | undefined>>()
   /** One Auto review per request: the core evaluates a request up to four times, and the answer must be the same each time. */
@@ -229,6 +232,10 @@ export function createEngine(deps: Deps) {
     return `The sandbox is OFF ${scope}, by ${path.join(data, "sandbox", "config.json")}. Shell commands there run with the user's full access; the permission classifier still applies.`
   }
 
+  /** Why a command ran unwrapped on a platform with no backend: the person said it may. */
+  const consented = `Ran without a sandbox: there is no backend for ${platform} yet, and the person allowed commands to run there (runWithoutBackend in ${path.join(data, "sandbox", "config.json")}).`
+  const noBackend = `molly-sandbox has no sandbox backend for ${platform} yet`
+
   const warnedOff = new Set<string>()
 
   /** Said once per agent (and once for unattributed commands) when a command runs with the sandbox off. */
@@ -247,7 +254,7 @@ export function createEngine(deps: Deps) {
     if (pendingCd.size > 500) pendingCd.clear()
     if (sessionCwd.size > 1000) sessionCwd.clear()
     for (const [key, item] of escapes) if (item.until < now()) escapes.delete(key)
-    for (const [key, until] of modeEscapes) if (until < now()) modeEscapes.delete(key)
+    for (const [key, flag] of modeEscapes) if (flag.until < now()) modeEscapes.delete(key)
     if (logged.size > 2000) logged.clear()
     if (modelCache.size > 200) modelCache.clear()
     if (reviews.size > 500) reviews.clear()
@@ -618,7 +625,25 @@ export function createEngine(deps: Deps) {
   /** Replaces the command with a message and a failing exit, so it is never run, and logs why. */
   function refuse(invocation: ShellInvocation, message: string, owner?: Call) {
     log({ kind: "sandbox", effect: "refused", reason: message, sessionID: owner?.sessionID, agent: owner?.agent })
-    invocation.command = `printf '%s\\n' ${shellQuote(message)} >&2; exit 126`
+    // The user's own shell runs this line, so it has to mean the same in sh and csh. No `>&2`: csh reads it as "both
+    // streams into the file `2`", and the shell tool reads the two streams together anyway. One line, because csh cannot
+    // quote a newline, and every `!` outside the quotes, because csh expands history inside them.
+    invocation.command = `printf '%s\\n' ${shellQuote(message.replace(/[\r\n]+/g, " ")).replaceAll("!", `'\\!'`)}; exit 126`
+  }
+
+  /**
+   * Whether Plan mode holds a command where there is no profile to hold it, as far as its session tells without the call: its
+   * own mode file, a parent's up the recorded chain, and `untold` (what the default says) when nothing is written. A chain
+   * that cannot be read to its end is not read as "not Plan".
+   */
+  function planned(sessionID: string | undefined, untold: boolean, depth = 0): boolean {
+    if (sessionID === undefined) return untold
+    const own = readSessionMode({ sessionID, env, home })
+    if (own === "plan") return true
+    const family = readSessionFamily({ sessionID, env, home })
+    if (!family) return own === undefined && untold
+    if (family.damaged || depth >= 4) return true
+    return planned(family.parent, false, depth + 1)
   }
 
   const escapeKey = (sessionID: string, command: string) => `${sessionID}\0${command}`
@@ -698,9 +723,14 @@ export function createEngine(deps: Deps) {
       const config = loadConfig()
       const settings = strictest(resolveEvery(config, home))
       if (settings.mode === "off") return { kind: "off", reason: offReason(config) ?? "The sandbox is off." }
-      if (platform !== "darwin") return { kind: "refused", reason: `molly-sandbox has no sandbox backend for ${platform} yet.` }
+      if (!hasBackend(platform) && !config.runWithoutBackend) return { kind: "refused", reason: `${noBackend}.` }
       try {
         const plan = sessionID !== undefined && readSessionMode({ sessionID, env, home }) === "plan"
+        if (!hasBackend(platform)) {
+          // Plan promises that nothing is written, and nothing here would enforce it.
+          if (planned(sessionID, config.defaultPermissionMode === "plan")) return { kind: "refused", reason: `${noBackend}, so nothing runs in Plan mode: Plan writes nothing and nothing here can enforce that.` }
+          return { kind: "off", reason: consented, scrubEnv: config.scrubEnv }
+        }
         const confined = confine({ config, settings, sessionID, plan, sockets: [env.SSH_AUTH_SOCK] })
         if ("refusal" in confined) return { kind: "refused", reason: confined.refusal }
         return { kind: "profile", profile: installProfile(data, confined.profile), mode: settings.mode, network: confined.network, plan: confined.plan }
@@ -754,22 +784,30 @@ export function createEngine(deps: Deps) {
         noteOff(config, owner?.agent)
         return
       }
-      const escape = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      const granted = owner ? escapes.get(escapeKey(owner.sessionID, invocation.command)) : undefined
+      if (owner && granted) escapes.delete(escapeKey(owner.sessionID, invocation.command))
+      // A mode's escape lifts the sandbox only down to the boundary around the harness. Where there is no backend there is no
+      // boundary, so it lifts nothing: the command is an ordinary one there, and runs only with the person's consent.
+      const escape = granted && (!granted.boundary || hasBackend(platform)) ? granted : undefined
       if (owner && escape) {
-        escapes.delete(escapeKey(owner.sessionID, invocation.command))
-        log({
-          kind: "escape",
-          effect: "unsandboxed",
-          reason: escape.boundary
-            ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
-            : "A one-time sandbox escape approved by the user was used.",
-          resources: [invocation.command],
-          sessionID: owner.sessionID,
-          agent: owner.agent,
-        })
+        // Written once the command is sure to run that way: a refused one has not used the escape.
+        const used = () =>
+          log({
+            kind: "escape",
+            effect: "unsandboxed",
+            reason: escape.boundary
+              ? "A one-time sandbox escape allowed by the session's permission mode was used, under the boundary profile."
+              : "A one-time sandbox escape approved by the user was used.",
+            resources: [invocation.command],
+            sessionID: owner.sessionID,
+            agent: owner.agent,
+          })
         // An escape the person approved lifts the sandbox. One a mode approved lifts everything but the boundary around the
         // harness: its state and secrets, `$MOLLY_HOME` and the server's port (docs/molly/security-boundary.md).
-        if (!escape.boundary || platform !== "darwin") return
+        if (!escape.boundary) {
+          used()
+          return
+        }
         try {
           const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
           // The boundary profile of an escape a mode granted: writes anywhere but the home directory's dotfiles and `~/Library`,
@@ -798,19 +836,45 @@ export function createEngine(deps: Deps) {
             ],
           })
           invocation.shell = install(data, profile, real).shell
+          used()
         } catch (error) {
           refuse(invocation, `molly-sandbox could not set up the boundary for an escape: ${error instanceof Error ? error.message : String(error)}`, owner)
         }
         return
       }
-      if (platform !== "darwin") {
-        // No backend here yet. Running the command anyway would look protected and not be, so refuse; `mode: "off"` is the
-        // explicit way to run unsandboxed (the classifier still applies).
-        refuse(
-          invocation,
-          `molly-sandbox has no sandbox backend for ${platform} yet, so it won't run this command. Set "mode": "off" in ${path.join(data, "sandbox", "config.json")} to run commands unsandboxed (the permission classifier still applies).`,
-          owner,
-        )
+      if (!hasBackend(platform)) {
+        // No backend here yet. Running the command anyway would look protected and not be, so it is refused until the person
+        // allows it (`runWithoutBackend`); the permission classifier applies either way.
+        if (!config.runWithoutBackend) {
+          refuse(
+            invocation,
+            `${noBackend}, so it won't run this command. Only the person can allow commands to run here without a sandbox, in Molly: Settings, Servers. Do not try to allow it yourself and do not work around it; tell them and stop.`,
+            owner,
+          )
+          return
+        }
+        try {
+          // Nothing marks a call here as wrapped, so one that is still running is matched again by the same command text: its
+          // mode is not the only word, and Plan set since then counts. The default speaks only for a command nobody ran as a tool.
+          const plan =
+            matches.some((call) => call.plan) ||
+            planned(invocation.sessionID ?? owner?.sessionID, matches.length === 0 && config.defaultPermissionMode === "plan")
+          if (plan) {
+            refuse(invocation, `${noBackend}, so it won't run commands in Plan mode: Plan writes nothing and nothing here can enforce that.`, owner)
+            return
+          }
+          scrub(invocation.env, config.scrubEnv)
+          log({
+            kind: "sandbox",
+            effect: "unsandboxed",
+            reason: consented,
+            resources: [invocation.command],
+            sessionID: owner?.sessionID,
+            agent: owner?.agent,
+          })
+        } catch (error) {
+          refuse(invocation, `molly-sandbox could not check the session before an unsandboxed command: ${error instanceof Error ? error.message : String(error)}`, owner)
+        }
         return
       }
       // A command on a remote machine runs there, where this host's sandbox does not apply. Trust the core when it says
@@ -835,9 +899,7 @@ export function createEngine(deps: Deps) {
         const real = path.isAbsolute(invocation.shell) ? invocation.shell : which(invocation.shell, env)
         const wrapper = install(data, confined.profile, real)
         invocation.shell = wrapper.shell
-        for (const name of Object.keys(invocation.env)) {
-          if (config.scrubEnv.some((pattern) => globMatch(pattern, name))) delete invocation.env[name]
-        }
+        scrub(invocation.env, config.scrubEnv)
         if (owner) owner.sandbox = { mode: settings.mode, network: confined.network, writable: confined.writable }
         log({
           kind: "sandbox",
@@ -940,8 +1002,12 @@ export function createEngine(deps: Deps) {
     /** Approves a one-time escape for the exact command, after the user said yes. */
     grantEscape(sessionID: string, command: string) {
       const key = escapeKey(sessionID, command)
-      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary: (modeEscapes.get(key) ?? 0) > now() })
-      modeEscapes.delete(key)
+      const flag = modeEscapes.get(key)
+      const boundary = flag !== undefined && flag.until > now()
+      escapes.set(key, { until: now() + ESCAPE_TTL_MS, boundary })
+      // One flag per grant: two grants of the same command in one turn must not leave the second looking like the person's.
+      if (boundary && flag.count > 1) modeEscapes.set(key, { until: flag.until, count: flag.count - 1 })
+      else modeEscapes.delete(key)
     },
 
     /** The permission mode of a session as it applies now: its own, its parent's, or the user's default. */
@@ -954,7 +1020,8 @@ export function createEngine(deps: Deps) {
     status(agent: string | undefined): { mode: Mode; network: boolean } {
       const { mode, network } = resolve(loadConfig(), agent, home)
 
-      return { mode, network }
+      // Where there is no backend nothing holds a command, whatever the mode says: the window must not show a sandbox.
+      return hasBackend(platform) ? { mode, network } : { mode: "off", network: true }
     },
 
     escapeAllowed(agent: string): boolean {
@@ -1075,7 +1142,7 @@ export function createEngine(deps: Deps) {
             .map((dir) => canonical(resolveLiteral(dir, { home, cwd: rules.cwd ?? root })))
             .find((dir) => credentials.some((credential) => isWithin(credential, dir)))
           // A shell command reaches the folder under the sandbox profile, which keeps the credential locations unreadable to it.
-          const sandboxedShell = call !== undefined && resolved.mode !== "off" && platform === "darwin"
+          const sandboxedShell = call !== undefined && resolved.mode !== "off" && hasBackend(platform)
           if (reaches)
             verdict = read
               ? {
@@ -1354,10 +1421,15 @@ export function createEngine(deps: Deps) {
     return [...new Set(event.resources.filter((resource) => rules.filter((rule) => globMatch(rule.resource, resource)).at(-1)?.effect === "ask"))]
   }
 
-  /** The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. */
+  /**
+   * The escape was allowed by a mode: the next `grantEscape` for this command keeps the harness boundary. Counted, one per
+   * ask: the plugin's tool only asserts, which runs this once for a request a mode allows. More runs would only err strict.
+   */
   function flagEscape(event: Evaluation) {
     const command = event.resources[0]
-    if (command !== undefined) modeEscapes.set(escapeKey(event.sessionID, command), now() + ESCAPE_TTL_MS)
+    if (command === undefined) return
+    const key = escapeKey(event.sessionID, command)
+    modeEscapes.set(key, { until: now() + ESCAPE_TTL_MS, count: (modeEscapes.get(key)?.count ?? 0) + 1 })
   }
 
   /** Whether a rule the user wrote asks about one of this request's resources. */

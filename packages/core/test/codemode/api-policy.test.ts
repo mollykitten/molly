@@ -15,6 +15,8 @@ describe("Code Mode API policy", () => {
   test.each([
     ["POST", "/api/rpc/molly.extensions/list"],
     ["POST", "/api/rpc/molly.settings/set"],
+    // The sandbox settings, the consent to run without one among them: the person's alone.
+    ["POST", "/api/rpc/molly.settings/updateSandbox"],
     // The import from Claude Code copies files into Molly's own folder, and it is for the window the user is looking at.
     ["POST", "/api/rpc/molly.claude-import/scan"],
     ["POST", "/api/rpc/molly.claude-import/apply"],

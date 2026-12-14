@@ -6,6 +6,7 @@ import {
   DialogSsh,
   HomeProjectsView,
   PlatformProvider,
+  QuietRoot,
   ServerConnection,
   SshConnectionPanel,
   SshProvider,
@@ -177,7 +178,8 @@ function Fixture(props: {
 
 function AuthenticationSettings() {
   return (
-    <div class="settings-servers" style={{ width: "min(100%, 480px)" }}>
+    <div style={{ width: "min(100%, 640px)" }}>
+      <QuietRoot>
       <SshServerSettings
         filter=""
         domain={{
@@ -192,6 +194,7 @@ function AuthenticationSettings() {
           },
         }}
       />
+      </QuietRoot>
     </div>
   )
 }
@@ -200,7 +203,8 @@ function AuthenticationSession() {
   const ssh = useSsh()
 
   return (
-    <div style={{ height: "70vh" }}>
+    <div style={{ height: "70vh", display: "flex", "flex-direction": "column" }}>
+      <QuietRoot>
       <Show when={ssh.servers[0]}>
         {(item) => (
           <Show when={item().stage !== "ready"} fallback={<div>Session connected</div>}>
@@ -212,6 +216,7 @@ function AuthenticationSession() {
           </Show>
         )}
       </Show>
+      </QuietRoot>
     </div>
   )
 }
@@ -300,7 +305,13 @@ function Open(props: { initial?: string }) {
 
   onMount(open)
 
-  return <Button onClick={open}>Open SSH connection</Button>
+  return (
+    <div style={{ height: "4rem", display: "flex", "flex-direction": "column" }}>
+      <QuietRoot>
+        <Button onClick={open}>Open SSH connection</Button>
+      </QuietRoot>
+    </div>
+  )
 }
 
 export default { title: "App/Dialogs/SSH", id: "app-dialog-ssh" }

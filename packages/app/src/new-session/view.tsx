@@ -1,6 +1,8 @@
 import { Schema } from "effect"
+import type { JSX } from "solid-js"
 import type { ComposerModel } from "@/composer/model"
 import type { PromptProjectController, PromptProjectControls } from "@/new-session/project/selector"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
 import { QuietLocation } from "@/quiet/location/place"
@@ -29,6 +31,8 @@ type NewSessionViewProps = {
   workspace: NewSessionWorkspaceController
   /** A pending ask from the project search key to open the place popover. */
   openRequest?: OpenRequest
+  /** What the server has to ask before work starts on it; absent in a lab without a server. */
+  notice?: JSX.Element
 }
 
 // molly: the start screen is molly's own (new-session/quiet). Where the session runs is one chip: the project, the folder
@@ -36,6 +40,7 @@ type NewSessionViewProps = {
 export function NewSessionView(props: NewSessionViewProps) {
   const settings = useSettingsSurface()
   const language = useLanguage()
+  const servers = useServers()
 
   const place = quietPlaceModel({
     get project() {
@@ -55,6 +60,23 @@ export function NewSessionView(props: NewSessionViewProps) {
     plural: (key, count) => language.plural(key as Parameters<typeof language.plural>[0], count),
     moveTo: (directory, server, workspace) => props.controls().select(directory, server, workspace),
     browse: () => props.controls().add(language.t("command.project.open"), props.controls().server),
+    get elsewhere() {
+      const controls = props.controls()
+
+      return (controls.servers ?? [])
+        .filter((server) => server.key !== controls.server)
+        .map((server) => ({
+          key: server.key,
+          name: server.name,
+          current: server.kind === "current",
+          browse: () => controls.add(language.t("command.project.open"), server.key),
+        }))
+    },
+    get remote() {
+      const connection = servers.list.find((item) => ServerConnection.key(item) === props.controls().server)
+
+      return connection && servers.tag(connection)
+    },
     worktrees: () => {
       const project = props.project.selected()
 
@@ -73,5 +95,12 @@ export function NewSessionView(props: NewSessionViewProps) {
     openRequest: props.openRequest,
   })
 
-  return <QuietNewSession composer={props.composer} connectModel={() => settings.open("providers")} location={() => <QuietLocation place={place} />} />
+  return (
+    <QuietNewSession
+      composer={props.composer}
+      notice={props.notice}
+      connectModel={() => settings.open("providers")}
+      location={() => <QuietLocation place={place} />}
+    />
+  )
 }

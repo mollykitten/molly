@@ -1,6 +1,6 @@
 import { showToast } from "@opencode/ui/toast"
-import { createMemo, createRoot, createSignal, lazy, on, onCleanup, Suspense, untrack, type JSX } from "solid-js"
-import { Command, createKeyed, MenuItem, Server, Style, type ServerEntry, type Plugin } from "@opencode/plugin/gui"
+import { createMemo, createRoot, createSignal, lazy, on, onCleanup, Suspense, untrack } from "solid-js"
+import { Command, createKeyed, MenuItem, Server, type ServerEntry, type Plugin } from "@opencode/plugin/gui"
 import { onIdle } from "@opencode/plugin/gui/builtin"
 import { Ssh, type SshConfig, type SshItem } from "./contract"
 import { SshCover } from "./cover"
@@ -71,7 +71,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     path: () => router.path(),
   })
 
-  const styled = { added: false }
   const byKey = (key: string) => (key.startsWith("ssh:") ? ssh.item(key.slice(4)) : undefined)
 
   // The dialog chunk under its load budget: one that fails or never loads rejects.
@@ -80,12 +79,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const timer = setTimeout(() => deadline.reject(new Error()), SSH_DIALOG_LOAD_TIMEOUT_MS)
 
     return Promise.race([loadDialog(), deadline.promise]).finally(() => clearTimeout(timer))
-  }
-
-  const open = (module: DialogModule, render: () => JSX.Element) => {
-    if (!styled.added) ctx.add(Style, module.css)
-    styled.added = true
-    dialog.open(render)
   }
 
   const [addState, setAddState] = createSignal(initialSshAdd)
@@ -117,7 +110,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
     const module = effect.module
 
-    open(module, () => (
+    dialog.open(() => (
       <module.DialogSsh
         ssh={ssh}
         onOpenProject={
@@ -215,7 +208,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     (): MenuItem => ({
       menu: "server.row",
       id: "authenticate",
-      title: ctx.t("authenticate"),
+      title: ctx.t("action.authenticate"),
       order: 1,
       when: (key) => byKey(key)?.stage === "authentication",
       enabled: (key) => !ssh.pending(key.slice(4)),
@@ -240,7 +233,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         (module) => {
           if (ctx.signal.aborted || !ssh.dialog.canOpen(id, target.attempt)) return
           ssh.dialog.opened(id, target.attempt)
-          open(module, () => <module.DialogSsh ssh={ssh} config={config} promptOnly />)
+          dialog.open(() => <module.DialogSsh ssh={ssh} config={config} promptOnly />)
         },
         () => ssh.dialog.failed(id, target.attempt),
       )

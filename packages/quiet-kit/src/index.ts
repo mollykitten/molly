@@ -17,11 +17,12 @@ export type { LinkRun } from "./links"
 
 export type { Gap, TextProps } from "./layout"
 
-export { PageTitle, Row, RowGroup, Section, SettingsPage } from "./page"
+export { PageTitle, Row, RowGroup, Section, SettingsHeadControl, SettingsPage } from "./page"
 
 export type { RowProps, SectionProps, SettingsPageProps } from "./page"
 
-export { Badge, Card, Chip, createListRoving, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th, Tr } from "./surfaces"
+export { Badge, Card, Chip, ConnectionBadge, createListRoving, EmptyState, Footnote, List, ListItem, Notice, Table, Td, Th, Tr, Verbatim } from "./surfaces"
+export type { ConnectionState } from "./surfaces"
 
 export { ToastHost } from "./toast"
 

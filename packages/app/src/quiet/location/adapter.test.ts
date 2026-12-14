@@ -20,13 +20,14 @@ const t = (key: string, params?: Record<string, string | number>) => (params ? `
 const plural = (key: string, count: number) => `${key}(${count})`
 
 /** A start screen in `molly` on its own checkout, with what the chip asked for recorded. */
-function setup(input: { directory?: string; selection?: string; settings?: Record<string, ProjectSettings> } = {}) {
+function setup(input: { directory?: string; selection?: string; settings?: Record<string, ProjectSettings>; remote?: string; elsewhere?: boolean } = {}) {
   return createRoot((dispose) => {
     const [value, setValue] = createSignal(input.selection ?? "main")
     const [removed, setRemoved] = createSignal<readonly string[]>([])
     const [asked, setAsked] = createSignal(false)
     const moves: [string, string | undefined, string][] = []
     const saved: ProjectSettings[] = []
+    const browsed: string[] = []
 
     const list: List = {
       projects: Object.entries(input.settings ?? {}).map(([projectID, settings]) => ({ projectID, directory: `/dev/${projectID}`, settings })),
@@ -52,6 +53,13 @@ function setup(input: { directory?: string; selection?: string; settings?: Recor
       plural,
       moveTo: (directory, server, selection) => moves.push([directory, server, selection]),
       browse: () => {},
+      remote: input.remote,
+      elsewhere: input.elsewhere
+        ? [
+            { key: "sidecar", name: "laptop", current: true, browse: () => browsed.push("sidecar") },
+            { key: "ssh:1", name: "build-host", current: false, browse: () => browsed.push("ssh:1") },
+          ]
+        : undefined,
       worktrees: () => true,
       onDone: () => {},
       openRequest: { pending: asked, take: () => setAsked(false) },
@@ -65,7 +73,7 @@ function setup(input: { directory?: string; selection?: string; settings?: Recor
       },
     })
 
-    return { place, moves, value, saved, setAsked, dispose }
+    return { place, moves, value, saved, browsed, setAsked, dispose }
   })
 }
 
@@ -161,6 +169,22 @@ describe("the place chip", () => {
     const { place, dispose } = setup({ selection: "create" })
 
     expect([place.mode, place.label, place.tail]).toEqual(["new", "molly", "quiet.place.newTail"])
+    dispose()
+  })
+
+  test("a project on another server names it beside the chip", () => {
+    const { place, dispose } = setup({ remote: "build-host" })
+
+    expect([place.label, place.tail]).toEqual(["molly", "build-host · dev"])
+    dispose()
+  })
+
+  test("a folder can be chosen on every other server, this computer by those words", () => {
+    const { place, browsed, dispose } = setup({ elsewhere: true })
+
+    expect(place.elsewhere?.map((item) => item.label)).toEqual(["quiet.place.browseHere", "quiet.place.browseOn(build-host)"])
+    place.elsewhere?.[1]?.onBrowse()
+    expect(browsed).toEqual(["ssh:1"])
     dispose()
   })
 })
