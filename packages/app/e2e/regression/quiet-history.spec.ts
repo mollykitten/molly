@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { pageMessagesFrom, provider } from "../utils/app"
 import {
   assistantMessage,
   partDelta,
@@ -10,6 +11,7 @@ import {
   userText,
   type TimelineMessage,
 } from "../utils/timeline"
+import { openSession } from "../utils/workspace"
 
 // A long session opens at its end with its newest page. Scrolling up loads the older ones, and the line the reader is
 // on does not move: not when a page lands, not while its markdown renders, not while a reply streams below.
@@ -538,4 +540,67 @@ test("the bar does not cover a match in the first message, and opening and closi
 
   // Nothing is above the first message to scroll to, so the conversation makes room for the bar.
   expect(covered).toBeLessThanOrEqual(0)
+})
+
+const fromEnd = (page: Page) =>
+  scroller(page).evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)
+
+test("an older page that lands before the scroll event of a move to the end does not take the reader off it", async ({ page }) => {
+  const { older } = await open(page, conversation(12, 1))
+
+  await settled(page, older)
+  expect(await fromEnd(page)).toBeLessThanOrEqual(2)
+
+  // The order the race has: the end grows, the view is taken to it, and the page above is in before its scroll event.
+  await scroller(page).evaluate((element) => {
+    const column = element.querySelector("[data-quiet='column']")!
+
+    const block = (height: number) => {
+      const box = document.createElement("div")
+      box.style.flex = "none"
+      box.style.height = `${height}px`
+
+      return box
+    }
+
+    column.append(block(50))
+    element.scrollTo({ top: element.scrollHeight })
+    column.prepend(block(1000))
+  })
+  await settled(page, older)
+  expect(await fromEnd(page)).toBeLessThanOrEqual(2)
+})
+
+test("a session opened after one that was scrolled up is at its own end", async ({ page }) => {
+  const model = { id: "quiet-model", providerID: "opencode" }
+  const a = { id: "ses_history_a", title: "Session A", model }
+  const b = { id: "ses_history_b", title: "Session B", model }
+  const of = (sessionID: string, first: number) => conversation(15, 1, first).map((message) => ({ ...message, sessionID }))
+
+  await openSession(page, {
+    name: "QuietHistorySwitch",
+    sessions: [a, b],
+    provider: provider({ id: "quiet-model", name: "Quiet Model" }),
+    pageMessages: pageMessagesFrom({ [a.id]: of(a.id, 100), [b.id]: of(b.id, 200) }),
+    sessionStatus: () => ({ [a.id]: { type: "idle" }, [b.id]: { type: "idle" } }),
+  })
+
+  const shows = (text: string) => expect(page.locator('[data-quiet="userBubble"]', { hasText: text })).toBeAttached()
+
+  // Both are loaded once, so the second look at one finds it there and the conversation's body stays.
+  await shows("Question 114")
+  await page.getByRole("link", { name: "Session B" }).click()
+  await shows("Question 214")
+  await page.getByRole("link", { name: "Session A" }).click()
+  await shows("Question 114")
+  await settled(page, [])
+  await scroller(page).hover()
+  await page.mouse.wheel(0, -900)
+  await settled(page, [])
+  expect(await fromEnd(page)).toBeGreaterThan(500)
+
+  await page.getByRole("link", { name: "Session B" }).click()
+  await shows("Question 214")
+  await settled(page, [])
+  expect(await fromEnd(page)).toBeLessThanOrEqual(2)
 })

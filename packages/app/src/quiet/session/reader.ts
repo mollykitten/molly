@@ -106,6 +106,11 @@ export function createReader(
         keep()
         const up = element.scrollTop < seen
         seen = element.scrollTop
+
+        // Short of the end without having moved up: the conversation grew before this event came (an older page landed, the
+        // markdown of another session rendered). Taken there from here, since the column may be as tall as when it was last
+        // measured, and then its size says nothing.
+        if (state.type === "end" && !up && !atEnd()) toEnd()
         dispatch({ type: "scrolled", atEnd: atEnd(), up })
         tell()
         timeline.view.onHistoryScroll()
@@ -199,6 +204,7 @@ export function createReader(
 
       jumped = () => {
         place.hold(false)
+        seen = element.scrollTop
         dispatch({ type: "jumped", atEnd: atEnd() })
         tell()
       }
