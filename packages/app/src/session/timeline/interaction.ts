@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Ac
 import { createStore } from "solid-js/store"
 import { frameLoop } from "@opencode/ui/motion"
 import type { SessionModel } from "../model"
+import { messageIdFromHash } from "../message-id-from-hash"
 import { createTimelineCursor } from "./cursor"
 import { cursorMessageID, freshCursorMessageID, hasFreshCursorOrSeek, SCROLL_MOVED_EVENT } from "./cursor-machine"
 import { createTimelineFollow } from "./follow"
@@ -281,6 +282,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
   // molly: a message link is on its way: history is paged toward it, or it is being brought into view.
   const seeking = createMemo(() => {
     const current = cursor.state()
+
+    // A new hash is applied a frame after it is seen. In between, as with a second link clicked while the first is on its
+    // way, the view is still not to be taken back to the end.
+    if (current.status === "applying") return !!messageIdFromHash(location.hash.slice(1))
 
     return current.status === "pending" || (current.status === "selected" && !!current.seek)
   })

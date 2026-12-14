@@ -27,6 +27,7 @@ A search result in the sidebar opens its session on the message it found (`#mess
 - Held near the end, it is not followed from there: the page is told the reader is away until they scroll. Only where nothing at all is below the view does the end go on being followed, and even then the page is not told until the view next scrolls, so the link's hash stays and "previous message" steps on from it.
 - A wheel, a touch, a press in the conversation or a key that scrolls calls the link off and clears the hash.
 - A message that is gone (rewound, deleted) leaves the reader where they were (at the end if they were there, whatever landed meanwhile): paging stops at the page it would have been on, at once when it is newer than the oldest loaded message.
+- Another result clicked while one is on its way takes its place.
 - The same result clicked again follows the link again: the sidebar puts a new `jump` in the navigation's state.
 - The body stays mounted between loaded sessions, so another session starts the reader over, at its end.
 - A scroll event that finds the view short of the end without it having moved up does not detach and takes it to the end: an older page can land, or markdown render, between the reader taking the view down and that event, and the column may be no taller than when it was last measured.

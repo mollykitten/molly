@@ -335,6 +335,28 @@ test("previous message keeps walking back when the last prompt is already on scr
   await expect.poll(() => inView(question(page, "028"))).toBe(true)
 })
 
+test("another result clicked while the history still loads is the one that is shown", async ({ page }) => {
+  const hold = gate()
+  let holding = false
+  const { older } = await open(page, { older: () => (holding ? hold.wait() : Promise.resolve()) })
+
+  await settled(page, older)
+  const before = older.length
+
+  holding = true
+  await follow(page, LINKS.oldQuestion)
+  await expect.poll(() => older.length).toBe(before + 1)
+  await follow(page, LINKS.oldReply)
+  await expect.poll(() => page.url()).toContain(`#message-${LINKS.oldReply.messageID}`)
+  holding = false
+  hold.release()
+
+  await expect(answer(page, "003.4")).toBeAttached()
+  await settled(page, older)
+  expect(await inView(answer(page, "003.4"))).toBe(true)
+  expect(page.url()).toContain(`#message-${LINKS.oldReply.messageID}`)
+})
+
 /** A session with a reply being written at its end, to see afterwards whether the end is still followed. */
 async function openStreaming(page: Page) {
   const reply = assistantMessage([], { completed: false })
