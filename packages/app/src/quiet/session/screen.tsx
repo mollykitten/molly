@@ -28,6 +28,7 @@ import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, buildTurnPhase, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
 import { createShellOutputs } from "./outputs"
 import { createReader } from "./reader"
+import { messageElement } from "./jump"
 import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
@@ -586,7 +587,13 @@ export function QuietSessionPanel(props: {
   })
 
   // The reader's place: the end while they are there, the line they read once they scroll up, older messages near the top.
-  const reader = createReader(props.timeline)
+  const reader = createReader(props.timeline, (column, messageID) =>
+    messageElement(column, session.history.visibleMessages(), messageID),
+  )
+
+  // A link to a message (a search result in the sidebar) is followed by the page's cursor: it pages the history toward it
+  // and asks the reader to bring it in. While that runs, the end of the conversation is not where the reader is.
+  createEffect(on(props.timeline.view.seeking, (seeking) => (seeking ? reader.leave() : reader.back()), { defer: true }))
 
   // An older page is on the page by the time this runs, and the history machine has not looked at the position again yet:
   // unmoved, a reader still near the top would load page after page.

@@ -16,6 +16,17 @@ Only the newest messages are loaded when a session opens. The first non-empty qu
 
 Scrolling up loads older messages a page at a time (`reader.ts`), which is not enough for a search, so the find loads the rest in one go. A jump to a match tells the reader where they are now (`reader.jumped`): away from the end it stops following it, and at the end it goes on.
 
+## A link to a message
+
+A search result in the sidebar opens its session on the message it found (`#message-<id>`). The page's timeline cursor (`session/timeline/cursor.ts`, the one the upstream timeline used) reads the hash and pages the history toward the message; Quiet gives it the way to bring a message on screen (`view.setHistoryScroller`).
+
+- While the link is on its way the reader is not "at the end", wherever the view is (`reader.leave`): pages that land do not pull the view down, and the line on screen stays put.
+- A reply's message lands on its own text (`data-message-id`), also inside a long turn that took an earlier message's id. A message that draws nothing lands on the nearest one before it.
+- The message is held near the top until the column has stopped changing for a second, since markdown above it renders late.
+- A wheel, a touch, a press in the conversation or a key that scrolls calls the link off and clears the hash.
+- A message that is gone (rewound, deleted) leaves the reader where they were: paging stops at the page it would have been on, at once when it is newer than the oldest loaded message.
+- The same result clicked again follows the link again: the sidebar puts a new `jump` in the navigation's state.
+
 ## Marks and steps
 
 - Marks use the CSS Custom Highlight API (`quiet-find`, `quiet-find-current`), coloured by `--qk-find-*` tokens. Nothing is added to the DOM, so the text and the layout do not move. While the bar is open the conversation has an empty box above its first message (`session.css`), or the bar would cover a match there; the reader's place holds the line on screen through it. When a turn changes, only its ranges are removed from the highlight and added to it; the bar removes only its own highlight objects on close, as another pane may hold the same names.

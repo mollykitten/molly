@@ -592,9 +592,14 @@ export function CopyButton(props: {
  * each word the Markdown component marks as new (`data-markdown-enter`) comes in from a blur (`prose.css`); the words already
  * on screen stay still, and under reduced motion none move.
  */
-export function Prose(props: { children?: JSX.Element; quiet?: string }) {
+export function Prose(props: {
+  children?: JSX.Element
+  quiet?: string
+  /** The id of the message it is text of: what a link to that message lands on. */
+  message?: string
+}) {
   return (
-    <div class="qk-prose q-md" data-quiet={props.quiet}>
+    <div class="qk-prose q-md" data-quiet={props.quiet} data-message-id={props.message}>
       {props.children}
     </div>
   )

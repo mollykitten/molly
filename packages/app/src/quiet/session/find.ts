@@ -24,6 +24,13 @@ export function inFindScope(target: EventTarget | null) {
 /** The keys that scroll a conversation: pressing one is the person taking over the scroll. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "])
 
+/** A key that scrolls the conversation, not one typed or moving the caret in a field. */
+export function isScrollKey(event: KeyboardEvent) {
+  if (!SCROLL_KEYS.has(event.key)) return false
+
+  return !(event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]"))
+}
+
 /** The attribute a message's root carries (the kit's `turnId`): the id of the turn, which a match is kept by. */
 const TURN = "data-turn-id"
 
@@ -527,11 +534,7 @@ export function createSessionFind(input: {
     const release = () => endHold()
 
     const key = (event: KeyboardEvent) => {
-      if (!SCROLL_KEYS.has(event.key)) return
-
-      if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return
-
-      endHold()
+      if (isScrollKey(event)) endHold()
     }
 
     page.addEventListener("wheel", release, { passive: true })

@@ -19,7 +19,8 @@ export function QuietMarkdown(props: { block: Extract<QuietBlock, { type: "markd
   )
 
   return (
-    <Prose quiet="markdown">
+    // The block's id is its message's and the part's place in it: a link to a message of a long turn lands on its text.
+    <Prose quiet="markdown" message={props.block.id.split(":")[0]}>
       <Markdown text={text()} cacheKey={props.block.id} streaming={props.block.streaming} deferUntilReady />
     </Prose>
   )

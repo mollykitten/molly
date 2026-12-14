@@ -53,6 +53,8 @@ export function createPlace(scroller: HTMLElement, column: Element) {
   }
 
   return {
+    /** Where an element of the conversation sits in the scrolled content, as laid out. */
+    top,
     /** Looks again, moving the view by what the remembered line moved when `move` is set. */
     hold(move: boolean) {
       // Off screen nothing has a place; what was remembered is still right when the view comes back.

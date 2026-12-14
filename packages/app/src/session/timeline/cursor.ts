@@ -36,6 +36,10 @@ export function createTimelineCursor(input: {
   seekHistory: () => void
   /** The route opens the session on a tool call instead of its end. */
   revealing: () => boolean
+  /** molly: whether a target is in the transcript. When it says nothing, a target is one of `visibleUserMessages`. */
+  loaded?: (id: string) => boolean | undefined
+  /** molly: a view with no virtualizer brings a message in itself and says whether it is there; nothing for one that has one. */
+  bring?: (id: string) => boolean | undefined
 }) {
   const location = useLocation()
   const navigate = useNavigate()
@@ -111,6 +115,10 @@ export function createTimelineCursor(input: {
     effect: { attempt: number; messageID: string; behavior: ScrollBehavior },
     glide: boolean,
   ): TimelineCursorEvent {
+    const brought = input.bring?.(effect.messageID)
+
+    if (brought !== undefined) return { type: brought ? "seek.landed" : "seek.missing", attempt: effect.attempt }
+
     const mounted = glide ? document.getElementById(input.anchor(effect.messageID)) : null
 
     if (!mounted) input.revealMessage(effect.messageID)
@@ -160,7 +168,7 @@ export function createTimelineCursor(input: {
     dispatch({
       type: "target.synced",
       messageID: id,
-      loaded: input.visibleUserMessages().some((message) => message.id === id),
+      loaded: input.loaded?.(id) ?? input.visibleUserMessages().some((message) => message.id === id),
       viewReady: input.viewReady(),
       syncing: input.syncing(),
       revertMessageID: input.revertMessageID(),
@@ -195,6 +203,9 @@ export function createTimelineCursor(input: {
     state: cursorState,
     dispatch,
     clear,
+    /** molly: applies the route's hash again, for a link followed a second time. */
+    revisit: () =>
+      dispatch({ type: "hash.changed", hash: location.hash.slice(1), viewReady: untrack(input.viewReady) }),
     jump: (messageID: string, behavior: ScrollBehavior) =>
       dispatch({
         type: "message.jump",
