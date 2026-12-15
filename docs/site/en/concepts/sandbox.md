@@ -10,7 +10,7 @@ Every shell command an agent runs goes through a sandbox. The sandbox limits whe
 - **Writing.** A command can write only inside the session's worktree, the temp folder, cache folders (such as `~/.bun`, `~/go`, `~/.gradle`, `~/.pub-cache` and Xcode's DerivedData), extra folders of the project, and the git folders a linked worktree needs. Even inside those folders, `.git`, git hooks and config, `.opencode/` and `opencode.json` are not writable.
 - **Reading.** Some places are never readable (see below).
 - **Network.** On by default. You can turn it off for agents, and then local servers are blocked as well. Outgoing connections to Molly's own server port are always closed, so an agent cannot call the server's API.
-- **Keychain.** Commands cannot read the system keychain or connect to Docker and SSH agent sockets.
+- **Keychain.** Commands cannot read the system keychain or connect to Docker and SSH agent sockets. With **Keychain access** turned on in Settings, they can use it, and `security find-identity`, `find-certificate` and `find-key` pass whatever the sandbox setting of the agent. Reading passwords, dumping, exporting or changing the keychain then asks (in Bypass it is allowed).
 - **Environment.** Variables that look like secrets, such as `*_API_KEY`, `*_TOKEN`, `*_SECRET` and `*_PASSWORD`, are removed from the command's environment. A tool that needs such a token does not get it unless you let the command leave the sandbox.
 
 ## Protected paths
