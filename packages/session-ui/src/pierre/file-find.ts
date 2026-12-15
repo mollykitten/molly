@@ -27,6 +27,17 @@ let registry = createFindHostRegistryState<FindHost>()
 
 let installed = false
 
+/**
+ * Whether a find key that went to `target` is the session's own find (Quiet's bar over the conversation) and not a file's: the
+ * focus is somewhere in the window (not on the page itself) outside the side panel and the bottom pane. Those two hold the files,
+ * the browser and the terminals, each with its find; the conversation, its composer, the sidebar and the top bar are the session's.
+ */
+export function sessionOwnsFind(target: EventTarget | null) {
+  if (!(target instanceof Element) || target === document.body || target === document.documentElement) return false
+
+  return !target.closest("[data-slot='session-side-region'], [data-slot='session-bottom-pane']")
+}
+
 function dispatchRegistry(event: FindHostRegistryEvent<FindHost>) {
   const next = transitionFindHostRegistry(registry, event)
   registry = next.state
@@ -71,6 +82,10 @@ function installShortcuts() {
       if (event.defaultPrevented) return
 
       if (isEditable(event.target)) return
+
+      // Focus in the window but outside the side and bottom panels (the conversation, the sidebar, the top bar): the key is the
+      // session's find, not a file's.
+      if (sessionOwnsFind(event.target)) return
 
       const mod = event.metaKey || event.ctrlKey
 

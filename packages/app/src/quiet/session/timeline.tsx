@@ -1,5 +1,6 @@
 import { Predicate } from "effect"
 import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js"
+import { Key } from "@solid-primitives/keyed"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon, WarningIcon } from "@molly/quiet-kit/icons"
 import {
@@ -56,6 +57,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { showToast } from "@/shell/notifications/toast"
 import { turnLive, turnText } from "./copy"
+import { createBlockKeys, createTurnKeys } from "./keys"
 import { QuietMarkdown } from "./markdown"
 import { codeSpans } from "./spans"
 import { QuietPlan } from "./plan"
@@ -95,22 +97,31 @@ function runsOf(blocks: readonly QuietBlock[]): Run[] {
 }
 
 /**
- * The conversation: user bubbles and the assistant's blocks, in the mockups' column. `Index`, not `For`: the turns are
- * rebuilt on every streamed delta, and `For` keys by object, so it would mount every reply's Markdown again per token.
+ * The conversation: user bubbles and the assistant's blocks, in the mockups' column. Keyed by what stays the same
+ * (`keys.ts`): the turns are rebuilt on every streamed delta, and `For` keys by object, so it would mount every reply's
+ * Markdown again per token; `Index` keys by position, so an older page would rewrite every node under the reader.
  * Every message copies whole (its button, or ⌘C on the focused message); the last reply keeps its button in sight.
  */
 export function QuietTimeline(props: { turns: readonly QuietTurn[] }) {
+  const keysOf = createTurnKeys()
+
+  const rows = createMemo(() => {
+    const keys = keysOf(props.turns)
+
+    return props.turns.map((turn, index) => ({ key: keys[index], turn }))
+  })
+
   return (
-    <Index each={props.turns}>
-      {(turn, index) => (
+    <Key each={rows()} by={(row) => row.key}>
+      {(row, index) => (
         <Switch>
-          <Match when={narrow(turn(), "user")}>{(user) => <UserTurn turn={user()} />}</Match>
-          <Match when={narrow(turn(), "assistant")}>
-            {(assistant) => <AssistantTurn turn={assistant()} last={index === props.turns.length - 1} />}
+          <Match when={narrow(row().turn, "user")}>{(user) => <UserTurn turn={user()} />}</Match>
+          <Match when={narrow(row().turn, "assistant")}>
+            {(assistant) => <AssistantTurn turn={assistant()} last={index() === props.turns.length - 1} />}
           </Match>
         </Switch>
       )}
-    </Index>
+    </Key>
   )
 }
 
@@ -151,6 +162,7 @@ function UserTurn(props: { turn: Extract<QuietTurn, { type: "user" }> }) {
   return (
     <Bubble
       quiet="userBubble"
+      turnId={props.turn.id}
       label={language.t("quiet.message.yours")}
       via={props.turn.via}
       viaQuiet="userBubbleVia"
@@ -318,9 +330,19 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
   const copyable = () => !turnLive(props.turn) && text() !== ""
   const stats = createMemo(() => (props.turn.stats ? turnStats(props.turn.stats, language) : undefined))
 
+  const keysOf = createBlockKeys()
+
+  const runs = createMemo(() => {
+    const list = runsOf(props.turn.blocks)
+    const keys = keysOf(list.map((run) => (run.type === "block" ? run.block : run.rows[0])))
+
+    return list.map((run, index) => ({ key: keys[index], run }))
+  })
+
   return (
     <Reply
       quiet="assistant"
+      turnId={props.turn.id}
       actionsQuiet="replyActions"
       statsQuiet="replyStats"
       pinned={props.last}
@@ -330,11 +352,11 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
       actions={copyable() ? <MessageCopy copy={copy} quiet="replyCopy" /> : undefined}
       stats={stats()}
     >
-      <Index each={runsOf(props.turn.blocks)}>
-        {(run) => (
+      <Key each={runs()} by={(item) => item.key}>
+        {(item) => (
           <Switch>
-            <Match when={narrow(run(), "block")}>{(one) => <QuietBlockView block={one().block} />}</Match>
-            <Match when={narrow(run(), "rows")}>
+            <Match when={narrow(item().run, "block")}>{(one) => <QuietBlockView block={one().block} />}</Match>
+            <Match when={narrow(item().run, "rows")}>
               {(many) => (
                 <ToolRows>
                   <Index each={many().rows}>{(row) => <QuietBlockView block={row()} />}</Index>
@@ -343,7 +365,7 @@ function AssistantTurn(props: { turn: Extract<QuietTurn, { type: "assistant" }>;
             </Match>
           </Switch>
         )}
-      </Index>
+      </Key>
     </Reply>
   )
 }
@@ -537,7 +559,7 @@ function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }
       live={props.block.live ? <Live live={props.block.live} /> : undefined}
       fresh={props.block.live !== undefined}
     >
-      <Index each={props.block.steps}>
+      <Key each={props.block.steps} by={(step) => step.id}>
         {(step) => (
           <StepRow
             quiet="toolRow"
@@ -557,7 +579,7 @@ function ActionsGroup(props: { block: Extract<QuietBlock, { type: "actions" }> }
             <Show when={step().tail}>{(tail) => <Tail tail={tail()} place="list" />}</Show>
           </StepRow>
         )}
-      </Index>
+      </Key>
     </Steps>
   )
 }

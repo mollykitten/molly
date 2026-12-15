@@ -1,0 +1,50 @@
+/* The find bar over the conversation (`FindBar`): a card at the top end of the page, over the text. It takes its place out of
+ * the flow, so it moves nothing, and it comes in without a motion: a key that is pressed often does not play one. */
+
+.q-root .qk-find {
+  position: absolute;
+  z-index: var(--qk-z-find);
+  top: var(--qk-s-2);
+  inset-inline-end: var(--qk-s-4);
+  box-sizing: border-box;
+  width: var(--qk-measure-find);
+  max-width: calc(100% - 2 * var(--qk-s-4));
+  padding: var(--qk-s-1);
+  border: var(--qk-border);
+  border-radius: var(--qk-radius-xl);
+  background: var(--panel);
+  box-shadow: var(--qk-shadow-pop);
+  -webkit-app-region: no-drag;
+}
+
+.q-root .qk-find-row {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-1);
+}
+
+.q-root .qk-find .qk-find-input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.q-root .qk-find-count {
+  flex: none;
+  padding-inline: var(--qk-s-1);
+  color: var(--text-2);
+  font-size: var(--qk-text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.q-root .qk-find-count[data-unsure] {
+  color: var(--muted);
+}
+
+.q-root .qk-find-note {
+  display: flex;
+  align-items: center;
+  gap: var(--qk-s-2);
+  padding: var(--qk-s-1) var(--qk-s-2) var(--qk-s-1);
+}

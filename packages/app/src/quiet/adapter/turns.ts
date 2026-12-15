@@ -851,15 +851,17 @@ function assistantBlocks(
       if (tools.length === 0) continue
 
       const id = tools[0].id
+      // An older page can add calls before the first, so the group is open while any of its calls is the one that was opened.
+      const opened = tools.find((tool) => input.expanded.has(tool.id))?.id
       const steps = tools.flatMap((tool) => stepsOf(tool, input, !writing))
 
       const group: Extract<QuietBlock, { type: "actions" }> = {
         type: "actions",
         id,
         summary: summaryOf(steps, input, undefined),
-        open: input.expanded.has(id),
+        open: opened !== undefined,
         steps,
-        onToggle: () => input.onToggle(id),
+        onToggle: () => input.onToggle(opened ?? id),
       }
 
       groups.push(group)
