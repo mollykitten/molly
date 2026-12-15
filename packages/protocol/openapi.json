@@ -20287,6 +20287,9 @@
               "compaction_jobs": {
                 "type": "boolean"
               },
+              "idle_compaction": {
+                "type": "boolean"
+              },
               "sqlite_fts": {
                 "type": "boolean"
               },

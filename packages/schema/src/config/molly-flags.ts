@@ -22,6 +22,8 @@ export const releaseDefaults = {
     "agent() and llm() inside Code Mode scripts, so one script can fan work out to subagents and verify the results. Needs full_codemode.",
   compaction_jobs:
     "Keeps the list of subagents and running background jobs in compaction checkpoints, so long sessions do not lose track of them.",
+  idle_compaction:
+    "Compacts a large context while its session sits idle, so the next turn starts short without waiting for a summary.",
   artifacts: "Artifacts: pages and files the agent produces for the user, kept next to the session.",
 } as const satisfies Partial<Record<Key, string>>
 

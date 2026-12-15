@@ -713,6 +713,11 @@ test("unresponsive managed port occupancy reports a bounded conflict", async () 
       `#!/bin/sh\nprintf %s "$XDG_STATE_HOME" > "${path.join(root, "inherited-state")}"\nexec "${lsof}" "$@"\n`,
     )
     await fs.chmod(path.join(root, "bin", "lsof"), 0o755)
+    // The first run of a freshly written script can stall for seconds on a busy Mac, longer than the one second the
+    // lookup gives lsof, and the error then names "another process". Pay that cost here, then start clean.
+    const warmup = Bun.spawn([path.join(root, "bin", "lsof"), "-v"], { stdout: "ignore", stderr: "ignore" })
+    await Promise.race([warmup.exited, Bun.sleep(15_000)])
+    await fs.rm(path.join(root, "inherited-state"), { force: true })
   }
   const contender = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
     env: { ...serviceEnv(root), PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}` },
