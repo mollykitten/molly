@@ -44,6 +44,10 @@ The manifest's `version` is the `OPENCODE_VERSION` the archives were built with:
 
 **Versions.** A service registers its version with its settings (`0.5.0+brand-molly.disable-free-models-1`). A packaged app accepts only that exact string; another version, or other settings, asks before the service is replaced. An app running its CLI from source takes any version with the right settings.
 
+## Commands without a sandbox
+
+Molly's sandbox works only on macOS. On a Linux server agent commands and formatters are refused until the person allows them for that server: the app asks in a new session, and the answer can be changed in Settings → Servers. It is stored on the server itself, as `runWithoutBackend` in `~/.molly/sandbox/config.json`, so each server and each account on it has its own. Plan mode refuses commands either way. Once allowed, Manual asks before every command that does more than read (`ls`, `git status` and the like go through; the card says there is no sandbox, and "Always for …" remembers the pattern it names), while Accept edits, Auto and Bypass let most commands run without a question: the default rules let shell commands through and only what the classifier flags raises a card. On macOS the sandbox bounds those commands; here nothing does. What the consent does and does not cover is in [sandbox.md](sandbox.md) and [security-boundary.md](security-boundary.md).
+
 ## Testing with a local archive
 
 An unpackaged app reads the manifest and the archives from `OPENCODE_DESKTOP_REMOTE_CLI_DIR` and uploads them over SSH. A packaged app ignores it.

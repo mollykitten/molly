@@ -8,6 +8,10 @@ const Request = Schema.fromJsonString(
   Schema.Struct({ token: Schema.String, text: Schema.String, confirm: Schema.Boolean }),
 )
 
+// molly: OpenSSH marks only agent confirmations for an askpass helper. Its host key question comes as plain text that
+// expects "yes", which a password field would hide.
+const asksHostKey = (text: string) => /\(yes\/no(?:\/\[fingerprint\])?\)\?\s*$/.test(text)
+
 export const createAskpass = Effect.fn("Ssh.askpass")(function* (input: {
   binary: string
   prompt: (prompt: { id: string; text: string; confirm: boolean }) => Effect.Effect<void>
@@ -59,7 +63,7 @@ export const createAskpass = Effect.fn("Ssh.askpass")(function* (input: {
                 Effect.sync(() => pending.set(id, response)),
                 () => Effect.sync(() => pending.delete(id)).pipe(Effect.andThen(input.clear(id))),
               )
-              yield* input.prompt({ id, text: message.text, confirm: message.confirm })
+              yield* input.prompt({ id, text: message.text, confirm: message.confirm || asksHostKey(message.text) })
               const value = yield* Deferred.await(response)
               const writer = yield* socket.writer
               yield* writer.write(JSON.stringify({ value }))

@@ -53,6 +53,8 @@ export interface Evaluation {
   readonly metadata?: Readonly<Record<string, unknown>>
   /** The live rules that name a resource: what the user wrote for a path or a glob. */
   readonly scoped?: ReadonlyArray<{ readonly effect: string; readonly resource: string }>
+  /** The person's saved "always allow" answers cover every resource of the request (the core sets it whatever the rules say). */
+  readonly approved?: boolean
   effect: "allow" | "ask" | "deny"
   message?: string
 }
@@ -174,6 +176,13 @@ function onePathRead(event: Evaluation, dirs: readonly string[]): string | undef
   const target = canonical(read)
   return target === dir || canonical(path.dirname(read)) === dir ? read : undefined
 }
+
+/**
+ * The question Manual asks on a machine with no sandbox, before every command that does more than read. Roles with nobody
+ * to answer (`on`) keep it a question too, unlike any other rule: the app shows the cards of their sub-sessions, and a role
+ * that was refused outright could not run one command in Manual.
+ */
+const NO_SANDBOX_RULE = "no-sandbox"
 
 /** Roles that only read: a session's mode never answers a question for them (their rules say no writes, and no mode widens that). */
 export const READ_ONLY_AGENTS: ReadonlySet<string> = new Set(["scout", "researcher", "code-reviewer", "advisor", "explore"])
@@ -1176,6 +1185,13 @@ export function createEngine(deps: Deps) {
         }
       }
 
+      if (verdict === undefined && (await asksWithoutSandbox(event, raw, config, resolved)))
+        verdict = {
+          effect: "ask",
+          rule: NO_SANDBOX_RULE,
+          reason: "There is no sandbox on this machine, so Manual asks before every command that does more than read.",
+        }
+
       // What is left after the upstream rules and the classifier: the stricter of the two. A deny stays a deny in every
       // permission mode; only a question can be answered by the mode.
       let left: "allow" | "ask" | "deny" = event.effect
@@ -1198,10 +1214,11 @@ export function createEngine(deps: Deps) {
 
       // `on` is the no-human mode: there is nobody to answer an ask, so say no and explain, instead of leaving it to
       // the upstream "nobody is present" message that carries no reason.
-      const effect = verdict.effect === "ask" && resolved.mode === "on" ? "deny" : verdict.effect
+      const effect = verdict.effect === "ask" && resolved.mode === "on" && verdict.rule !== NO_SANDBOX_RULE ? "deny" : verdict.effect
       if (effectRank[effect] <= effectRank[event.effect]) return
       event.effect = effect
-      event.message = `[molly-sandbox] ${verdict.reason}`
+      // The prefix marks what a rule flagged: the app shows such a card as risky, with no "always". Manual's own question is a plain one.
+      event.message = verdict.rule === NO_SANDBOX_RULE ? verdict.reason : `[molly-sandbox] ${verdict.reason}`
 
       const key = `${event.source?.id ?? event.sessionID}\0${event.action}\0${raw}\0${effect}`
       if (logged.has(key)) return
@@ -1269,6 +1286,19 @@ export function createEngine(deps: Deps) {
     if ((await modeOf(event.sessionID, config)) !== "plan") return undefined
     if (event.action === "shell" && isReadOnlyShell(raw)) return undefined
     return "Plan mode is read only: nothing may be changed or run that changes anything. Explore with reading commands, then call submit_plan with the plan; the user approves it, and only then can you make changes."
+  }
+
+  /**
+   * With no sandbox nothing limits a command the upstream rules let through (`shell *` is allowed), so Manual asks for each one
+   * that does more than read. A command the person already answered "always" for (`approved`) goes through; this is not true of the
+   * classifier's questions, which stay questions on purpose. Without the consent (`runWithoutBackend`) the command is refused anyway,
+   * and a card for it would promise what will not happen. This is part of the sandbox, so it holds with the classifier switched off.
+   */
+  async function asksWithoutSandbox(event: Evaluation, raw: string, config: Config, resolved: Resolved): Promise<boolean> {
+    if (event.action !== "shell" || event.effect !== "allow" || event.approved === true || hasBackend(platform)) return false
+    if (!config.runWithoutBackend && resolved.mode !== "off") return false
+    if (isReadOnlyShell(raw)) return false
+    return (await modeOf(event.sessionID, config)) === "manual"
   }
 
   interface Settle {

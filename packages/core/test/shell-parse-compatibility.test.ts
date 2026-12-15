@@ -134,7 +134,13 @@ const compatibilityCases: Array<[string, string, Record<string, string>, ShellPa
       { CDPATH: "/outside" },
       { commands: [{ resource: "pwd", save: "pwd *" }], directories: ["child"] },
     ],
-    ["bash", "cd /workspace > output", {}, { commands: [], directories: ["/workspace"] }],
+    // molly: upstream expects no command here, but this line empties `output`, and then no permission check sees it.
+    [
+      "bash",
+      "cd /workspace > output",
+      {},
+      { commands: [{ resource: "cd /workspace > output", save: "cd *" }], directories: ["/workspace"] },
+    ],
     [
       "bash",
       "export X=value; unset X; git status",

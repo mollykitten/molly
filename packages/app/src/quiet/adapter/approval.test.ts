@@ -13,6 +13,7 @@ const request = (patch: Partial<PermissionRequest> = {}) =>
     action: "bash",
     resources: ["flutter test test/vpn/"],
     metadata: { input: { command: "flutter test test/vpn/" } },
+    save: ["flutter test *"],
     ...patch,
   }) as PermissionRequest
 
@@ -24,7 +25,7 @@ describe("quietApproval", () => {
     expect(model.title).toBe("ui.approval.kind.command")
     expect(model.command).toBe("flutter test test/vpn/")
     expect(model.primary.label).toBe("ui.permission.allowOnce")
-    expect(model.secondary?.label).toBe("ui.approval.action.always:flutter test test/vpn/")
+    expect(model.secondary?.label).toBe("ui.approval.action.always:flutter test *")
     expect(model.deny?.label).toBe("ui.permission.deny")
 
     model.primary.onSelect?.()
@@ -163,12 +164,20 @@ describe("permissionSubject", () => {
 describe("the Always label", () => {
   test("shows the start of a long scope, on its first line", () => {
     const model = quietApproval({
-      request: request({ resources: [`${"x".repeat(80)}\nsecond line`] }),
+      request: request({ save: [`${"x".repeat(80)}\nsecond line`] }),
       t,
       decide() {},
     })
 
     expect(model.secondary?.label).toBe(`ui.approval.action.always:${"x".repeat(39)}…`)
+  })
+
+  test("names every pattern the answer saves, and is not offered when there is none", () => {
+    const label = (save?: string[]) => quietApproval({ request: request({ save }), t, decide() {} }).secondary?.label
+
+    expect(label(["rm *", "touch *"])).toBe("ui.approval.action.always:rm *, touch *")
+    expect(label([])).toBeUndefined()
+    expect(label(undefined)).toBeUndefined()
   })
 
   test("a spend cap stops by default; raising it is the outlined answer and a Stop is a plain rejection", () => {

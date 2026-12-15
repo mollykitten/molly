@@ -107,7 +107,7 @@ Settings → Safety → Default mode (`permissions.defaultMode` in the user's fi
 
 | mode | what it answers | what it leaves |
 |---|---|---|
-| **Manual** (default) | nothing: every question goes to the user, as before | all of it |
+| **Manual** (default) | nothing: every question goes to the user, as before. Where there is no sandbox (Linux, Windows) it also asks before every shell command that does more than read (`no-sandbox`, see "Systems without a sandbox") | all of it |
 | **Accept edits** | an `edit`, `write` or `patch` whose paths are plain files inside the session's folders (worktree and extra folders of its project), and shell lines made only of `mkdir`, `touch`, `mv`, `cp` and `rm` (neither recursive: `cp -r` follows links inside the folder) of plain paths there | everything else, including a path the user wrote an `ask` rule for, anything a classifier rule flagged, symlinks leading out, the inside of `.git`, `.husky`, `.githooks`, `.envrc`, `.vscode` task files, `.opencode`, `opencode.json(c)`, another machine's paths (`host:/…`, or after a `cd` there), globs, variables, braces, `~user`, backslashes, redirects, wrappers, `./rm`-style programs: a word that is not plain path characters is not a simple command |
 | **Plan** | nothing: it only reads. Edits, any command that is not a known reading one, escapes and browser/machine actions are refused; the agent explores, then calls `submit_plan` and the user approves it | a question the rules left open stays a question |
 | **Auto** | a reviewer model decides allow, deny or ask (below); a search of a folder that holds credential locations is refused with the way out | what it is unsure about, a write to harness configuration, dotfiles, hooks or what starts a process outside the profile, a sandbox escape, a fetch that sends data (`POST` …: the tool names the method, not the body), an action too long to read in full, and what happens after N declines in a turn. The full list is under "What Auto asks the person" |
@@ -293,11 +293,26 @@ nothing, and neither does a server too old to know the question.
 The answer is `runWithoutBackend: true` in the `$MOLLY_HOME/sandbox/config.json` **of that server** (default `false`, only
 the literal `true` counts, a project config has no say). It is separate from `mode: "off"`: it changes what happens only
 where there is no backend, so it has no effect on macOS, and a backend added later applies without anyone touching the file.
-Agent modes, permission modes and the classifier stay as they are. Plan still refuses every command: the session's
+Agent modes, permission modes and the classifier stay as they are, except that Manual asks (below). Plan still refuses every command: the session's
 mode, a parent's, or the default. One gap: a command typed with `!` into a plain subagent session (one with no
 worktree of its own) does not see its parent's Plan, only its own mode and the default. The command's
 environment is scrubbed by `scrubEnv`, as is the environment of a formatter, which starts under the same consent. Each
 command is logged in `decisions.jsonl` (`kind: "sandbox"`, `effect: "unsandboxed"`).
+
+**Manual asks (`no-sandbox`).** With nothing to bound a command, the default `shell *: allow` would let every one through unseen, so
+in Manual a shell command that does more than read (`isReadOnlyShell`, the check Plan uses: `ls`, `git status`, `cat a | grep b`)
+raises a card whose rule is `no-sandbox`. It applies to the session's own commands and to a role's (the card shows in the
+parent session and names the role; this is the one rule an `on` agent is asked about rather than refused, since otherwise no role could run a command in
+Manual). It holds with the classifier switched off, because it belongs to the sandbox, and with `mode: "off"`, where commands run
+without the consent. With neither there is no card: the command is refused where it runs, and a card would promise what will not happen.
+The card is a plain "Run a command" one: its message has no `[molly-sandbox]` prefix, which marks what a rule flagged and shows as
+risky with no "Always". "Always for …" works for this card: what the person saved is not asked again (the core tells the plugin through `approved` on the
+`permission.evaluate` hook). It saves a pattern, as everywhere (`touch *`, not one file), and any saved pattern that covers the command
+counts. The classifier's own questions (`git push`, `sudo`, …) are never lifted by a saved answer. An automation's run in Manual waits on
+the same card; a shell automation made by the agent asks once, when it is made, and one made over the HTTP API, where nobody can
+answer, is refused. Accept edits, Auto and Bypass ask nothing
+more: most commands run without a question there, and the classifier's `deny` rules and the reviewer are all that stands in front of them.
+Nothing changes on macOS.
 
 **What a yes means.** A command runs with the full rights of the server's user account. It can read anything that account
 can, including `~/.ssh` and the running Molly server's registration file with its password, so it can also call the server's
@@ -403,6 +418,7 @@ from four entry points).
 | `git-force-push` | ask | any other `--force`, `-f`, `--force-with-lease`, `+ref`, `--delete` |
 | `credential-file` | deny | any command, `read`, `edit` or `external_directory` (what `grep`, `glob` and `list` use to reach other directories) touching `denyRead` paths, `id_rsa`-style keys, `.netrc`, `.pgpass`, and `*.pem`, `*.p12`, `*.pfx`, `*.keystore` anywhere except the session's own folders (see `key-material`); names match in any case. File-tool paths are literal names: a `$` or backtick in them is not skipped |
 | `key-material` | ask | `*.pem`, `*.p12`, `*.pfx`, `*.keystore` (any case) inside the session's own folders (the worktree, the project folder, its extra folders): read or written by a command or a file tool. The boundary: every place the path can land (itself, its real path, where each link of its chain leads, and the path as typed with a `..` applied after a link, as the kernel does) must be inside those folders, and none may be a credential location; otherwise it is `credential-file`, a deny. A session folder that is the home directory, a parent of it or `/` (also as an extra folder) is no folder of its own: key files there stay a deny. It is the weakest question: any other question about the same command (code that loads later, a dotfile, `sudo`, a force-push) is the verdict instead, so a mode that answers the key file does not answer that one. Manual and Accept edits show the card, Auto leaves it to the reviewer, Bypass allows it, an agent with nobody to ask is refused with the reason. The rule belongs to the sandbox, not to the optional classifier: with the classifier switched off the file tools still ask (a shell command is not classified at all then, as before) |
+| `no-sandbox` | ask | Manual only, on a machine with no sandbox backend where commands may run (the consent, or `mode: "off"`): any shell command that is not a known reading one (`isReadOnlyShell`), unless the person already answered "Always" for a pattern that covers it. A role with nobody to ask is asked too, instead of refused (the card shows in the parent session and names the role). Holds with the classifier switched off. Never on macOS, and never in Accept edits, Auto, Bypass or Plan |
 | `keychain-access`, `credential-access` | deny | `security find-/dump-…`, `gh auth token` |
 | `protected-config` | deny | writing `$MOLLY_HOME/sandbox`, git hooks/config (shell, `edit`) |
 | `project-config` | ask (`deny` from a shell, where the sandbox blocks it anyway) | `edit` of `.opencode/**`, `opencode.json(c)`: plugins and agents there run outside the sandbox. Recognised by name too, because a relative `edit` path resolves from a working directory the permission request doesn't carry |

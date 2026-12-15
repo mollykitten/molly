@@ -24,6 +24,11 @@ export interface PermissionEvaluation {
    * for a path or a glob, as against the default posture of the agent.
    */
   readonly scoped?: ReadonlyArray<Permission.Rule>
+  /**
+   * The person's saved "always allow" answers for this project cover every resource of the request. Set whatever the
+   * rules say: a hook that turned an `allow` into an `ask` reads it to let what the person already approved through.
+   */
+  readonly approved?: boolean
   effect: Permission.Effect
   message?: string
 }

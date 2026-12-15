@@ -269,6 +269,17 @@ describe("ShellParse", () => {
     }
   })
 
+  test("a directory command that writes a file is a resource, one that only moves is not", async () => {
+    const resources = async (command: string) =>
+      (await Effect.runPromise(ShellParse.scan(command, "/bin/bash", "/workspace"))).commands.map((item) => item.resource)
+
+    for (const command of ["cd . > f", "cd . >| f", "pushd . >> f", "cd . &> f", "cd . 2> f"])
+      expect(await resources(command)).toEqual([command])
+    expect(await resources("cd . > f && ls")).toEqual(["cd . > f", "ls"])
+    for (const command of ["cd src", "cd . 2>/dev/null", "cd . > /dev/null 2>&1", "pushd src >&2"])
+      expect(await resources(command)).toEqual([])
+  })
+
   test("retains commandless redirects, redirected declarations, and PowerShell method calls as permission resources", async () => {
     const redirects = await Effect.runPromise(
       ShellParse.scan(">> ~/.zshrc <<< 'x'; export -p > ~/.bashrc", "/bin/zsh", "/workspace"),

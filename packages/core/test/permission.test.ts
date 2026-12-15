@@ -683,6 +683,47 @@ describe("Permission", () => {
     }),
   )
 
+  it.effect("tells an evaluate hook which requests the person's saved answers already cover", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "shell", resource: "*", effect: "allow" }])
+      const hooks = yield* PluginHooks.Service
+      const service = yield* Permission.Service
+      const seen: Array<boolean | undefined> = []
+      // A hook that asks for everything the person has not approved: `allow` becomes `ask` unless `approved`.
+      yield* hooks.register("permission", "evaluate", (event) =>
+        Effect.sync(() => {
+          seen.push(event.approved)
+          if (event.effect === "allow" && event.approved !== true) event.effect = "ask"
+        }),
+      )
+      const shell = (id: string, resources: string[], save?: string[]) =>
+        assertion({ id: Permission.ID.create(id), action: "shell", resources, save })
+      const first = yield* waitForRequest(shell("per_first", ["touch x"], ["touch x"]))
+      yield* first.service.reply({ requestID: first.request.id, reply: "always" })
+      yield* Fiber.join(first.fiber)
+      // The same request passes without a question; another one is still asked.
+      expect(yield* service.ask(shell("per_again", ["touch x"]))).toEqual({ id: Permission.ID.create("per_again"), effect: "allow" })
+      expect(yield* service.ask(shell("per_other", ["touch y"]))).toEqual({ id: Permission.ID.create("per_other"), effect: "ask" })
+      expect(seen).toEqual([false, true, false])
+    }),
+  )
+
+  it.effect("approved is false for a request with a resource the saved answers do not cover", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "shell", resource: "*", effect: "allow" }])
+      const saved = yield* PermissionSaved.Service
+      yield* saved.add({ projectID: Project.ID.global, action: "shell", resources: ["touch x"] })
+      const hooks = yield* PluginHooks.Service
+      const service = yield* Permission.Service
+      const seen: Array<boolean | undefined> = []
+      yield* hooks.register("permission", "evaluate", (event) => Effect.sync(() => void seen.push(event.approved)))
+      yield* service.ask(assertion({ action: "shell", resources: ["touch x"] }))
+      yield* service.ask(assertion({ action: "shell", resources: ["touch x", "touch y"] }))
+      yield* service.ask(assertion({ action: "shell", resources: [] }))
+      expect(seen).toEqual([true, false, false])
+    }),
+  )
+
   it.effect("shows a call nested two deep on the outermost call's row", () =>
     Effect.gen(function* () {
       yield* setup()

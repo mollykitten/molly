@@ -869,6 +869,109 @@ describe("shellCreate", () => {
     expect(inv.command).toBe("make")
   })
 
+  describe("no sandbox: Manual asks before every command that does more than read", () => {
+    const shell = async (t: ReturnType<typeof setup>, command: string, over: Partial<Evaluation> = {}, mode?: "manual" | "acceptEdits" | "auto" | "bypass" | "plan") => {
+      if (mode) writeSessionMode({ sessionID: "ses_1", mode, env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      const id = `c-${Math.random().toString(36).slice(2)}`
+      t.engine.toolBefore(call(id, command, { agent: over.agent ?? "build" }))
+      const event = evaluation({ action: "shell", resources: [command], source: { type: "tool", id, messageID: "m" }, ...over })
+      await t.engine.evaluate(event)
+      return event
+    }
+    const noSandboxRules = (t: ReturnType<typeof setup>) => t.decisions().filter((entry) => entry.rule === "no-sandbox")
+
+    test.each(["touch x", "rm x", "bun test", "curl http://localhost", "ls > out"])("%s asks and the log names the rule", async (command) => {
+      const t = linux({ runWithoutBackend: true })
+      const event = await shell(t, command)
+      expect(event.effect).toBe("ask")
+      expect(event.message).toStartWith("There is no sandbox")
+      expect(noSandboxRules(t)).toMatchObject([{ kind: "permission", effect: "ask", rule: "no-sandbox", action: "shell" }])
+    })
+
+    test.each(["ls", "git status", "cat a | grep b"])("%s only reads and goes through", async (command) => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, command)).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    // Inside a Code Mode program the call is not the plugin's to know: what it judges is the parts the core's scanner found.
+    test("a command with no call of its own is judged by its parts, redirects included", async () => {
+      const t = linux({ runWithoutBackend: true })
+      const parts = async (...resources: string[]) => {
+        const event = evaluation({ action: "shell", resources })
+        await t.engine.evaluate(event)
+        return event.effect
+      }
+      expect(await parts("ls", "git status")).toBe("allow")
+      expect(await parts("ls", "> out")).toBe("ask")
+      expect(await parts("ls", "cd . > out")).toBe("ask")
+      expect(await parts("ls", "touch x")).toBe("ask")
+    })
+
+    test("a sub-session follows its parent: Manual there asks here", async () => {
+      const t = linux({ runWithoutBackend: true, permissions: { defaultMode: "bypass" } })
+      await shell(t, "ls", {}, "manual")
+      writeSessionFamily({ sessionID: "ses_child", parent: "ses_1", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      expect((await shell(t, "touch x", { sessionID: "ses_child" })).effect).toBe("ask")
+    })
+
+    test("a command the person answered always for goes through, but a classifier question about it stays a question", async () => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, "touch x", { approved: true })).effect).toBe("allow")
+      expect((await shell(t, "sudo true", { approved: true })).effect).toBe("ask")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("a role with nobody to ask still gets the question, and a classifier question for it is still a refusal", async () => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, "touch x", { agent: "implementer" })).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ effect: "ask" }])
+      expect((await shell(t, "sudo true", { agent: "implementer" })).effect).toBe("deny")
+    })
+
+    test.each(["acceptEdits", "auto", "bypass"] as const)("%s, in the session and in a sub-session, is left as it was", async (mode) => {
+      const t = linux({ runWithoutBackend: true })
+      const own = await shell(t, "touch x", {}, mode)
+      writeSessionFamily({ sessionID: "ses_child", parent: "ses_1", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      const child = await shell(t, "touch x", { sessionID: "ses_child" })
+      // What these modes decided before is what they decide now: nothing of this rule is in the way.
+      expect(noSandboxRules(t)).toEqual([])
+      expect(own.message ?? "").not.toContain("no sandbox")
+      expect(child.message ?? "").not.toContain("no sandbox")
+    })
+
+    test("Plan keeps refusing a change, and the refusal is Plan's", async () => {
+      const t = linux({ runWithoutBackend: true })
+      const event = await shell(t, "touch x", {}, "plan")
+      expect(event.effect).toBe("deny")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("without the consent there is no card: the command is refused where it runs", async () => {
+      const t = linux({})
+      expect((await shell(t, "touch x")).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("with the sandbox mode off the commands run, so Manual asks", async () => {
+      const t = linux({ mode: "off" })
+      expect((await shell(t, "touch x")).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ rule: "no-sandbox" }])
+    })
+
+    test("with the classifier off Manual still asks", async () => {
+      const t = linux({ runWithoutBackend: true, classifier: { enabled: false } })
+      expect((await shell(t, "touch x")).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ rule: "no-sandbox" }])
+    })
+
+    test("on macOS nothing changes", async () => {
+      const t = setup({ runWithoutBackend: true })
+      expect((await shell(t, "touch x")).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+  })
+
   test("a worktree that is the home directory (or contains it) is refused", () => {
     const { engine, home } = setup()
     const inv = invocation("ls", home)

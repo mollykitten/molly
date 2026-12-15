@@ -924,7 +924,7 @@ export const dict = {
   "quiet.servers.unavailable.failed": "Could not connect to {{name}}",
   "quiet.servers.unavailable.incompatible": "{{name}} runs an incompatible version",
   "quiet.consent.title": "Allow commands on {{name}} without a sandbox?",
-  "quiet.consent.body": "There is no sandbox for this system yet, so commands are blocked. If you allow them, they run with the full rights of that user account. Molly’s permission checks still apply.",
+  "quiet.consent.body": "There is no sandbox for this system yet, so commands are blocked. If you allow them, they run with the full rights of that user account. In Manual, Molly asks before every command that does more than read; in Accept edits, Auto and Bypass most commands run without a question.",
   "quiet.consent.allow": "Allow on this server",
   "quiet.consent.later": "Not now",
   "quiet.consent.section.title": "Commands without a sandbox",

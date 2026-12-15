@@ -16,6 +16,11 @@ export interface PermissionEvaluation {
   readonly call?: string
   /** The live rules that name a resource, as against a blanket `*`: what the user wrote for a path or a glob. */
   readonly scoped?: ReadonlyArray<Permission.Rule>
+  /**
+   * The person's saved "always allow" answers for this project cover every resource of the request. Set whatever the
+   * rules say: a hook that turned an `allow` into an `ask` reads it to let what the person already approved through.
+   */
+  readonly approved?: boolean
   effect: Permission.Effect
   message?: string
 }
