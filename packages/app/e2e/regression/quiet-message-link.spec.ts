@@ -55,6 +55,9 @@ const LINKS = {
 
 const OTHER = "ses_message_link_other"
 
+/** A result in the other session: its message is in `elsewhere()`. */
+const OTHER_LINK = { word: "heron", messageID: "msg_z0005_0" }
+
 type Options = {
   /** Holds the answer to a request for an older page. */
   older?: () => Promise<void>
@@ -72,6 +75,7 @@ async function open(page: Page, options: Options = {}) {
     directories: { [sessionID]: directory, [OTHER]: directory },
     transcripts: {
       [sessionID]: Object.values(LINKS).map((link) => ({ messageID: link.messageID, text: `${link.word} is here` })),
+      [OTHER]: [{ messageID: OTHER_LINK.messageID, text: `${OTHER_LINK.word} is here` }],
     },
   })
 
@@ -300,6 +304,37 @@ test("another session opened while the history still loads is at its own end", a
   await settled(page, older)
 
   expect(await fromEnd(page)).toBeLessThanOrEqual(2)
+})
+
+test("a result of another session clicked while the history still loads is shown there", async ({ page }) => {
+  const hold = gate()
+  let holding = false
+
+  const { older } = await open(page, {
+    other: elsewhere(),
+    older: () => (holding ? hold.wait() : Promise.resolve()),
+  })
+
+  await settled(page, older)
+  // Seen once, so its body is still mounted when the link takes the window back to it.
+  await openSession(page, "Other session")
+  await expect(question(page, "011")).toBeAttached()
+  await openSession(page, title)
+  await expect(question(page, "028")).toBeAttached()
+  await settled(page, older)
+  const before = older.length
+
+  holding = true
+  await follow(page, LINKS.oldQuestion)
+  await expect.poll(() => older.length).toBe(before + 1)
+  await follow(page, OTHER_LINK)
+  await expect(question(page, "005")).toBeAttached()
+  holding = false
+  hold.release()
+
+  await settled(page, older)
+  expect(page.url()).toContain(`#message-${OTHER_LINK.messageID}`)
+  expect(await inView(question(page, "005"))).toBe(true)
 })
 
 /** Runs a command of the session from the palette. */
