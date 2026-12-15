@@ -611,6 +611,7 @@ export function createEngine(deps: Deps) {
       projectConfig: projectConfig(all),
       prodHosts: config.classifier.prodHosts,
       prodEffect: config.classifier.prodEffect,
+      allowKeychain: config.allowKeychain,
       currentBranch: gitBranch,
     }
   }
