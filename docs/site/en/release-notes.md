@@ -2,6 +2,16 @@
 
 What changed in each Molly release. Download a release from [GitHub Releases](https://github.com/mollykitten/molly/releases) and install it as [Install](getting-started/install.md) shows.
 
+## 0.5.0
+
+Molly can work on servers over SSH, and long sessions are easier to search and cheaper to resume.
+
+- **Work on servers over SSH.** Add a machine in **Settings → Servers** and start sessions on it. Molly installs her own CLI there, downloaded from this release and checked against a hash pinned in your app, never an upstream package. The first connection asks you to trust the server's host key. A Linux server has no sandbox yet, so Molly asks once per server before commands run on it, and in **Manual** mode every command that does more than read asks first.
+- **Find in session.** Press ⌘F to search the open conversation. The bar counts the matches, Enter and Shift+Enter step between them, and Escape closes it. A long session loads older messages as you scroll up.
+- **A search result opens on its message.** A click on a result in the sidebar search takes you to the found message instead of the end of the session.
+- **Idle sessions compact in the background.** A large context is summarized shortly before its prompt cache expires, so the next turn starts short and you never wait for it. It costs one summary request per idle period and follows your automatic compaction setting.
+- **Signing identities with Keychain access on.** With **Keychain access** turned on, `security find-identity`, `find-certificate` and `find-key` pass, so Xcode sees your certificate. Other keychain commands ask. See [Sandbox](concepts/sandbox.md).
+
 ## 0.4.0
 
 Molly now updates itself, and projects replace environments. **Updating from 0.3.x needs one manual install: download the new DMG and replace the app. After that, updates arrive on their own.**
