@@ -31,6 +31,8 @@ export interface RuleEnv {
   projectConfig: string[]
   prodHosts: string[]
   prodEffect: "ask" | "deny"
+  /** The person let commands use the macOS keychain (Settings → Security): `security` may look things up in it. */
+  allowKeychain?: boolean
   /** The branch checked out in a folder, when the caller can tell (a `git push` with no branch named pushes it). */
   currentBranch?: (cwd: string | undefined) => string | undefined
 }
@@ -699,13 +701,33 @@ function mergesPullRequest(name: string, args: string[]): boolean {
 /** `launchctl` subcommands that only print what is loaded. (The profile denies running `launchctl` anyway; this is the question.) */
 const LAUNCHCTL_READS = new Set(["list", "print", "print-cache", "print-disabled", "blame", "version", "help", "managerpid", "manageruid", "managername", "error", "hostinfo", "resolveport"])
 
-function danger(name: string, args: string[], wrapped: string[]): Verdict | undefined {
+/** `security` subcommands that only name what is in the keychain (they print no secret). */
+const KEYCHAIN_LOOKUPS = new Set(["find-identity", "find-certificate", "find-key"])
+
+/** The subcommand of a `security` call after its global flags (`-q`, `-v`, `-p <prompt>`); `-i` (commands read from stdin) is the verb itself. */
+function securityVerb(args: string[]): string | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    if (arg === "-i") return arg
+    if (arg === "-p") index++
+    else if (!arg.startsWith("-")) return arg
+  }
+}
+
+function danger(name: string, args: string[], wrapped: string[], env: RuleEnv): Verdict | undefined {
   if (name === "mkfs" || name.startsWith("mkfs.") || (name === "diskutil" && /^(erase|partition|zero|secure)/i.test(args[0] ?? "")))
     return { effect: "deny", rule: "disk-destroy", reason: `${name} destroys disk contents and is not allowed.` }
   if (name === "dd" && args.some((arg) => /^of=\/dev\//.test(arg)))
     return { effect: "deny", rule: "disk-destroy", reason: "dd to a device node is not allowed." }
-  if (name === "security" && /^(find|dump|export|delete|add|import)-?/i.test(args[0] ?? "") )
-    return { effect: "deny", rule: "keychain-access", reason: "Reading or changing the macOS keychain is not allowed." }
+  const keychainVerb = name.toLowerCase() === "security" ? securityVerb(args) : undefined
+  if (keychainVerb !== undefined && /^(find|dump|export|delete|add|import)-?|^-i$/i.test(keychainVerb)) {
+    // With the keychain setting on, a lookup of signing identities, certificates and keys (what Xcode needs) is what the person allowed.
+    // Passwords (`find-generic-password`), dumping, exporting and changing the keychain still ask.
+    if (env.allowKeychain && KEYCHAIN_LOOKUPS.has(keychainVerb.toLowerCase())) return
+    return env.allowKeychain
+      ? { effect: "ask", rule: "keychain-access", reason: "Dumping, exporting or changing the macOS keychain needs approval." }
+      : { effect: "deny", rule: "keychain-access", reason: "Reading or changing the macOS keychain is not allowed." }
+  }
   if (name === "gh" && args[0] === "auth" && (args[1] === "token" || args[1] === "status" && args.includes("-t")))
     return { effect: "deny", rule: "credential-access", reason: "Printing a GitHub token is not allowed." }
   // Merging a pull request puts the work on the base branch for everyone: the user's decision, in the app's Merge button
@@ -870,7 +892,7 @@ export function classifyShell(raw: string, env: RuleEnv, depth = 0): Verdict | u
     push(removeRecursive(name, args, wrapped, local))
     push(forcePush(name, args, local))
     push(publish(name, args))
-    push(danger(name, args, wrapped))
+    push(danger(name, args, wrapped, env))
     push(pathRules(segment, name, args, local))
     push(prodHost([...segment.words, ...segment.redirects], env))
     if (depth < MAX_DEPTH) {

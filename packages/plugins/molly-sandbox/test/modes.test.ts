@@ -844,6 +844,18 @@ describe("Bypass permissions", () => {  test("asks nothing: every question is an
     expect((await edit(t, path.join(t.home, ".ssh", "id_rsa"), { action: "read" })).effect).toBe("deny")
   })
 
+  // mollykitten/molly#121: Settings → Security → Keychain, the sandbox off, Bypass.
+  test("the keychain setting reaches the classifier: an identity lookup runs, a password does not", async () => {
+    const on = setup({ config: { mode: "off", allowKeychain: true } })
+    on.mode("ses_1", "bypass")
+    expect((await shell(on, "security find-identity -v -p codesigning")).effect).toBe("allow")
+    // Bypass allows an `ask`, so a password read is the case that shows the lookup list is narrow: it asks, and Bypass answers.
+    expect((await shell(on, "security find-generic-password -w -s x")).effect).not.toBe("deny")
+    const off = setup({ config: { mode: "off" } })
+    off.mode("ses_1", "bypass")
+    expect((await shell(off, "security find-identity -v -p codesigning")).effect).toBe("deny")
+  })
+
   test("writing the permission mode of a session is never possible for an agent, in any mode", async () => {
     for (const mode of ["manual", "acceptEdits", "plan", "auto", "bypass"] as const) {
       const t = setup({ reviewer: async () => "allow\nok" })

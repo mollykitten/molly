@@ -308,6 +308,46 @@ describe("classifyShell", () => {
   })
 })
 
+// Settings → Security → Keychain is `allowKeychain`: the person let commands use the keychain (#121).
+describe("the keychain setting", () => {
+  const allowed = { ...env, allowKeychain: true }
+
+  test("with it off, every `security` keychain verb is a deny, as before", () => {
+    for (const command of ["security find-identity -v -p codesigning", "security dump-keychain", "security add-generic-password -s x -w y"])
+      expect(classifyShell(command, env)?.rule).toBe("keychain-access")
+    expect(classifyShell("security find-identity -v", { ...env, allowKeychain: false })?.effect).toBe("deny")
+  })
+
+  test("with it on, a lookup of signing identities, certificates and keys passes", () => {
+    for (const command of ["security find-identity -v -p codesigning", "security -q find-certificate -a", "cd app && security find-key | head"])
+      expect(classifyShell(command, allowed)).toBeUndefined()
+  })
+
+  test("with it on, passwords, dumping, exporting and changing the keychain still ask", () => {
+    for (const command of [
+      "security find-generic-password -w -s foo",
+      "security find-internet-password -g -s foo",
+      "security dump-keychain -d",
+      "security export -t certs",
+      "security delete-generic-password -s x",
+      "security add-generic-password -s x -w y",
+      "security import cert.p12",
+      "security -i",
+    ])
+      expect(classifyShell(command, allowed)).toMatchObject({ effect: "ask", rule: "keychain-access" })
+  })
+
+  test("a global flag or another letter case does not hide the subcommand", () => {
+    for (const command of ["security -q dump-keychain", "security -v -p prompt find-generic-password -w", "SECURITY dump-keychain -d", "security -i"])
+      expect(classifyShell(command, env)).toMatchObject({ effect: "deny", rule: "keychain-access" })
+  })
+
+  test("with it on, the rest of the credential rules stay", () => {
+    expect(classifyShell("security find-identity -v && gh auth token", allowed)?.rule).toBe("credential-access")
+    expect(classifyShell("security find-identity; cat ~/.ssh/id_rsa", allowed)?.rule).toBe("credential-file")
+  })
+})
+
 describe("work bounds", () => {
   test("nested substitutions don't blow up", () => {
     const nested = "echo $(".repeat(80) + "ls" + ")".repeat(80)
