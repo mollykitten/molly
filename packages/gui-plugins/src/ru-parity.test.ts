@@ -11,16 +11,16 @@ type Catalog = Record<string, string>
 const PLUGINS = [...new Glob("*/i18n/ru.ts").scanSync({ cwd: import.meta.dir })].map((file) => file.split("/")[0]).sort()
 
 /** Catalog texts that stay English on purpose, per plugin. A text equal to the English one fails unless it is here. */
-const STAYS_ENGLISH: Record<string, readonly Stays[]> = {
-  ambient: [{ reason: "`build` is an agent id, shown as in the config", keys: ["preview.agent"] }],
-  btw: [{ reason: "`/btw` is the command as it is typed", keys: ["tab.title"] }],
-  inspector: [
+const STAYS_ENGLISH = new Map<string, readonly Stays[]>([
+  ["ambient", [{ reason: "`build` is an agent id, shown as in the config", keys: ["preview.agent"] }]],
+  ["btw", [{ reason: "`/btw` is the command as it is typed", keys: ["tab.title"] }]],
+  ["inspector", [
     { reason: "`main` is the branch name", keys: ["folders.main"] },
     { reason: "PR is the standard abbreviation (docs/molly/i18n-ru.md)", keys: ["linked.pr"] },
-  ],
-  ssh: [{ reason: "SSH is the protocol's name, and the placeholder is a command as it is typed", keys: ["label", "placeholder"] }],
-  team: [{ reason: "Brain and Advisor are role names (docs/molly/i18n-ru.md)", keys: ["brain.label", "advisor.label"] }],
-}
+  ]],
+  ["ssh", [{ reason: "SSH is the protocol's name, and the placeholder is a command as it is typed", keys: ["label", "placeholder"] }]],
+  ["team", [{ reason: "Brain and Advisor are role names (docs/molly/i18n-ru.md)", keys: ["brain.label", "advisor.label"] }]],
+])
 
 /**
  * Catalogs that came with upstream (Molly did not write them): their Russian is upstream's and has gaps, keys missing
@@ -46,7 +46,7 @@ describe.each(PLUGINS)("%s: Russian catalog", (name) => {
       const english: Catalog = (await import(`./${name}/i18n/en`)).default
       const russian: Catalog = (await import(`./${name}/i18n/ru`)).default
 
-      expect(check.run(english, russian, STAYS_ENGLISH[name] ?? [])).toEqual([])
+      expect(check.run(english, russian, STAYS_ENGLISH.get(name) ?? [])).toEqual([])
     })
   }
 })

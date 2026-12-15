@@ -147,9 +147,11 @@ export function quietApproval(input: {
   const once = { label: t("ui.permission.allowOnce"), onSelect: () => input.decide("once") }
   // "Always" saves the request's patterns (`rm *`), not the one command, so the button names those; with none it would save nothing.
   const saved = request.save?.join(", ")
+
   const always = saved
     ? { label: t("ui.approval.action.always", { scope: shorten(saved) }), onSelect: () => input.decide("always") }
     : undefined
+
   const deny = { label: t("ui.permission.deny"), onSelect: () => input.decide("reject") }
 
   // A subagent's question shows in this session's card. It says which role asks, and in Bypass permissions why the mode did not
