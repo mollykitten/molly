@@ -8,7 +8,7 @@ import { ConfigFlag } from "@opencode/schema/config/flag"
 import { MollyFlags } from "@opencode/schema/config/molly-flags"
 import { testEffect } from "../../lib/effect"
 
-const chosen: string[] = ["artifacts", "codemode_agents", "compaction_jobs", "full_codemode", "sqlite_fts"]
+const chosen: string[] = ["artifacts", "codemode_agents", "compaction_jobs", "full_codemode", "idle_compaction", "sqlite_fts"]
 const keys = Object.keys(ConfigFlag.registry) as ConfigFlag.Key[]
 const document = (experimental: Record<string, boolean>) =>
   new Document({ type: "document", info: new Info({ experimental: new ConfigExperimental.Info(experimental) }) })

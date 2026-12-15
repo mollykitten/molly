@@ -11,6 +11,7 @@ import { App } from "../app.js"
 import { Artifact } from "../artifact.js"
 import { BlobStore } from "../blob-store.js"
 import { Model } from "../model.js"
+import { ModelResolver } from "../model-resolver.js"
 import { Provider } from "../provider.js"
 import { Command } from "../command.js"
 import { Config } from "../config.js"
@@ -62,6 +63,8 @@ import { Ripgrep } from "../ripgrep.js"
 import { Automation } from "../automation.js"
 import { Session } from "../session.js"
 import { SessionCompaction } from "../session/compaction.js"
+import { SessionContext } from "../session/context.js"
+import { SessionExecution } from "../session/execution.js"
 import { SessionInstructions } from "../session/instructions.js"
 import { SessionSearch } from "../session/search.js"
 import { SessionSearchBuild } from "../session/search-build.js"
@@ -136,6 +139,7 @@ import { MollySettingsPlugin } from "./molly/settings.js"
 import { MollyExtensionsPlugin } from "./molly/extensions.js"
 import { RoutingPlugin } from "./molly/routing.js"
 import { MollyUsagePlugin } from "./molly/usage.js"
+import { IdleCompactionPlugin } from "./molly/idle-compaction.js"
 import { MollyPreviewPlugin } from "./molly/preview.js"
 import { MollyHostedProviders } from "./molly/hosted-providers.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -206,6 +210,10 @@ const nodes = [
   Automation.node,
   Session.node,
   SessionCompaction.node,
+  // molly: idle compaction loads a session's context and holds it idle while it applies the summary.
+  SessionContext.node,
+  SessionExecution.node,
+  ModelResolver.node,
   SessionInstructions.node,
   SessionSearch.node,
   SessionSearchBuild.node,
@@ -273,6 +281,8 @@ const pre = [
   MollyUsagePlugin.Plugin,
   MollyPreviewPlugin.Plugin,
   FlagsLogPlugin.Plugin,
+  // molly: compacts a large context while its session sits idle.
+  IdleCompactionPlugin.Plugin,
   SkillPlugin.Plugin,
   // molly: right after upstream's skills, which it renames for Molly, with the `molly_docs` tool and `molly-guide`.
   MollyDocsPlugin.Plugin,

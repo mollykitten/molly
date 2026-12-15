@@ -138,6 +138,40 @@ jobs:
           git config --global user.email "bot@opencode.ai"
           git config --global user.name "opencode"
 
+      # Molly: the tests of @opencode/core call rg and a modern bash by name. The self-hosted Mac's service has no
+      # Homebrew on PATH, so rg is missing there and bash is Apple's 3.2. Only these two go on PATH, not all of
+      # Homebrew, which would also replace the job's other tools.
+      - name: Provide ripgrep and Bash 5 (self-hosted)
+        if: runner.environment == 'self-hosted'
+        env:
+          # The build that packages/core/src/ripgrep/binary.ts downloads, for a Mac without Homebrew's.
+          RIPGREP: ripgrep-15.2.0-aarch64-apple-darwin
+          RIPGREP_VERSION: 15.2.0
+          RIPGREP_SHA256: 3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4
+        run: |
+          bin="$RUNNER_TEMP/test-tools"
+          rm -rf "$bin"
+          mkdir -p "$bin"
+          for dir in /opt/homebrew/bin /usr/local/bin; do
+            for tool in rg bash; do
+              if [ ! -e "$bin/$tool" ] && [ -x "$dir/$tool" ]; then ln -s "$dir/$tool" "$bin/$tool"; fi
+            done
+          done
+          if [ ! -e "$bin/rg" ]; then
+            archive="$RUNNER_TEMP/$RIPGREP.tar.gz"
+            curl -fsSL --retry 3 -o "$archive" \
+              "https://github.com/BurntSushi/ripgrep/releases/download/$RIPGREP_VERSION/$RIPGREP.tar.gz"
+            echo "$RIPGREP_SHA256  $archive" | shasum -a 256 -c -
+            tar -xzf "$archive" -C "$bin" --strip-components 1 "$RIPGREP/rg"
+          fi
+          "$bin/rg" --version | head -1
+          if [ -e "$bin/bash" ]; then
+            "$bin/bash" --version | head -1
+          else
+            echo "::warning::No Homebrew Bash on this runner: the tests of @opencode/core that need Bash 5 will fail. Run: brew install bash"
+          fi
+          echo "$bin" >> "$GITHUB_PATH"
+
       - name: Run unit tests
         timeout-minutes: 20
         run: |
