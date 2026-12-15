@@ -197,7 +197,7 @@ ${
   source.type === "download"
     ? `url=${quote(source.url)}
 if command -v curl >/dev/null 2>&1; then
-  curl -fsSL --connect-timeout 15 --max-time 180 "$url" -o "$stage/archive.tgz" || { printf 'MOLLY_INSTALL=upload\\n'; exit 0; }
+  curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 "$url" -o "$stage/archive.tgz" || { printf 'MOLLY_INSTALL=upload\\n'; exit 0; }
 else
   wget -T 180 -O "$stage/archive.tgz" "$url" || { printf 'MOLLY_INSTALL=upload\\n'; exit 0; }
 fi
