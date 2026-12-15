@@ -25,7 +25,28 @@ export function Badge(props: {
   )
 }
 
-type ChipCommon = { children: JSX.Element; quiet?: string; icon?: JSX.Element; title?: string; disabled?: boolean; "aria-label"?: string }
+/** Where the connection to a server stands. */
+export type ConnectionState = "connected" | "connecting" | "signIn" | "disconnected" | "failed" | "incompatible"
+
+const CONNECTION_TONE: Record<ConnectionState, "ok" | "warn" | "danger" | "muted"> = {
+  connected: "ok",
+  connecting: "muted",
+  signIn: "warn",
+  disconnected: "muted",
+  failed: "danger",
+  incompatible: "warn",
+}
+
+/** A server's state as a dot and a word, in the same colour everywhere it is listed. */
+export function ConnectionBadge(props: { state: ConnectionState; label: JSX.Element; quiet?: string }) {
+  return (
+    <Badge dot tone={CONNECTION_TONE[props.state]} quiet={props.quiet}>
+      {props.label}
+    </Badge>
+  )
+}
+
+type ChipCommon ={ children: JSX.Element; quiet?: string; icon?: JSX.Element; title?: string; disabled?: boolean; "aria-label"?: string }
 
 /**
  * A pill. With `pressed` and `onChange` it is a filter that is on or off. Without `pressed` it is a trigger: it opens something
@@ -142,24 +163,46 @@ export function Notice(props: {
   )
 }
 
-/** Nothing here yet, still loading, or failed: a line that says which, with the way out. */
+/**
+ * Nothing here yet, still loading, or failed: a line that says which, with the way out. `fill` centres it in the whole panel,
+ * for a state that stands in place of a screen (a server that must be signed in to), with an `icon` over it if it has one.
+ */
 export function EmptyState(props: {
   title?: JSX.Element
   tone?: "loading" | "error"
   action?: JSX.Element
   children?: JSX.Element
   quiet?: string
+  fill?: boolean
+  icon?: JSX.Element
 }) {
   return (
-    <div class="qk-empty" role={props.tone === "error" ? "alert" : "status"} data-quiet={props.quiet}>
+    <div class="qk-empty" role={props.tone === "error" ? "alert" : "status"} data-fill={props.fill ? "" : undefined} data-quiet={props.quiet}>
+      <Show when={props.icon}>
+        <span class="qk-empty-icon" aria-hidden="true">
+          {props.icon}
+        </span>
+      </Show>
       <Show when={props.title}>
         <span class="qk-empty-title">{props.title}</span>
       </Show>
       <Show when={props.children}>
-        <span>{props.children}</span>
+        <div class="qk-empty-body">{props.children}</div>
       </Show>
       {props.action}
     </div>
+  )
+}
+
+/**
+ * Words from another program, shown exactly as they came: the question `ssh` asks, with its key fingerprint. Line breaks are
+ * kept, long words wrap, the text can be selected and a long one scrolls.
+ */
+export function Verbatim(props: { id?: string; children?: JSX.Element; quiet?: string }) {
+  return (
+    <p class="qk-verbatim" id={props.id} dir="auto" data-quiet={props.quiet}>
+      {props.children}
+    </p>
   )
 }
 

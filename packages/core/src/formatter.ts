@@ -116,8 +116,8 @@ const layer = Layer.effect(
                 })
               : ChildProcess.make(cmd[0], cmd.slice(1), {
                   cwd: location.directory,
-                  env: formatter.environment,
-                  extendEnv: true,
+                  env: plan.env ?? formatter.environment,
+                  extendEnv: plan.env === undefined,
                   stdin: "ignore",
                   stdout: "ignore",
                   stderr: "ignore",

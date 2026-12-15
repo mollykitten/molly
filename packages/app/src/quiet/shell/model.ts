@@ -6,7 +6,7 @@ import type { JSX } from "solid-js"
 export type QuietScreen = "home" | "session" | "focus" | "settings" | "memory" | "board" | "automations" | "inbox"
 
 /** The settings page on screen. The artboards differ in type size, padding and the top bar's gap, so the shell needs it. */
-export type QuietSettingsPage = "appearance" | "models" | "usage" | "projects" | "providers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
+export type QuietSettingsPage = "appearance" | "models" | "usage" | "projects" | "providers" | "servers" | "forges" | "extensions" | "shortcuts" | "safety" | "bench" | "about"
 
 /**
  * What a session's dot says, the first that is true: it asks the user (`waiting`), it failed (`failed`), it works (`working`,
@@ -58,6 +58,8 @@ export type QuietSessionRow = {
   section?: string
   /** The server it lives on: a session moves only to the sections of its own server. */
   server?: string
+  /** The server's name on a pinned row of another computer; other groups say it in their heading. */
+  host?: string
   /** In select mode: chosen. */
   selected?: boolean
   /** The sidebar file names this session (a pin, a section) and the server has none: the row says so and offers to let it go. */
@@ -71,6 +73,8 @@ export type QuietSessionRow = {
 export type QuietNavGroup = {
   key: string
   name: string
+  /** The server a section lives on, when it is not this computer and several are listed; a project's `name` carries its own. */
+  host?: string
   sessions: readonly QuietSessionRow[]
   kind?: "pinned" | "section" | "project"
   /** Folded: the rows are hidden and the heading shows their count. */

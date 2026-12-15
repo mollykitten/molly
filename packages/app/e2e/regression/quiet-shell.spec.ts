@@ -80,7 +80,7 @@ test("sending from a draft creates the session and posts the prompt to it", asyn
   await expectSessionTitle(page, "Plan the migration")
 })
 
-test("Settings has its twelve pages, opens on Appearance, and Back returns to the app", async ({ page }) => {
+test("Settings has its thirteen pages, opens on Appearance, and Back returns to the app", async ({ page }) => {
   await home(page)
   await page.locator('[data-quiet="navSettings"]').click()
 
@@ -91,6 +91,7 @@ test("Settings has its twelve pages, opens on Appearance, and Back returns to th
     "Usage",
     "Projects",
     "Providers",
+    "Servers",
     "Forges",
     "Extensions",
     "Shortcuts",
@@ -102,7 +103,7 @@ test("Settings has its twelve pages, opens on Appearance, and Back returns to th
   ])
   await expect(page.locator('[data-quiet="navActive"]')).toHaveText("Appearance")
 
-  for (const name of ["Models", "Usage", "Providers", "Safety", "About"])
+  for (const name of ["Models", "Usage", "Providers", "Servers", "Safety", "About"])
     await test.step(name, async () => {
       await nav.getByRole("link", { name, exact: true }).click()
       await expect(page.locator('[data-quiet="navActive"]')).toHaveText(name)

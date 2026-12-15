@@ -146,6 +146,15 @@ export function createSidebarController(input: {
 
   const sidebarOf = (server: string) => sidebars().find((item) => item.server === server)?.sidebar
 
+  // The server's name beside what lives on it: nothing for this computer, or while only one server is listed.
+  const hostOf = (server: string) => {
+    const connection = servers.list.find((item) => ServerConnection.key(item) === server)
+
+    return connection && servers.tag(connection)
+  }
+
+  const onHost = (server: string, name: string) => [name, hostOf(server)].filter(Boolean).join(" · ")
+
   const facts = createMemo(() => {
     const map = new Map<string, ServerFacts>()
 
@@ -180,7 +189,7 @@ export function createSidebarController(input: {
 
     return {
       key: `${entry.server}\n${entry.session.projectID}`,
-      name: displayName(project ?? { worktree: entry.session.location.directory }),
+      name: onHost(entry.server, displayName(project ?? { worktree: entry.session.location.directory })),
     }
   }
 
@@ -314,6 +323,8 @@ export function createSidebarController(input: {
       // An agent finished while nobody looked (the notifications), or the person marked it by hand.
       unread: entry.status === "done" || entry.status === "failed" || !!sidebar?.isUnread(row.sessionID),
       pinned: !!sidebar?.isPinned(row.sessionID),
+      // Pins of every server share one group, which has no heading to name theirs.
+      host: sidebar?.isPinned(row.sessionID) ? hostOf(row.server) : undefined,
       section: section ? `section\n${row.server}\n${section.id}` : undefined,
       selected: selecting() ? selected().has(row.key) : undefined,
     }
@@ -323,6 +334,8 @@ export function createSidebarController(input: {
     arranged().map((group) => ({
       key: group.key,
       name: group.name,
+      // A project's heading names its server already; a section's name is the person's own, and is renamed as typed.
+      host: group.kind === "section" ? hostOf(group.key.split("\n")[1]!) : undefined,
       kind: group.kind,
       collapsed: group.collapsed,
       total: group.total,
@@ -361,7 +374,7 @@ export function createSidebarController(input: {
       .filter((item) => norm(item.worktree) === target || target.startsWith(`${norm(item.worktree)}/`) || target.startsWith(`${norm(item.worktree)}\\`))
       .toSorted((a, b) => b.worktree.length - a.worktree.length)[0]
 
-    return displayName(project ?? { worktree: directory })
+    return onHost(server, displayName(project ?? { worktree: directory }))
   }
 
   const search = createSidebarSearch({ servers: sidebars, project: projectName })

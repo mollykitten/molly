@@ -207,7 +207,8 @@ const layer = Layer.effect(
       const base = yield* configured(input.sessionID, input.agent)
       if (PermissionPolicy.evaluateAll(base, input.action, input.resources) === "deny")
         return { effect: "deny" as const, policy: base }
-      const effective = PermissionPolicy.fallback(base, yield* savedPolicy())
+      const approvals = yield* savedPolicy()
+      const effective = PermissionPolicy.fallback(base, approvals)
       const effect = PermissionPolicy.evaluateAll(effective, input.action, input.resources)
       const event = yield* hooks.trigger("permission", "evaluate", {
         sessionID: input.sessionID,
@@ -218,6 +219,8 @@ const layer = Layer.effect(
         source: row(input.source),
         call: input.source?.type === "tool" ? input.source.id : undefined,
         scoped: PermissionPolicy.scopedRules(effective, input.action),
+        // molly: whether the person's saved "always allow" answers cover every resource, which a hook cannot see when the base rules already allow.
+        approved: input.resources.length > 0 && PermissionPolicy.evaluateAll(approvals, input.action, input.resources) === "allow",
         effect,
       })
       const unattended = yield* Unattended

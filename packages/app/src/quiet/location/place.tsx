@@ -181,6 +181,20 @@ function Projects(props: { place: QuietPlaceModel; close: () => void }) {
         >
           {props.place.copy.browse}
         </LinkButton>
+        <For each={props.place.elsewhere}>
+          {(server) => (
+            <LinkButton
+              tone="muted"
+              quiet="place-browse-server"
+              onClick={() => {
+                props.close()
+                server.onBrowse()
+              }}
+            >
+              {server.label}
+            </LinkButton>
+          )}
+        </For>
       </Inline>
     </Stack>
   )

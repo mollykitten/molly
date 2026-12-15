@@ -21,6 +21,8 @@ export function QuietNewSession(props: {
   connectModel?: () => void
   /** Shows the no-model card whatever the providers say (fixtures). */
   noModel?: boolean
+  /** A second notice above the composer: what the server asks before work starts on it. */
+  notice?: JSX.Element
 }) {
   const language = useLanguage()
   const platform = usePlatform()
@@ -46,9 +48,12 @@ export function QuietNewSession(props: {
       />
       <QuietHome
         notice={
-          <Show when={props.connectModel && (props.noModel ?? (providers.anyConnection() === false && providers.paid().length === 0))}>
-            <QuietNoModel onConnect={() => props.connectModel?.()} />
-          </Show>
+          <>
+            <Show when={props.connectModel && (props.noModel ?? (providers.anyConnection() === false && providers.paid().length === 0))}>
+              <QuietNoModel onConnect={() => props.connectModel?.()} />
+            </Show>
+            {props.notice}
+          </>
         }
         composer={<Composer model={props.composer} leadControl={<div class="q-lead">{props.location()}</div>} />}
         quickActions={props.quickActions ?? []}

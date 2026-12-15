@@ -3,6 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
 import { createForgesData } from "./forges-data"
 import { QuietForges } from "./forges"
+import { PerServer } from "./per-server"
 
 function Status(props: { failure: string | undefined; retry: () => void }) {
   const t = useLanguage().t
@@ -19,8 +20,7 @@ function Status(props: { failure: string | undefined; retry: () => void }) {
   )
 }
 
-/** Settings, Forges. It only needs the server's `molly.git` RPC, so there is no data scope around it. */
-export function ForgesPage() {
+function ForgesBody() {
   const data = createForgesData()
 
   return (
@@ -28,4 +28,11 @@ export function ForgesPage() {
       <QuietForges {...data.props} />
     </Show>
   )
+}
+
+/** Settings, Forges, on the server the settings screen shows. */
+export function ForgesPage() {
+  const t = useLanguage().t
+
+  return <PerServer title={t("quiet.forges.title")}>{() => <ForgesBody />}</PerServer>
 }

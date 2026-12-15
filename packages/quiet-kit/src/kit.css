@@ -963,6 +963,54 @@
   color: var(--text);
 }
 
+.q-root .qk-empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  gap: var(--qk-s-2);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* in place of a whole screen: centred in the panel, and scrolled there when the window is low (`safe` keeps the top reachable) */
+.q-root .qk-empty[data-fill] {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--qk-s-3);
+  padding: var(--qk-s-6) var(--qk-s-5);
+  text-align: center;
+  background: var(--bg);
+}
+
+.q-root .qk-empty[data-fill] .qk-empty-body {
+  max-width: var(--qk-measure-line);
+}
+
+.q-root .qk-empty-icon {
+  color: var(--muted);
+}
+
+.q-root .qk-verbatim {
+  max-height: var(--qk-measure-verbatim);
+  overflow: auto;
+  margin: 0;
+  padding: var(--qk-s-3);
+  border: var(--qk-border-soft);
+  border-radius: var(--qk-radius-md);
+  background: var(--panel);
+  font-family: var(--qk-font-mono);
+  font-size: var(--qk-text-caption);
+  line-height: var(--qk-leading-body);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* ---- card, list ---- */
 
 .q-root .qk-card {

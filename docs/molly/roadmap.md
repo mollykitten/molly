@@ -103,7 +103,7 @@ feature, Molly behaves the same way; Molly's own look (Quiet) stays.
 ### P2: features
 
 13. Design: versions (step 5), Share (step 6), clean-room rewrites of the skill's reference pages (format, view-state, print, diagrams, craft, questions, shaders, brand; see `packages/plugin-design/skill/TODO.md`), a Settings entry for sending comments automatically, the raw `{{…}}` text in comment chips, the composer wrapping with the Design panel open. Brief ready; starts when the user says so.
-14. What went with upstream's UI and is not back: interface language, servers and SSH, session tabs, mobile layout.
+14. What went with upstream's UI and is not back: interface language, session tabs, mobile layout.
 15. Russian localization.
 16. Project settings: setup script, environment variables, network policy; SSH and cloud targets.
 17. Self-improvement: system prompt amendments (the "v14 → v15" screen, left out of the first version on purpose) and a measurement that the loop helps.

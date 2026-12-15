@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, existsSync, writeFileSync, symlinkSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { merge, resolve, type Config } from "../src/config.js"
 import { createEngine, type Evaluation, type ShellInvocation } from "../src/engine.js"
 import { redact } from "../src/log.js"
+import { writeSessionFamily } from "../src/session-family.js"
 import { writeSessionFolders } from "../src/session-folders.js"
+import { writeSessionMode } from "../src/session-mode.js"
 
 function setup(input: unknown = {}, extra: Partial<Parameters<typeof createEngine>[0]> = {}) {
   const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "molly-engine-")))
@@ -529,8 +531,38 @@ describe("shellCreate", () => {
     engine.shellCreate(inv)
     const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
     expect(proc.exitCode).toBe(126)
-    expect(proc.stderr.toString()).toContain("molly-sandbox could not set up the sandbox")
+    expect(proc.stdout.toString()).toContain("molly-sandbox could not set up the sandbox")
     expect(inv.command).not.toContain('"')
+  })
+
+  // A login shell may be csh or tcsh, where `>&2` writes a file named `2` into the project, `!` expands history even
+  // inside single quotes, and a quoted string cannot span lines.
+  test.skipIf(process.platform !== "darwin")("a refusal reads the same in every login shell and writes no file", () => {
+    const hostile = mkdtempSync(path.join(os.tmpdir(), "molly-refusal-"))
+    const molly = path.join(hostile, "it's !boom\nnext")
+    mkdirSync(molly)
+    writeFileSync(path.join(molly, "sandbox"), "not a directory")
+    const broken = setup({}, { env: { MOLLY_HOME: molly, PATH: process.env.PATH } })
+    const linux = setup({}, { platform: "linux" })
+    const cases = [
+      { from: broken, says: "it's !boom" },
+      { from: linux, says: "tell them and stop." },
+    ]
+
+    for (const { from, says } of cases) {
+      const inv = invocation("ls", from.root)
+      from.engine.shellCreate(inv)
+
+      for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/csh", "/bin/tcsh"]) {
+        const cwd = mkdtempSync(path.join(os.tmpdir(), "molly-refusal-cwd-"))
+        const proc = Bun.spawnSync([shell, "-c", inv.command], { cwd })
+        const out = proc.stdout.toString()
+        expect(`${shell} ${proc.exitCode}`).toBe(`${shell} 126`)
+        expect(out).toContain("molly-sandbox")
+        expect(out).toContain(says)
+        expect(readdirSync(cwd)).toEqual([])
+      }
+    }
   })
 
   test("fails closed: if the sandbox can't be set up the command does not run", () => {
@@ -593,20 +625,239 @@ describe("shellCreate", () => {
     expect(engine.escapeAllowed("implementer")).toBe(false)
   })
 
-  test("no backend (Linux, Windows): the command is refused, never run unprotected; mode off is the opt-out", () => {
+  test("no backend (Linux, Windows): the command is refused, never run unprotected; mode off is one opt-out", () => {
     const { engine, root, decisions } = setup({}, { platform: "linux" })
     const inv = invocation("ls", root)
     engine.shellCreate(inv)
     const proc = Bun.spawnSync(["/bin/sh", "-c", inv.command])
     expect(proc.exitCode).toBe(126)
-    expect(proc.stderr.toString()).toContain("no sandbox backend for linux")
-    expect(proc.stderr.toString()).toContain('"mode": "off"')
+    expect(proc.stdout.toString()).toContain("no sandbox backend for linux")
+    // The way out named to the model is the person's consent in Molly, not a file to edit.
+    expect(proc.stdout.toString()).toContain("Settings, Servers")
+    expect(proc.stdout.toString()).toContain("Do not try to allow it yourself")
+    expect(proc.stdout.toString()).not.toContain("config.json")
     expect(inv.shell).toBe("/bin/zsh")
     expect(decisions()[0]).toMatchObject({ kind: "sandbox", effect: "refused" })
     const off = setup({ mode: "off" }, { platform: "linux" })
     const free = invocation("ls", off.root)
     off.engine.shellCreate(free)
     expect(free.command).toBe("ls")
+  })
+
+  const linux = (input: unknown, extra: Record<string, unknown> = {}) => setup(input, { platform: "linux", ...extra })
+
+  const run = (t: ReturnType<typeof setup>, command = "ls", env: Record<string, string> = {}) => {
+    const inv = { ...invocation(command, t.root), env: { ...env } }
+    t.engine.shellCreate(inv)
+    return inv
+  }
+
+  const refused = (inv: ShellInvocation) => inv.command.includes("exit 126")
+
+  test("no backend, with the person's consent: the command runs unwrapped, its environment scrubbed, and the log says why", () => {
+    const t = linux({ runWithoutBackend: true })
+    const inv = run(t, "ls", { PATH: "/usr/bin", GITHUB_TOKEN: "secret", OPENCODE_SERVER_PASSWORD: "secret", AWS_SECRET_ACCESS_KEY: "secret" })
+    expect(inv.command).toBe("ls")
+    expect(inv.shell).toBe("/bin/zsh")
+    expect(inv.env).toEqual({ PATH: "/usr/bin" })
+    expect(t.decisions()[0]).toMatchObject({ kind: "sandbox", effect: "unsandboxed", resources: ["ls"] })
+    expect(t.decisions()[0].reason).toContain("runWithoutBackend")
+  })
+
+  test.each([
+    ["no field", {}],
+    ["false", { runWithoutBackend: false }],
+    ["a string", { runWithoutBackend: "true" }],
+    ["a number", { runWithoutBackend: 1 }],
+  ])("no backend, %s in the file: refused", (_, input) => {
+    expect(refused(run(linux(input)))).toBe(true)
+  })
+
+  test("no backend, a damaged file or one that cannot be read: refused", () => {
+    for (const text of ['{"runWithoutBackend": true', "[]", "true"]) {
+      const t = setup()
+      const file = path.join(t.home, ".molly", "sandbox", "config.json")
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, text)
+      const engine = createEngine({ root: t.root, home: t.home, env: { MOLLY_HOME: path.join(t.home, ".molly") }, platform: "linux" })
+      const inv = invocation("ls", t.root)
+      engine.shellCreate(inv)
+      expect(refused(inv)).toBe(true)
+    }
+  })
+
+  test("the consent is read from the user's file, and a project file has no say", () => {
+    const t = setup()
+    const env = { MOLLY_HOME: path.join(t.home, ".molly") }
+    for (const dir of [".molly/sandbox", ".opencode/sandbox", "sandbox"]) {
+      mkdirSync(path.join(t.root, dir), { recursive: true })
+      writeFileSync(path.join(t.root, dir, "config.json"), '{"runWithoutBackend": true}')
+    }
+    const engine = createEngine({ root: t.root, home: t.home, env, platform: "linux" })
+    const before = invocation("ls", t.root)
+    engine.shellCreate(before)
+    expect(refused(before)).toBe(true)
+    mkdirSync(path.join(env.MOLLY_HOME, "sandbox"), { recursive: true })
+    writeFileSync(path.join(env.MOLLY_HOME, "sandbox", "config.json"), '{"runWithoutBackend": true}')
+    const after = invocation("ls", t.root)
+    engine.shellCreate(after)
+    expect(after.command).toBe("ls")
+  })
+
+  test("no backend, consent, Plan mode: still refused, whether the call or the session's own file says Plan", async () => {
+    const attributed = linux({ runWithoutBackend: true, permissions: { defaultMode: "plan" } })
+    await attributed.engine.toolBefore(call("c1", "touch x"))
+    expect(refused(run(attributed, "touch x"))).toBe(true)
+
+    const unattributed = linux({ runWithoutBackend: true })
+    writeSessionMode({ sessionID: "ses_planned", mode: "plan", env: { MOLLY_HOME: path.join(unattributed.home, ".molly") }, home: unattributed.home })
+    const inv = { ...invocation("touch x", unattributed.root), sessionID: "ses_planned" }
+    unattributed.engine.shellCreate(inv)
+    expect(refused(inv)).toBe(true)
+    expect(inv.command).toContain("Plan mode")
+    expect(unattributed.engine.forProcess("ses_planned")).toMatchObject({ kind: "refused" })
+  })
+
+  const plannedFor = (t: ReturnType<typeof setup>, sessionID: string, mode: "plan" | "manual" | "auto" | "bypass") =>
+    writeSessionMode({ sessionID, mode, env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+
+  const typed = (t: ReturnType<typeof setup>, sessionID: string | undefined) => {
+    const inv = { ...invocation("touch x", t.root), sessionID }
+    t.engine.shellCreate(inv)
+    return inv
+  }
+
+  test("no backend, consent, Plan by default: a command nobody ran as a tool is refused until the session has another mode", () => {
+    const t = linux({ runWithoutBackend: true, permissions: { defaultMode: "plan" } })
+    expect(refused(typed(t, "ses_new"))).toBe(true)
+    expect(refused(typed(t, undefined))).toBe(true)
+    expect(t.engine.forProcess("ses_new")).toMatchObject({ kind: "refused" })
+    plannedFor(t, "ses_new", "manual")
+    expect(refused(typed(t, "ses_new"))).toBe(false)
+    expect(t.engine.forProcess("ses_new")).toMatchObject({ kind: "off" })
+  })
+
+  test("no backend, consent: Plan set while the same command is still running refuses the next one", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await t.engine.toolBefore(call("c1", "touch x"))
+    expect(refused(typed(t, "ses_1"))).toBe(false)
+    plannedFor(t, "ses_1", "plan")
+    expect(refused(typed(t, "ses_1"))).toBe(true)
+  })
+
+  test("no backend, consent: a recorded sub-session is held by its parent's Plan", () => {
+    const t = linux({ runWithoutBackend: true })
+    writeSessionFamily({ sessionID: "ses_child", parent: "ses_parent", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+    plannedFor(t, "ses_child", "manual")
+    expect(refused(typed(t, "ses_child"))).toBe(false)
+    plannedFor(t, "ses_parent", "plan")
+    expect(refused(typed(t, "ses_child"))).toBe(true)
+  })
+
+  // A sandbox escape as the plugin's tool grants it: the permission is asked, then the grant is recorded.
+  const askEscape = async (t: ReturnType<typeof setup>, mode: "manual" | "auto" | "bypass", command = "ls") => {
+    plannedFor(t, "ses_1", mode)
+    const request = evaluation({ action: "sandbox.escape", resources: [command] })
+    await t.engine.evaluate(request)
+    return request.effect
+  }
+
+  const escaped = (t: ReturnType<typeof setup>, command = "ls") => {
+    t.engine.grantEscape("ses_1", command)
+    t.engine.toolBefore(call("c1", command))
+    return run(t, command, { PATH: "/usr/bin", GITHUB_TOKEN: "secret" })
+  }
+
+  test("no backend: an escape that Bypass granted is an ordinary command, refused without the consent", async () => {
+    const t = linux({})
+    expect(await askEscape(t, "bypass")).toBe("allow")
+    const inv = escaped(t)
+    expect(refused(inv)).toBe(true)
+    expect(inv.command).toContain("Settings, Servers")
+    // Nothing says the escape was used: the command did not run.
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toEqual([])
+  })
+
+  test("no backend, consent: an escape that Bypass granted runs as any command does, its environment scrubbed", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await askEscape(t, "bypass")
+    const inv = escaped(t)
+    expect(inv.command).toBe("ls")
+    expect(inv.env).toEqual({ PATH: "/usr/bin" })
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toMatchObject([{ kind: "sandbox" }])
+  })
+
+  test("no backend, consent: an escape that Bypass granted is still refused once the session is in Plan", async () => {
+    const t = linux({ runWithoutBackend: true })
+    await askEscape(t, "bypass")
+    plannedFor(t, "ses_1", "plan")
+    expect(escaped(t).command).toContain("Plan mode")
+  })
+
+  test("no backend: two grants of one command that Bypass allowed are both Bypass's, never the person's", async () => {
+    const t = linux({})
+    await askEscape(t, "bypass")
+    await askEscape(t, "bypass")
+    t.engine.grantEscape("ses_1", "ls")
+    expect(refused(escaped(t))).toBe(true)
+  })
+
+  test.each(["manual", "auto"] as const)("no backend: in %s the escape is the person's to approve, and an approved one runs without the consent", async (mode) => {
+    const t = linux({})
+    expect(await askEscape(t, mode)).toBe("ask")
+    const inv = escaped(t)
+    expect(inv.command).toBe("ls")
+    expect(inv.env.GITHUB_TOKEN).toBe("secret")
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toMatchObject([{ kind: "escape" }])
+  })
+
+  test("an escape whose boundary profile cannot be built is refused, and the log does not say it was used", async () => {
+    const t = setup()
+    await askEscape(t, "bypass")
+    t.engine.grantEscape("ses_1", "ls")
+    t.engine.toolBefore(call("c1", "ls"))
+    // A file where the wrappers go: the profile cannot be installed.
+    writeFileSync(path.join(t.home, ".molly", "sandbox", "bin"), "not a directory")
+    const inv = run(t)
+    expect(refused(inv)).toBe(true)
+    expect(t.decisions().filter((entry) => entry.effect === "unsandboxed")).toEqual([])
+  })
+
+  test("with a backend an escape that Bypass granted keeps the boundary profile, consent or not", async () => {
+    for (const input of [{}, { runWithoutBackend: true }]) {
+      const t = setup(input)
+      await askEscape(t, "bypass")
+      const inv = escaped(t)
+      expect(readFileSync(inv.shell, "utf8")).toContain("sandbox-exec")
+    }
+  })
+
+  test("the consent changes nothing where there is a backend: the command is still wrapped", () => {
+    const t = setup({ runWithoutBackend: true })
+    const inv = run(t)
+    expect(inv.shell).not.toBe("/bin/zsh")
+    expect(t.decisions()[0]).toMatchObject({ kind: "sandbox", effect: "wrapped" })
+    expect(t.engine.forProcess(undefined).kind).toBe("profile")
+  })
+
+  test("a process of a session: refused without the consent, off with it, naming the consent and what to scrub", () => {
+    expect(linux({}).engine.forProcess(undefined)).toMatchObject({ kind: "refused" })
+    const result = linux({ runWithoutBackend: true }).engine.forProcess(undefined)
+    expect(result.kind).toBe("off")
+    if (result.kind !== "off") return
+    expect(result.reason).toContain("runWithoutBackend")
+    expect(result.scrubEnv).toContain("*_TOKEN")
+  })
+
+  test.each(["manual", "acceptEdits", "auto", "bypass"] as const)("no mode lets an agent write the consent with a file tool (%s)", async (mode) => {
+    for (const platform of ["linux", "darwin"] as const) {
+      const t = setup({ runWithoutBackend: true, permissions: { defaultMode: mode } }, { platform })
+      const request = evaluation({ action: "edit", resources: [path.join(t.home, ".molly", "sandbox", "config.json")] })
+      await t.engine.evaluate(request)
+      expect(request.effect).toBe("deny")
+      // A deny, which no mode answers: the folder is closed to reading too, so the rule that speaks first is that one.
+      expect(["credential-file", "protected-config"]).toContain(t.decisions().at(-1).rule)
+    }
   })
 
   test("an approved escape works where there is no backend too", () => {
@@ -616,6 +867,109 @@ describe("shellCreate", () => {
     const inv = invocation("make", root)
     engine.shellCreate(inv)
     expect(inv.command).toBe("make")
+  })
+
+  describe("no sandbox: Manual asks before every command that does more than read", () => {
+    const shell = async (t: ReturnType<typeof setup>, command: string, over: Partial<Evaluation> = {}, mode?: "manual" | "acceptEdits" | "auto" | "bypass" | "plan") => {
+      if (mode) writeSessionMode({ sessionID: "ses_1", mode, env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      const id = `c-${Math.random().toString(36).slice(2)}`
+      t.engine.toolBefore(call(id, command, { agent: over.agent ?? "build" }))
+      const event = evaluation({ action: "shell", resources: [command], source: { type: "tool", id, messageID: "m" }, ...over })
+      await t.engine.evaluate(event)
+      return event
+    }
+    const noSandboxRules = (t: ReturnType<typeof setup>) => t.decisions().filter((entry) => entry.rule === "no-sandbox")
+
+    test.each(["touch x", "rm x", "bun test", "curl http://localhost", "ls > out"])("%s asks and the log names the rule", async (command) => {
+      const t = linux({ runWithoutBackend: true })
+      const event = await shell(t, command)
+      expect(event.effect).toBe("ask")
+      expect(event.message).toStartWith("There is no sandbox")
+      expect(noSandboxRules(t)).toMatchObject([{ kind: "permission", effect: "ask", rule: "no-sandbox", action: "shell" }])
+    })
+
+    test.each(["ls", "git status", "cat a | grep b"])("%s only reads and goes through", async (command) => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, command)).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    // Inside a Code Mode program the call is not the plugin's to know: what it judges is the parts the core's scanner found.
+    test("a command with no call of its own is judged by its parts, redirects included", async () => {
+      const t = linux({ runWithoutBackend: true })
+      const parts = async (...resources: string[]) => {
+        const event = evaluation({ action: "shell", resources })
+        await t.engine.evaluate(event)
+        return event.effect
+      }
+      expect(await parts("ls", "git status")).toBe("allow")
+      expect(await parts("ls", "> out")).toBe("ask")
+      expect(await parts("ls", "cd . > out")).toBe("ask")
+      expect(await parts("ls", "touch x")).toBe("ask")
+    })
+
+    test("a sub-session follows its parent: Manual there asks here", async () => {
+      const t = linux({ runWithoutBackend: true, permissions: { defaultMode: "bypass" } })
+      await shell(t, "ls", {}, "manual")
+      writeSessionFamily({ sessionID: "ses_child", parent: "ses_1", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      expect((await shell(t, "touch x", { sessionID: "ses_child" })).effect).toBe("ask")
+    })
+
+    test("a command the person answered always for goes through, but a classifier question about it stays a question", async () => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, "touch x", { approved: true })).effect).toBe("allow")
+      expect((await shell(t, "sudo true", { approved: true })).effect).toBe("ask")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("a role with nobody to ask still gets the question, and a classifier question for it is still a refusal", async () => {
+      const t = linux({ runWithoutBackend: true })
+      expect((await shell(t, "touch x", { agent: "implementer" })).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ effect: "ask" }])
+      expect((await shell(t, "sudo true", { agent: "implementer" })).effect).toBe("deny")
+    })
+
+    test.each(["acceptEdits", "auto", "bypass"] as const)("%s, in the session and in a sub-session, is left as it was", async (mode) => {
+      const t = linux({ runWithoutBackend: true })
+      const own = await shell(t, "touch x", {}, mode)
+      writeSessionFamily({ sessionID: "ses_child", parent: "ses_1", keepOut: [], env: { MOLLY_HOME: path.join(t.home, ".molly") }, home: t.home })
+      const child = await shell(t, "touch x", { sessionID: "ses_child" })
+      // What these modes decided before is what they decide now: nothing of this rule is in the way.
+      expect(noSandboxRules(t)).toEqual([])
+      expect(own.message ?? "").not.toContain("no sandbox")
+      expect(child.message ?? "").not.toContain("no sandbox")
+    })
+
+    test("Plan keeps refusing a change, and the refusal is Plan's", async () => {
+      const t = linux({ runWithoutBackend: true })
+      const event = await shell(t, "touch x", {}, "plan")
+      expect(event.effect).toBe("deny")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("without the consent there is no card: the command is refused where it runs", async () => {
+      const t = linux({})
+      expect((await shell(t, "touch x")).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
+
+    test("with the sandbox mode off the commands run, so Manual asks", async () => {
+      const t = linux({ mode: "off" })
+      expect((await shell(t, "touch x")).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ rule: "no-sandbox" }])
+    })
+
+    test("with the classifier off Manual still asks", async () => {
+      const t = linux({ runWithoutBackend: true, classifier: { enabled: false } })
+      expect((await shell(t, "touch x")).effect).toBe("ask")
+      expect(noSandboxRules(t)).toMatchObject([{ rule: "no-sandbox" }])
+    })
+
+    test("on macOS nothing changes", async () => {
+      const t = setup({ runWithoutBackend: true })
+      expect((await shell(t, "touch x")).effect).toBe("allow")
+      expect(noSandboxRules(t)).toEqual([])
+    })
   })
 
   test("a worktree that is the home directory (or contains it) is refused", () => {
@@ -865,6 +1219,12 @@ describe("status", () => {
     expect(engine.status(undefined)).toEqual({ mode: "on", network: true })
     expect(engine.status("scout")).toEqual({ mode: "ask", network: false })
     expect(engine.status("other")).toEqual({ mode: "on", network: true })
+  })
+
+  test("never reports a sandbox where there is no backend, with or without the consent", () => {
+    for (const input of [{ mode: "on", network: false }, { runWithoutBackend: true, network: false }]) {
+      expect(setup(input, { platform: "linux" }).engine.status("build")).toEqual({ mode: "off", network: true })
+    }
   })
 })
 

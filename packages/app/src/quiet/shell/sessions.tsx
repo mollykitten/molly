@@ -63,7 +63,7 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
   const language = useLanguage()
   const side = () => props.actions.sidebar
   const active = () => props.session.mark === "active"
-  const marked = () => !!(props.session.place || props.session.progress || props.session.pr)
+  const marked = () => !!(props.session.host || props.session.place || props.session.progress || props.session.pr)
   const mark = () => props.session.mark
 
   // A finished session is a green dot; every other state is the tone of the same name.
@@ -122,6 +122,13 @@ export function SessionRow(props: { session: QuietSessionRow; actions: QuietNavA
       meta={
         marked() ? (
           <>
+            <Show when={props.session.host}>
+              {(host) => (
+                <NavMeta quiet="sessionHost" clip plain>
+                  {host()}
+                </NavMeta>
+              )}
+            </Show>
             <PlaceMark place={props.session.place} />
             <ProgressMark progress={props.session.progress} />
             <Show when={props.session.pr}>

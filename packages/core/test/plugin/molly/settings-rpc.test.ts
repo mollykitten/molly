@@ -129,6 +129,21 @@ describe("molly.settings over the real plugin host", () => {
     }),
   )
 
+  e2e.effect("updateSandbox gives and withdraws the consent to run without a backend, in the user's file only", () =>
+    Effect.gen(function* () {
+      const h = yield* harness()
+      const file = path.join(tmp, "home", "sandbox", "config.json")
+      const before = yield* h.rpc.safety({})
+      expect(before.sandbox.supported).toBe(process.platform === "darwin")
+      const given = yield* h.rpc.updateSandbox({ patch: { runWithoutBackend: true } })
+      expect(given.sandbox.runWithoutBackend).toBe(true)
+      expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ runWithoutBackend: true })
+      const withdrawn = yield* h.rpc.updateSandbox({ patch: { runWithoutBackend: false } })
+      expect(withdrawn.sandbox.runWithoutBackend).toBe(false)
+      expect(JSON.parse(readFileSync(file, "utf8"))).not.toHaveProperty("runWithoutBackend")
+    }),
+  )
+
   e2e.effect("updateJudge clamps the rounds, and the project's judge file only changes what is shown", () =>
     Effect.gen(function* () {
       const h = yield* harness({ ".molly/judge.json": JSON.stringify({ mode: "off" }) })

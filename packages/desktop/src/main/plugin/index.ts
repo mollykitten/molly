@@ -9,6 +9,7 @@ import { Shutdown } from "../lifecycle/shutdown"
 const LEVELS = { debug: "Debug", info: "Info", warn: "Warn", error: "Error" } as const
 
 import { DesktopCli } from "../service/desktop-cli"
+import { loadRemoteCli } from "../service/remote-cli-manifest"
 import { DesktopStorage } from "../storage"
 import type { PluginHost } from "./host"
 import { createDriver, loadedHost } from "./machine"
@@ -45,6 +46,17 @@ export const layer = Layer.effect(
       load: async () => {
         const [module, cli] = await Promise.all([import("./host"), runPromise(desktopCli.resolve)])
 
+        // molly: what an SSH machine installs; a build without a usable manifest only loses SSH.
+        const remote = loadRemoteCli({
+          packaged: app.isPackaged,
+          resourcesPath: process.resourcesPath,
+          version: cli.version,
+          env: process.env,
+        })
+
+        if (app.isPackaged && remote.unavailable)
+          runFork(Effect.logWarning("remote CLI unavailable", { reason: remote.unavailable }))
+
         return () =>
           module.createHost({
             db: storage.db,
@@ -54,6 +66,7 @@ export const layer = Layer.effect(
               command: cli.command,
               binary: cli.binary,
               development: !app.isPackaged && !cli.binary,
+              remote,
             },
             subscriptions,
             servers,

@@ -3,6 +3,7 @@ import { createEngine, type ProcessSandbox } from "./engine.js"
 import { canonical } from "./paths.js"
 
 export type { ProcessSandbox }
+export { hasBackend, scrub } from "./config.js"
 
 // A formatter is not a shell command, so the shell hook never sees it. The server starts it for a session, and it runs code the
 // session may have written (`prettier.config.js`, a `.prettierrc.js`, a plugin in `node_modules`). This gives it the profile that

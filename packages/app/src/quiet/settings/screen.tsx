@@ -1,4 +1,4 @@
-import { createEffect, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
+import { createEffect, createMemo, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettingsSurface } from "@/settings/surface"
@@ -16,10 +16,12 @@ import { closeClaudeImport, isClaudeImportOpen } from "../claude-import/open"
 import { UsagePage } from "../usage/usage-page"
 import { ProvidersPage } from "./providers-page"
 import { ForgesPage } from "./forges-page"
+import { ServersPage } from "./servers-page"
+import { PerServer } from "./per-server"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
-import { EmptyState, LinkButton, SettingsPage } from "@molly/quiet-kit"
+import { EmptyState, LinkButton, SettingsHeadControl, SettingsPage } from "@molly/quiet-kit"
 
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
 const SUFFIX = {
@@ -28,6 +30,7 @@ const SUFFIX = {
   usage: "quiet.settings.nav.usage",
   projects: "quiet.settings.nav.projects",
   providers: "quiet.settings.nav.providers",
+  servers: "quiet.settings.nav.servers",
   forges: "quiet.settings.nav.forges",
   about: "quiet.settings.nav.about",
   safety: "quiet.settings.nav.safety",
@@ -46,7 +49,8 @@ export function QuietSettingsScreen() {
 
   const dialog = useDialog()
 
-  const page = () => quietSettingsPage(surface.view())
+  // A memo: the import screen closes when the page changes, not when the same page shows another server.
+  const page = createMemo(() => quietSettingsPage(surface.view()))
 
   // Escape leaves Settings, as it does upstream, wherever focus is (the screen has no focus root of its own).
   onMount(() => {
@@ -94,6 +98,9 @@ export function QuietSettingsScreen() {
         <Match when={page() === "providers"}>
           <ProvidersPage />
         </Match>
+        <Match when={page() === "servers"}>
+          <ServersPage />
+        </Match>
         <Match when={page() === "forges"}>
           <ForgesPage />
         </Match>
@@ -107,10 +114,10 @@ export function QuietSettingsScreen() {
           <AboutPage />
         </Match>
         <Match when={page() === "safety"}>
-          <SafetyPage />
+          <PerServer title={language.t("quiet.safety.title")}>{() => <SafetyPage />}</PerServer>
         </Match>
         <Match when={page() === "bench"}>
-          <BenchPage />
+          <PerServer title={language.t("quiet.settings.nav.bench")}>{() => <BenchPage />}</PerServer>
         </Match>
       </Switch>
     </Show>
@@ -153,7 +160,9 @@ function BenchPage() {
       </Show>
       {/* Apart from the runs: shown only when the server answers for safety, so a server without it just has the runs. */}
       <Show when={sandbox.ready()}>
-        <QuietDeveloperSandbox {...sandbox.props} />
+        <SettingsHeadControl control={undefined}>
+          <QuietDeveloperSandbox {...sandbox.props} />
+        </SettingsHeadControl>
       </Show>
     </>
   )

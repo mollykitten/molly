@@ -6,6 +6,7 @@ import { useModels } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettingsSurface } from "@/settings/surface"
+import { connectView } from "@/settings/route"
 import { messageOf, reasonOf, settled, useProjectDirectory, useSettingsRpc } from "./data"
 import { claudeFromIntegration, modelOptions, type ModelsActions, type ModelsProps } from "./models-view"
 import { whenAvailable } from "./retry"
@@ -102,7 +103,7 @@ export function createModelsData() {
     setRouting: (patch) => void write((client) => client.setRouting({ patch }, location())),
     setCap: (layer, scope, amount) => void write((client) => client.setCap({ layer, scope, amount }, location())),
     setProject: setPicked,
-    connectOpenRouter: () => surface.replace({ type: "root", tab: "providers", connect: "openrouter" }),
+    connectOpenRouter: () => surface.replace(connectView(surface.view(), "openrouter")),
     openFile: (file) => {
       const current = settled(view)
 

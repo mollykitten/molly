@@ -57,7 +57,8 @@ export function SessionPermissionDock(props: {
       onDecide={decide}
       request={approvalRequest(props.request, {
         subject: subject(),
-        scope: props.request.resources[0] ?? props.request.action,
+        // "Always" saves the request's patterns (`rm *`), so the button names those.
+        scope: props.request.save?.join(", ") || (props.request.resources[0] ?? props.request.action),
         message: props.request.message ?? toolDescription(),
       })}
     />

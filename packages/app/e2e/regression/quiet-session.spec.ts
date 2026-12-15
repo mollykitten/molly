@@ -142,7 +142,7 @@ test.describe("approval card", () => {
     action: "shell",
     resources: ["git status"],
     metadata: { input: { command: "git status" } },
-    save: [],
+    save: ["git status *"],
   }
 
   async function ask(page: Page) {
@@ -163,7 +163,7 @@ test.describe("approval card", () => {
 
   for (const row of [
     { button: "Allow once", decision: "once" },
-    { button: "Always for git status", decision: "always" },
+    { button: "Always for git status *", decision: "always" },
     { button: "Deny", decision: "reject" },
   ]) {
     test(`${row.button} answers the request with ${row.decision}`, async ({ page }) => {

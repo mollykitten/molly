@@ -25,6 +25,7 @@ dist-ssr
 out/
 
 resources/opencode-cli*
+resources/remote-cli.json
 resources/icons
 resources/licenses
 resources/*.metainfo.xml

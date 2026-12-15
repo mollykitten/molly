@@ -1,4 +1,11 @@
 import { isRpcError, isRpcInternalError } from "@opencode/client/promise"
+import { Option, Schema } from "effect"
+
+const decodeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))
+
+/** What a failed call says: an RPC error or an Error carries `message`; anything else is shown as it is. */
+export const messageOf = (failure: Parameters<typeof decodeFailure>[0]) =>
+  Option.match(decodeFailure(failure), { onNone: () => String(failure), onSome: (value) => value.message })
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 

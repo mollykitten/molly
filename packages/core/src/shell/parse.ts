@@ -216,7 +216,9 @@ export function scan(
       if (directoryCommand) {
         const resolved = directoryArgs(directoryCommand, powershell, cwd, shell, home, rules)
         output.directories.push(...resolved.directories)
-        if (directoryCommand === parts && resolved.complete) continue
+        // molly: `cd . > file` empties the file, so a directory command that writes one is still a command to ask about. The
+        // scanner already left `2>/dev/null` and `>&2` out of the resource; a quoted `>` only asks more.
+        if (directoryCommand === parts && resolved.complete && !item.resource.includes(">")) continue
       }
       const selected = prefix(words)
       const conventional = `${selected.join(" ")} *`

@@ -417,10 +417,11 @@ function failed(
     }
 
   // Only a saved server reconnects by itself, and only from failures that another try can fix.
+  // An install is not tried again on its own: each try downloads the whole CLI.
   const retry =
     !!server.savedConfig &&
     failures < SSH_RETRY_LIMIT &&
-    !["input", "platform", "unpublished", "host-key", "ssh-missing"].includes(code) &&
+    !["input", "platform", "unpublished", "install", "host-key", "ssh-missing"].includes(code) &&
     !/Permission denied/.test(detail)
 
   if (!retry)

@@ -32,6 +32,8 @@ export interface Patch {
   readonly defaultMode?: PermissionMode
   /** Advanced: run commands with no sandbox at all (`true` pins everyone to `off`; `false` takes every `off` away). */
   readonly sandboxOff?: boolean
+  /** The person's consent to run commands where there is no sandbox backend; `false` takes it out of the file. */
+  readonly runWithoutBackend?: boolean
   readonly mode?: Mode
   readonly network?: boolean
   readonly keychain?: boolean
@@ -159,6 +161,8 @@ export function applyPatch(input: Doc, patch: Patch): Doc {
   }
   if (patch.network !== undefined) doc.network = patch.network
   if (patch.keychain !== undefined) doc.allowKeychain = patch.keychain
+  if (patch.runWithoutBackend === true) doc.runWithoutBackend = true
+  if (patch.runWithoutBackend === false) delete doc.runWithoutBackend
   if (patch.grayCases !== undefined) applyGrayCases(doc, patch.grayCases)
 
   if (patch.class) {
@@ -243,6 +247,8 @@ export interface View {
   readonly defaultMode: PermissionMode
   /** True when any agent runs with no sandbox (`off`): the advanced setting in Developer. */
   readonly sandboxOff: boolean
+  /** Whether commands may run unwrapped where there is no backend. Means nothing where there is one. */
+  readonly runWithoutBackend: boolean
   readonly mode: Mode
   readonly network: boolean
   readonly keychain: boolean
@@ -279,6 +285,7 @@ export function view(env: Record<string, string | undefined> = process.env, home
   return {
     defaultMode: config.defaultPermissionMode,
     sandboxOff: classes.some((item) => item.mode === "off"),
+    runWithoutBackend: config.runWithoutBackend,
     mode: config.mode,
     network: config.network,
     keychain: config.allowKeychain,

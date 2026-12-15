@@ -3,13 +3,14 @@ import type { CommandPaletteEntry } from "@/shell/commands/palette"
 import type { SettingsRootTab } from "./route"
 import { useSettingsSurface } from "./surface"
 
-// molly: Settings has these seven pages and nothing else to search, so the palette lists the pages themselves.
+// molly: Settings has these pages and nothing else to search, so the palette lists the pages themselves.
 const pages = [
   { tab: "appearance", title: "quiet.settings.nav.appearance" },
   { tab: "models", title: "quiet.settings.nav.models" },
   { tab: "usage", title: "quiet.settings.nav.usage" },
   { tab: "projects", title: "quiet.settings.nav.projects" },
   { tab: "providers", title: "quiet.settings.nav.providers" },
+  { tab: "servers", title: "quiet.settings.nav.servers" },
   { tab: "forges", title: "quiet.settings.nav.forges" },
   { tab: "extensions", title: "quiet.settings.nav.extensions" },
   { tab: "shortcuts", title: "quiet.settings.nav.shortcuts" },

@@ -51,6 +51,33 @@ it.live(
 )
 
 it.live(
+  "OpenSSH's host key question is a confirmation, a server's other questions are not",
+  Effect.gen(function* () {
+    const prompts = yield* Queue.unbounded<{ id: string; text: string; confirm: boolean }>()
+
+    const bridge = yield* createAskpass({
+      binary: "unused",
+      prompt: (prompt) => Queue.offer(prompts, prompt).pipe(Effect.asVoid),
+      clear: () => Effect.void,
+    })
+
+    const ask = Effect.fnUntraced(function* (text: string) {
+      const reply = yield* request(bridge.env, text).pipe(Effect.forkScoped)
+      const prompt = yield* Queue.take(prompts)
+      yield* bridge.respond(prompt.id, "yes")
+      expect(yield* Fiber.join(reply)).toBe('{"value":"yes"}')
+
+      return prompt.confirm
+    })
+
+    const question = "Are you sure you want to continue connecting"
+    expect(yield* ask(`Host 'box' can't be established.\n${question} (yes/no/[fingerprint])? `)).toBe(true)
+    expect(yield* ask(`${question} (yes/no)? `)).toBe(true)
+    expect(yield* ask("(yes/no)? Password: ")).toBe(false)
+  }),
+)
+
+it.live(
   "closing the scope closes waiting helpers; invalid bridge credentials cannot prompt",
   Effect.gen(function* () {
     const parent = yield* Scope.Scope

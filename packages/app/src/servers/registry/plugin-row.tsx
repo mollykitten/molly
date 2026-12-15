@@ -32,7 +32,7 @@ export function PluginServerRow(props: { server: ServerConnection.Key; controlle
 }
 
 // The SDK's health has no stages: a server that is not ready, or not checked yet, reports none.
-function toPluginHealth(health: ServerHealth | undefined): PluginHealth {
+export function toPluginHealth(health: ServerHealth | undefined): PluginHealth {
   if (health?.type === "healthy") return { healthy: true, version: health.version }
 
   if (health?.type === "checking") return health.managed ? { healthy: false, checking: true } : undefined
