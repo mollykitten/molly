@@ -1,5 +1,16 @@
 import { Predicate } from "effect"
-import { createEffect, createMemo, createResource, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  type Accessor,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
@@ -20,6 +31,7 @@ import type { PermissionMode } from "@/composer/permission-mode"
 import { sessionPlace } from "@/new-session/workspace/plan"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { SessionModel } from "@/session/model"
+import type { SessionTimelineInteraction } from "@/session/timeline/interaction"
 import { quietApproval } from "../adapter/approval"
 import { PLAN_APPROVE } from "@/session/requests/approval-request"
 import { planModel, sessionPlan } from "../adapter/plan"
@@ -28,6 +40,7 @@ import { quietProposal } from "../adapter/proposals-map"
 import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, buildTurnPhase, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
 import { createShellOutputs } from "./outputs"
+import { createReader } from "./reader"
 import { rewindAsk, rewindBlocked, rewoundLines, undoneNotice } from "../adapter/rewind"
 import { showToast } from "@/shell/notifications/toast"
 import { GitHeader } from "../git/chip"
@@ -35,6 +48,8 @@ import { createdPrIn, wrapUpOf } from "../git/view"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useQuietScreen, useQuietTopbar } from "../shell/layout"
 import { QuietSessionBody, selectedQuote, type QuietQuote } from "./body"
+import { createSessionFind, inFindScope } from "./find"
+import { QuietFindBar } from "./find-bar"
 import { useCommand } from "@/shell/commands/command"
 import "./real.css"
 import type { QuietBlock } from "./model"
@@ -62,6 +77,8 @@ export function QuietSessionPanel(props: {
   view: Accessor<MountedSession>
   screen: SessionScreen
   requests: Requests
+  /** What the session's page shares with its transcript: who is at the end, and paging older messages. */
+  timeline: Pick<SessionTimelineInteraction, "follow" | "view">
   /** Rewinding the conversation to one of the person's messages, and the way back while that rewind is staged. */
   rewind: { to: (messageID: string) => Promise<void>; undo: () => Promise<void>; busy: () => boolean }
   /** The composer region of the session, docks and all. */
@@ -572,28 +589,32 @@ export function QuietSessionPanel(props: {
     onInspector: props.toggleSide,
   }))
 
-  // Follow the conversation while the reader is at its end. A reply's markdown renders after the turns change and grows as
-  // it does (a code block, a table), so this watches the column's size, which every change to the conversation moves, and
-  // not the turns. While the reader is at the end the end stays in view; once they scroll up, nothing pulls them back. The
-  // flag is the reader's position before the column grew: measured after, a tall block would look like scrolling up.
-  // Set up when the scroller exists: the body mounts once the session is ready.
-  const follow = (element: HTMLDivElement) => {
-    const column = element.querySelector("[data-quiet='column']")
+  // Find in the session: the text on screen, marked, with the history loaded for it. The bar sits over the conversation.
+  const find = createSessionFind({
+    id: sessionID,
+    more: (id) => data.session.message.more(id),
+    loadAll: async (id, signal) => {
+      await data.session.message.loadMore(id, { all: true, signal })
+    },
+    fallback: (page) => page?.querySelector<HTMLElement>('[data-component="composer-editor"]'),
+  })
 
-    if (!column || typeof ResizeObserver === "undefined") return
-    let following = true
+  // The reader's place: the end while they are there, the line they read once they scroll up, older messages near the top.
+  const reader = createReader(props.timeline)
 
-    const atEnd = () => element.scrollHeight - element.scrollTop - element.clientHeight < 120
-    const track = () => (following = atEnd())
-    const observer = new ResizeObserver(() => following && element.scrollTo({ top: element.scrollHeight }))
+  // The body stays mounted from one loaded session to the next, and where the reader was in the last is not theirs in
+  // this one. A render effect, so it comes before anything that takes them somewhere here.
+  createRenderEffect(on(session.identity.sessionKey, () => reader.reset(), { defer: true }))
 
-    element.addEventListener("scroll", track, { passive: true })
-    observer.observe(column)
-    onCleanup(() => {
-      element.removeEventListener("scroll", track)
-      observer.disconnect()
-    })
-  }
+  // An older page is on the page by the time this runs, and the history machine has not looked at the position again yet:
+  // unmoved, a reader still near the top would load page after page.
+  createEffect(on(() => session.history.visibleMessages()[0]?.id, () => reader.settle(), { defer: true }))
+
+  // A jump to a match moves the reader: what the column grows by before the scroll event says so must not pull them back.
+  onCleanup(find.onJump(reader.jumped))
+
+  // The conversation makes room for the bar above its first message (`session.css`): the line being read stays where it is.
+  createEffect(on(find.open, () => reader.settle(), { defer: true }))
 
   // The key that quotes text selected in a reply, for a person who selected it with the keyboard or does not want to reach
   // for the bar. Without such a selection the key is not this command's: it goes on to whatever else has it.
@@ -618,6 +639,22 @@ export function QuietSessionPanel(props: {
     },
   ])
 
+  // The key that opens the find, from anywhere in the conversation or its composer (a text field too); in a side panel, the
+  // terminal or the browser it is theirs. Pressed again, it selects the query.
+  command.register("quiet-find", () => [
+    {
+      id: "session.find",
+      title: language.t("command.session.find"),
+      category: language.t("command.category.session"),
+      section: "session",
+      keybind: "mod+f",
+      editable: true,
+      disabled: !props.ready(),
+      when: (event) => inFindScope(event.target),
+      onSelect: () => find.show(),
+    },
+  ])
+
   const quote = (): QuietQuote | undefined =>
     props.quote && { ...props.quote, shortcut: () => command.keybind("session.quote.selection") }
 
@@ -630,7 +667,15 @@ export function QuietSessionPanel(props: {
         composer={props.composer}
         notice={<ServerSandboxNotice directory={session.workspace.directory()} />}
         quote={quote()}
-        scrollRef={follow}
+        scrollRef={(element) => {
+          reader.ref(element)
+          find.attach(element)
+        }}
+        find={
+          <Show when={find.open()}>
+            <QuietFindBar find={find} />
+          </Show>
+        }
       />
     </Show>
   )

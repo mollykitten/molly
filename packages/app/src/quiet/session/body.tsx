@@ -73,6 +73,8 @@ export function QuietSessionBody(props: {
    * composer to quote into in a sub-session, and a shell command takes no quotes).
    */
   quote?: QuietQuote
+  /** The find bar over the conversation, while it is open. */
+  find?: JSX.Element
 }) {
   const language = useLanguage()
   let card!: HTMLDivElement
@@ -90,7 +92,8 @@ export function QuietSessionBody(props: {
   })
 
   return (
-    <div class="q-page">
+    // The page is the conversation's and its composer's: a find key pressed in it finds in the session, not in a file beside it.
+    <div class="q-page" data-find-scope="session">
       <div
         class="q-scroll"
         ref={(element) => {
@@ -102,6 +105,7 @@ export function QuietSessionBody(props: {
           <QuietTimeline turns={props.turns} />
         </div>
       </div>
+      {props.find}
       <Show when={props.quote}>
         {(quote) => (
           <SelectionToolbar

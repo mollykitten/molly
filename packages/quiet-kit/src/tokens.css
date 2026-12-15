@@ -82,6 +82,7 @@
   /* measures: the widths a line of text, a table, a chip or a field keeps. A floor or a cap is a measure like any other, so a
      screen takes it from here (the guard checks min- and max- sizes too). */
   --qk-measure-notice: 420px; /* a notice's text, a form field in a settings row */
+  --qk-measure-find: 400px; /* the find bar over the conversation: its width, down to the column's width less a margin on each side */
   --qk-measure-toast: 320px; /* a toast: its width, down to the window's width less a margin on each side */
   --qk-toast-peek: 10px; /* the pile of toasts: how far each one behind the front shows above it */
   --qk-toast-fold: 0.05; /* ... and how much narrower each one is than the one before it */
@@ -152,6 +153,7 @@
   /* stacking: a scrim under a sheet under a popover under a toast */
   --qk-z-scrim: 20;
   --qk-z-sheet: 30;
+  --qk-z-find: 10; /* the find bar: over the conversation, under the sheets and popovers */
   --qk-z-popover: 60;
   --qk-z-toast: 1000;
 
@@ -204,6 +206,11 @@
   --qk-fold-fade: 120ms; /* ... and its labels, which go first */
   --qk-tip: 125ms; /* a hint beside a row */
   --qk-focus: var(--link);
+  /* what the conversation's find marks: every match in a tint of the warm tone, the current one in the tone itself with the
+     text of an accent button over it (a tint under the current match would not stand out from the rest in either theme) */
+  --qk-find-match: color-mix(in srgb, var(--warn) 26%, transparent);
+  --qk-find-current: var(--warn);
+  --qk-find-current-text: var(--on-acc);
   --qk-accent: var(--q-accent, var(--ok));
 }
 

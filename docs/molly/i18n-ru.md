@@ -93,6 +93,7 @@ One Russian form per term. When English has two words for one thing, Russian sti
 | folder / directory | папка | |
 | file | файл | |
 | message | сообщение | |
+| find in session (the ⌘F bar over a conversation) | поиск по сессии | "Find" is «Найти» in the field's placeholder; "No matches" is «Ничего не найдено»; the count is «3 из 12» and «3 из 12+» while the history is still loading |
 | prompt | промпт | |
 | context | контекст | |
 | tool | инструмент | |
