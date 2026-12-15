@@ -118,6 +118,87 @@ for (const theme of ["light", "dark"]) {
 
   expect(search.step >= 6, `${theme} sidebar search: a step before the first section (${search.step?.toFixed(1)})`)
 
+  // ---- the sidebar's group headings ----
+  // A stack of folded groups is a list of rows: the step between two headings is the step between two place rows (Inbox,
+  // Automations). The dots of a group's menu take the place of its count, so the two never show at once, at rest, on hover, on
+  // focus and with the menu open; an open group's name stops before the dots.
+  await open("quiet-sidebar--folded")
+  await shot("grid-sidebar-groups")
+  const groups = await page.evaluate(() => {
+    const top = (el) => el?.getBoundingClientRect().top
+    const rows = [...document.querySelectorAll('[data-quiet^="nav"]')].filter((el) => el.classList.contains("qk-nav-item"))
+    const heads = [...document.querySelectorAll(".qk-nav-section:not([data-expanded]) > .qk-nav-section-head")]
+    const folded = heads.map((el) => top(el))
+
+    return {
+      row: rows.length > 1 ? top(rows[1]) - top(rows[0]) : undefined,
+      steps: folded.slice(1).map((y, index) => y - folded[index]),
+      heights: heads.map((el) => el.getBoundingClientRect().height),
+    }
+  })
+
+  expect(groups.row !== undefined && groups.steps.length > 2, `${theme} sidebar groups: a stack of folded headings (${groups.steps.length + 1}), the rows to compare with (${groups.row})`)
+  expect(groups.steps.every((y, index) => index === 0 || near(y, groups.row)), `${theme} sidebar groups: folded headings step like rows (${groups.steps.map((y) => y.toFixed(0)).join(", ")}; rows ${groups.row})`)
+
+  const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const state = (name) =>
+    page.evaluate((name) => {
+      const section = [...document.querySelectorAll(".qk-nav-section")].find((el) => el.querySelector(".qk-nav-section-label")?.textContent === name)
+      const count = section?.querySelector(".qk-nav-section-count")
+      const dots = section?.querySelector(".qk-nav-section-actions")
+      const label = section?.querySelector(".qk-nav-section-label")
+      const box = (el) => (el ? el.getBoundingClientRect().toJSON() : undefined)
+
+      return {
+        count: box(count),
+        dots: box(dots),
+        countShown: count ? getComputedStyle(count).visibility !== "hidden" : false,
+        dotsShown: dots ? getComputedStyle(dots).opacity !== "0" : false,
+        labelEnd: label ? label.getBoundingClientRect().right - parseFloat(getComputedStyle(label).paddingRight) : undefined,
+      }
+    }, name)
+  const apart = (name, at, now) => {
+    // Whichever of the two is on screen, it is the only one: when both are laid out over each other, one is hidden.
+    const both = now.count && now.dots && overlap(now.count, now.dots)
+
+    expect(!(both && now.countShown && now.dotsShown), `${theme} sidebar groups: ${name} ${at}: the count and the dots are never both shown`)
+  }
+
+  const molly = page.locator(".qk-nav-section").filter({ hasText: "molly" }).first()
+  const rest = await state("molly")
+  apart("molly", "at rest", rest)
+  expect(rest.countShown && !rest.dotsShown, `${theme} sidebar groups: molly at rest shows its count, not the dots`)
+
+  await molly.hover()
+  await page.waitForTimeout(300)
+  const hover = await state("molly")
+  apart("molly", "on hover", hover)
+  expect(hover.dotsShown && !hover.countShown, `${theme} sidebar groups: molly on hover shows the dots in place of the count`)
+
+  await page.mouse.move(700, 450)
+  await molly.getByRole("button", { name: /actions/i }).focus({ timeout: 2000 }).catch(() => undefined)
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Shift+Tab")
+  await page.waitForTimeout(300)
+  const focus = await state("molly")
+  apart("molly", "on focus", focus)
+  expect(focus.dotsShown && !focus.countShown, `${theme} sidebar groups: molly on focus shows the dots in place of the count`)
+
+  await molly.locator(".qk-nav-section-actions button").click()
+  await page.mouse.move(700, 450)
+  await page.waitForTimeout(300)
+  const menu = await state("molly")
+  apart("molly", "with its menu open", menu)
+  expect(menu.dotsShown && !menu.countShown, `${theme} sidebar groups: molly with its menu open shows the dots in place of the count`)
+  await page.keyboard.press("Escape")
+
+  const open1 = page.locator(".qk-nav-section[data-expanded]").filter({ has: page.locator(".qk-nav-section-actions") }).first()
+  const openName = await open1.locator(".qk-nav-section-label").textContent()
+  await open1.hover()
+  await page.waitForTimeout(300)
+  const opened = await state(openName)
+  expect(opened.dots && opened.labelEnd !== undefined && opened.labelEnd <= opened.dots.left + 4, `${theme} sidebar groups: an open group's name stops before the dots (${opened.labelEnd?.toFixed(1)}, ${opened.dots?.left.toFixed(1)})`)
+
   // ---- the top bar across screens ----
   // One bar height, so the sidebar starts at one y on Home and in a session.
   const bar = async (id) => {

@@ -8,6 +8,7 @@
 .q-root {
   --qk-nav-check: var(--qk-s-4); /* the box of a selected row */
   --qk-result-lines: 2; /* lines of a search hit's text */
+  --qk-nav-group-gap: calc(var(--qk-s-5) - var(--qk-s-1)); /* the step before an open group's heading and after its last row */
 }
 
 /* ---- the scrolling list ---- */
@@ -15,7 +16,7 @@
 .q-root .qk-nav-scroll {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--qk-s-5) - var(--qk-s-1));
+  gap: var(--qk-nav-gap);
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
@@ -121,6 +122,23 @@
   gap: var(--qk-s-1) var(--qk-s-4);
   min-height: var(--qk-control-sm);
   padding-bottom: var(--qk-s-1);
+}
+
+/* The headings of a list of folded groups are a list of rows: one row's height and the rows' own 2 between them, the step of
+ * Inbox and Memory above. A group that is open sets itself apart from what is around it: a group step before its heading and
+ * after its last row (it was a step between every two groups, so a stack of folded ones stood 20px apart). */
+.q-root .qk-nav-section:not([data-expanded]) > .qk-nav-section-head {
+  min-height: var(--qk-nav-row);
+  padding-bottom: 0;
+}
+
+.q-root .qk-nav-section:not([data-expanded]) .qk-nav-section-toggle {
+  min-height: var(--qk-nav-row);
+}
+
+.q-root .qk-nav-section[data-expanded]:not(:first-child),
+.q-root .qk-nav-section[data-expanded] + .qk-nav-section {
+  margin-top: calc(var(--qk-nav-group-gap) - var(--qk-nav-gap));
 }
 
 /* Half a step after the 12px chevron: the heading's text starts on the session titles' edge (a 6px dot and 8 after it). */
@@ -234,8 +252,18 @@
 }
 
 /* a section's head keeps its 4 below the toggle: the dots center on the toggle, not on the toggle and that 4 */
-.q-root .qk-nav-section-actions {
+.q-root .qk-nav-section[data-expanded] .qk-nav-section-actions {
   inset-block-end: var(--qk-s-1);
+}
+
+/* The dots take the place of the count (as they do a session's marks), and the name of an open section, which has no count, stops
+ * before them. The count keeps its box so the name does not run into where it was. */
+.q-root .qk-nav-section[data-menu]:is(:hover, :focus-within, [data-open]) .qk-nav-section-count {
+  visibility: hidden;
+}
+
+.q-root .qk-nav-section[data-menu][data-expanded]:is(:hover, :focus-within, [data-open]) .qk-nav-section-label {
+  padding-inline-end: var(--qk-s-5);
 }
 
 .q-root .qk-session[data-menu]:is(:hover, :focus-within, [data-open]) .qk-session-actions,
@@ -266,8 +294,13 @@
     pointer-events: auto;
   }
 
-  .q-root .qk-session[data-menu] .qk-nav-trailing {
+  .q-root .qk-session[data-menu] .qk-nav-trailing,
+  .q-root .qk-nav-section[data-menu] .qk-nav-section-count {
     visibility: hidden;
+  }
+
+  .q-root .qk-nav-section[data-menu][data-expanded] .qk-nav-section-label {
+    padding-inline-end: var(--qk-s-5);
   }
 
   .q-root .qk-session[data-menu][data-meta] .qk-nav-text {
