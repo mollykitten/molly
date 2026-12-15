@@ -391,7 +391,8 @@ export function createSidebarController(input: {
 
     tabs.select(tab)
 
-    if (messageID) navigate(`${tabHref(tab)}#message-${messageID}`, { replace: true })
+    // The `jump` of the state is new each time, so the same result followed again is followed, hash and all.
+    if (messageID) navigate(`${tabHref(tab)}#message-${messageID}`, { replace: true, state: { jump: Date.now() } })
 
     // Looking at a session that the person marked unread by hand reads it.
     const sidebar = sidebarOf(server)

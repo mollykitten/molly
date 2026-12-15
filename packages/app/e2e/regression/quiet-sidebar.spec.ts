@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 import { project, provider, sessionHref } from "../utils/app"
 import { fakeSidebar } from "../utils/sidebar"
+import { userMessage, userText } from "../utils/timeline"
 import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace } from "../utils/workspace"
 
@@ -46,6 +47,8 @@ const sessions = make(COUNT)
 const TARGET = id(5)
 
 const MESSAGE = "msg_sb_target"
+
+const WORDS = "The walrus module reads the config before the tunnel starts."
 
 const shots = process.env.SB_SHOTS
 
@@ -109,7 +112,7 @@ const fixture = () =>
         { messageID: "msg_sb_other", text: "Nothing about it here." },
         {
           messageID: MESSAGE,
-          text: "The walrus module reads the config before the tunnel starts.",
+          text: WORDS,
         },
       ],
       [id(8)]: [
@@ -162,7 +165,14 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" })
-    await open(page, fixture())
+    await open(page, fixture(), {
+      // The hit's session has its message: a link to one that is gone is dropped from the URL.
+      workspace: {
+        pageMessages: (sessionID: string) => ({
+          items: sessionID === TARGET ? [userMessage([userText(WORDS, { id: `prt_${MESSAGE}` })], { id: MESSAGE })] : [],
+        }),
+      },
+    })
 
     await page.locator('[data-quiet="sidebarSearch"] input').fill("walrus")
 
@@ -175,6 +185,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await results.first().click()
     await expect(page).toHaveURL(new RegExp(`${TARGET}.*#message-${MESSAGE}`))
+    await expect(page.locator('[data-quiet="column"]')).toContainText(WORDS)
     // The search stays, so the next result is one click away.
     await expect(page.locator('[data-quiet="sidebarSearch"] input')).toHaveValue("walrus")
     await expect(results).toHaveCount(2)

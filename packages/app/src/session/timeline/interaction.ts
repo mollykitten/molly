@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Ac
 import { createStore } from "solid-js/store"
 import { frameLoop } from "@opencode/ui/motion"
 import type { SessionModel } from "../model"
+import { messageIdFromHash } from "../message-id-from-hash"
 import { createTimelineCursor } from "./cursor"
 import { cursorMessageID, freshCursorMessageID, hasFreshCursorOrSeek, SCROLL_MOVED_EVENT } from "./cursor-machine"
 import { createTimelineFollow } from "./follow"
@@ -28,7 +29,8 @@ import { createTimelineModel } from "./model"
 
 /** `visible`: the conversation is on screen, not behind another narrow-screen view. */
 export function createSessionTimelineInteraction(session: SessionModel, visible: Accessor<boolean>) {
-  const location = useLocation<{ reveal?: string }>()
+  // molly: `jump` is new on every follow of a message link, so the same link followed again is seen.
+  const location = useLocation<{ reveal?: string; jump?: number }>()
   const timeline = createTimelineModel({ session })
 
   const [state, setState] = createStore<{
@@ -59,9 +61,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
   const detach = () => follow.dispatch({ type: "detach" })
 
   let scroller: HTMLDivElement | undefined
-  // molly: the scroller of a view that pages history but has no cursor, scroll state or reveal (Quiet's transcript).
-  let historyScroller: HTMLDivElement | undefined
-  const pagingScroller = () => scroller ?? historyScroller
+  // molly: the view with no virtualizer, scroll state or reveal (Quiet's transcript): it pages history, and the cursor asks
+  // it to bring a message in.
+  const [plain, setPlain] = createSignal<{ scroller: HTMLDivElement; bring: (messageID: string) => boolean }>()
+  const pagingScroller = () => scroller ?? untrack(plain)?.scroller
   const [revealState, setRevealState] = createSignal(createRouteRevealState())
   createEffect(() => {
     const event = { type: "route.synced", entryKey: location.key, target: location.state?.reveal } as const
@@ -159,7 +162,9 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
 
   const cursor = createTimelineCursor({
     sessionKey: session.identity.sessionKey,
-    viewReady: createMemo(() => !!session.identity.params.id && timeline.ready() && !!state.refs.scroller && visible()),
+    viewReady: createMemo(
+      () => !!session.identity.params.id && timeline.ready() && !!(state.refs.scroller || plain()) && visible(),
+    ),
     following: follow.following,
     visibleUserMessages,
     syncing: () => timeline.resource.loading,
@@ -179,7 +184,13 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     seekHistory: () => dispatchHistory(SEEK_REQUESTED_EVENT),
     // A route reveal, still waiting or holding its tool call in place, keeps the session off its end.
     revealing: () => !!follow.anchor() || !!routeRevealTarget(revealState()),
+    // molly: a link from the search may name a reply, not only a prompt.
+    loaded: (id) => (plain() ? session.history.visibleMessages().some((message) => message.id === id) : undefined),
+    bring: (id) => untrack(plain)?.bring(id),
   })
+
+  // molly: the hash of a link followed again is the one already there, which the router does not report.
+  createEffect(on(() => location.state?.jump, (jump) => jump && cursor.revisit(), { defer: true }))
 
   let resumeFrame: (() => void) | undefined
 
@@ -209,7 +220,10 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     if (messages.length === 0) return
     const current = freshCursorMessageID(untrack(cursor.state)) ?? promptInView()
     const base = current ? messages.findIndex((message) => message.id === current) : messages.length
-    const target = (base === -1 ? messages.length : base) + offset
+    // molly: a link may have chosen a reply, which is not among the prompts: step from where it sits between them.
+    const after = current && base === -1 ? messages.findIndex((message) => message.id > current) : -1
+    const between = after === -1 ? messages.length : offset > 0 ? after - 1 : after
+    const target = (base === -1 ? between : base) + offset
 
     if (target < 0 || target > messages.length) return
 
@@ -254,15 +268,27 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
     dispatchHistory(SCROLL_TOP_EVENT)
   }
 
-  // molly: `setScrollRef` would also start the cursor, which has no message to reveal in Quiet. Returns the release.
-  const setHistoryScroller = (element: HTMLDivElement) => {
-    historyScroller = element
+  // molly: `setScrollRef` would also start the scroll state and the virtualizer's part, which Quiet has no use for.
+  // `bring` is how the cursor gets a message on screen there. Returns the release.
+  const setHistoryScroller = (element: HTMLDivElement, bring: (messageID: string) => boolean) => {
+    setPlain({ scroller: element, bring })
     requestFill()
 
     return () => {
-      if (historyScroller === element) historyScroller = undefined
+      if (untrack(plain)?.scroller === element) setPlain(undefined)
     }
   }
+
+  // molly: a message link is on its way: history is paged toward it, or it is being brought into view.
+  const seeking = createMemo(() => {
+    const current = cursor.state()
+
+    // A new hash is applied a frame after it is seen. In between, as with a second link clicked while the first is on its
+    // way, the view is still not to be taken back to the end.
+    if (current.status === "applying") return !!messageIdFromHash(location.hash.slice(1))
+
+    return current.status === "pending" || (current.status === "selected" && !!current.seek)
+  })
 
   // Runs inside the virtualizer's ref and resize effects, so it reads untracked: they must not rerun on each phase.
   const requestFill = () => {
@@ -366,7 +392,7 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
       historyCooldown = undefined
       // molly: Quiet asks again only for the reader or a change on screen. Retrying by itself, a view too short to scroll
       // would ask a failing server every cooldown for as long as it is open.
-      const following = !historyScroller && follow.following()
+      const following = !untrack(plain) && follow.following()
       dispatchHistory({ type: "cooldown.settled", attempt: effect.attempt, following })
     }, HISTORY_RETRY_COOLDOWN_MS)
   }
@@ -484,6 +510,8 @@ export function createSessionTimelineInteraction(session: SessionModel, visible:
       },
       setScrollRef,
       setHistoryScroller,
+      seeking,
+      cancelSeek: () => cursor.clear(),
       setScrollToEnd: (scroll: (behavior?: ScrollBehavior) => void) => {
         scrollToEnd = scroll
       },
