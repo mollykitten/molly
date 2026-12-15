@@ -13,6 +13,7 @@ The set lives in one place: `packages/schema/src/config/molly-flags.ts`, with a 
 | `codemode_agents` | `agent()` and `llm()` inside Code Mode scripts, for fan-out to subagents. Needs `full_codemode`. |
 | `compaction_jobs` | Subagents and running background jobs are listed in compaction checkpoints. |
 | `artifacts` | Artifacts the agent produces for the user. |
+| `idle_compaction` | A large context is compacted while its session sits idle, shortly before the prompt cache expires, so the next turn starts short. Off when `compaction.auto` or `compaction.background` is off. Timers do not survive a server restart. |
 
 ## Left to upstream's default
 
@@ -64,7 +65,7 @@ Edit `releaseDefaults` in `packages/schema/src/config/molly-flags.ts`, with a on
 The server logs the flags that are on at startup:
 
 ```
-molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, sqlite_fts
+molly flags on: artifacts, codemode_agents, compaction_jobs, full_codemode, idle_compaction, sqlite_fts
 ```
 
 `GET /api/experimental/flag` reports only the flags clients adapt their UI to (today `full_codemode`).
