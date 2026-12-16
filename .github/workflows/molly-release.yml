@@ -270,7 +270,9 @@ jobs:
     # MOLLY_CI_RUNNER (repository variable, JSON list of labels) picks the runner; unset keeps the hosted one. The steps
     # below run on Linux and on macOS.
     runs-on: ${{ fromJSON(vars.MOLLY_CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 30
+    # The draft is over a gigabyte (DMG, zip and five CLI archives). On the self-hosted Mac the download alone took
+    # 13 minutes for 0.5.0 and the upload ran past 30, so the limit leaves room for a slow uplink.
+    timeout-minutes: 180
     permissions:
       contents: write
     env:
@@ -351,11 +353,32 @@ jobs:
               { grep -E -x -e "Molly-${VERSION//./\\.}-.*" -e "molly-cli-${VERSION//./\\.}-.*" -e "latest-mac\.yml" || true; } |
               { grep -v -x -F "${exclude[@]}" || true; } |
               while IFS= read -r old; do gh release delete-asset "$tag" "$old" --yes; done
-            gh release upload "$tag" "${files[@]}" --clobber
             gh release edit "$tag" --notes-file notes.md --title "Molly $VERSION"
           else
-            gh release create "$tag" "${files[@]}" --draft --title "Molly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" ${flags[@]+"${flags[@]}"}
+            gh release create "$tag" --draft --title "Molly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" ${flags[@]+"${flags[@]}"}
           fi
+          # One file at a time, each with its own retries: one slow or dropped upload must not cost the others. A file
+          # already on the draft with the same SHA-256 is not sent again, so a re-run after a timeout carries on where
+          # the last one stopped instead of starting over.
+          assets="$(gh release view "$tag" --json apiUrl --jq .apiUrl)/assets"
+          for file in "${files[@]}"; do
+            name="$(basename "$file")"
+            want="sha256:$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+            have="$(gh api "$assets" --paginate --jq ".[] | select(.name == \"$name\" and .state == \"uploaded\") | .digest")"
+            if [ "$have" = "$want" ]; then
+              echo "$name is already on the draft"
+              continue
+            fi
+            for attempt in 1 2 3; do
+              if gh release upload "$tag" "$file" --clobber; then break; fi
+              if [ "$attempt" = 3 ]; then
+                echo "::error::Could not upload $name; re-run this job to send the files that are still missing"
+                exit 1
+              fi
+              echo "::warning::Upload of $name failed (attempt $attempt), retrying"
+              sleep 15
+            done
+          done
           {
             echo "### Draft release"
             echo
