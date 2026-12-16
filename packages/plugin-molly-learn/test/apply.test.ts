@@ -86,7 +86,7 @@ describe("automatic skill changes", () => {
     )
     if (!staged.ok) throw new Error(staged.reason)
     await Engine.setFlag(w.home, "release-notes", "locked", true)
-    expect(await Engine.autoApply(w.home, staged.candidate)).toBeUndefined()
+    expect(await Engine.autoApply(w.home, staged)).toBeUndefined()
     expect((await Engine.get(w.home, staged.candidate.id))!.state).toBe("staged")
     expect(await Home.readText(Home.skillFile(w.home, { name: "release-notes" }))).toContain("newest first")
   })
@@ -98,10 +98,10 @@ describe("automatic skill changes", () => {
     const meta = { why: "A reference.", evidence: [], source: "propose-tool" as const }
     const added = await Engine.stage(w.home, add, meta)
     if (!added.ok) throw new Error(added.reason)
-    expect(await Engine.autoApply(w.home, added.candidate)).toBeDefined()
+    expect(await Engine.autoApply(w.home, added)).toBeDefined()
     const removal = await Engine.stage(w.home, { ...add, content: null }, meta)
     if (!removal.ok) throw new Error(removal.reason)
-    expect(await Engine.autoApply(w.home, removal.candidate)).toBeUndefined()
+    expect(await Engine.autoApply(w.home, removal)).toBeUndefined()
   })
 })
 
@@ -140,5 +140,52 @@ describe("automatic facts", () => {
     expect((await call("The user lives in Lisbon.", "I live in Lisbon these days")).content).toContain("NOT applied")
     expect(await facts(w.home)).toEqual(["The user works on a Mac."])
     expect(await Engine.list(w.home, "staged")).toHaveLength(1)
+  })
+})
+
+describe("what automatic mode must leave to the user", () => {
+  test("a skill the user undid is not rewritten in other words", async () => {
+    const w = await boot()
+    await w.call("propose", SKILL)
+    await w.window("undo", { entry: (await notices(w.home))[0]!.entry })
+    expect((await w.call("propose", { ...SKILL, body: BODY.replace("per change", "for each change") })).content).toContain("Staged candidate")
+  })
+
+  test("a proposal that was already waiting is not applied by a second one", async () => {
+    const w = await boot({ sessions: { ses_1: { messages: talk } } })
+    const fact = "The user works on a Mac."
+    await w.call("learn", { action: "remember", fact, quote: "I never said this at all" })
+    await w.call("learn", { action: "remember", fact, quote: "I use a Mac for all of my work" })
+    expect(await facts(w.home)).toEqual([])
+    expect(await Engine.list(w.home, "staged")).toHaveLength(1)
+  })
+
+  test("undoing a fact twice, or with the command, removes only that fact", async () => {
+    const w = await boot({ sessions: { ses_1: { messages: talk } } })
+    await w.call("learn", { action: "remember", fact: "The user works on a Mac.", quote: "I use a Mac for all of my work" })
+    await w.call("learn", { action: "remember", fact: "The user prefers tabs over spaces.", quote: "I prefer tabs over spaces in every file" })
+    const first = (await notices(w.home))[0]!.entry
+
+    await Engine.takeBack(w.home, first)
+    expect(await facts(w.home)).toEqual(["The user prefers tabs over spaces."])
+    await expect(Engine.takeBack(w.home, first)).rejects.toThrow()
+    expect(await facts(w.home)).toEqual(["The user prefers tabs over spaces."])
+  })
+
+  test("an old Undo does not take later changes of a skill with it", async () => {
+    const w = await boot()
+    await w.call("propose", SKILL)
+    const created = (await notices(w.home))[0]!.entry
+    const added = await Engine.stage(
+      w.home,
+      { kind: "skill_file", name: "release-notes", file: "references/style.md", content: "Short bullets." },
+      { why: "A reference.", evidence: [], source: "propose-tool" },
+    )
+    if (!added.ok) throw new Error(added.reason)
+    await Engine.approve(w.home, added.candidate.id)
+
+    expect((await notices(w.home))[0]).toMatchObject({ undoable: false })
+    expect((await w.window("undo", { entry: created })).ok).toBe(false)
+    expect(await Home.readText(Home.skillFile(w.home, { name: "release-notes" }))).toContain("newest first")
   })
 })

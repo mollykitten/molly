@@ -87,14 +87,15 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
       const kept = fact
         ? facts.some((store) => store.target === Memory.target({ store: fact.store, project: fact.project }) && store.facts.includes(fact.text))
         : true
-      const gone = !kept || undone.has(candidate.ledgerEntry ?? "")
+      // A fact edited or removed in Memory is not an Undo; it only has nothing left to take back.
+      const gone = candidate.state === "rolled_back" || undone.has(candidate.ledgerEntry ?? "")
       return {
         entry: candidate.ledgerEntry ?? "",
         ts: candidate.decided ?? candidate.created,
         kind: kindOf(candidate),
         name: fact ? fact.text : candidate.name,
         ...(candidate.file ? { file: candidate.file } : {}),
-        undoable: !gone && entry !== undefined && (fact !== undefined || isNewest(entry)),
+        undoable: !gone && entry !== undefined && (fact ? kept : !Engine.superseded(entries, entry)),
         undone: gone,
       }
     }),

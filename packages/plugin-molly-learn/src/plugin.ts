@@ -409,7 +409,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 }),
               ).pipe(Effect.mapError((error) => fail(error.message)))
               if (!staged.ok) return yield* fail(staged.reason)
-              const done = yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((error) => fail(error.message)))
+              const done = yield* run("apply", () => Engine.autoApply(home, staged)).pipe(Effect.mapError((error) => fail(error.message)))
               if (done) return { content: applied(done.entry.id) }
               return {
                 content: `Staged candidate ${staged.candidate.id} for the user to review with /learn. Nothing was changed.${warnings(staged.candidate)}`,
@@ -480,7 +480,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 if (!staged.ok) return yield* fail(staged.reason)
                 // A fact still has to be grounded in words the user typed before it is applied without them.
                 const done = grounded.ok
-                  ? yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((e) => fail(e.message)))
+                  ? yield* run("apply", () => Engine.autoApply(home, staged)).pipe(Effect.mapError((e) => fail(e.message)))
                   : undefined
                 if (done) return { content: applied(done.entry.id) }
                 return {
@@ -545,7 +545,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 Effect.mapError((e) => fail(e.message)),
               )
               if (!staged.ok) return yield* fail(staged.reason)
-              const done = yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((e) => fail(e.message)))
+              const done = yield* run("apply", () => Engine.autoApply(home, staged)).pipe(Effect.mapError((e) => fail(e.message)))
               if (done) return { content: `${applied(done.entry.id)}${warnings(done.candidate)}` }
               return {
                 content: `NOT applied. Staged candidate ${staged.candidate.id} instead (${verdict.ok ? "risky content" : verdict.reason}). Tell the user to read it with /learn show ${staged.candidate.id} and approve it with /learn approve ${staged.candidate.id}.${warnings(staged.candidate)}`,
@@ -635,6 +635,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         const project = Memory.projectName(Memory.slug(directory))
         const lines: string[] = []
         let staged = 0
+        let waiting = 0
         // Skills first: a lesson that fits both a skill and a fact is kept once, as the skill.
         for (const proposal of [...proposals.filter((item) => item.input), ...proposals.filter((item) => item.fact)]) {
           const cited = proposal.evidence.filter((id) => known.has(id))
@@ -658,7 +659,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             if (!result.ok) lines.push(`- dropped ${label}: ${result.reason}`)
             else {
               staged++
-              const done = yield* run("apply", () => Engine.autoApply(home, result.candidate))
+              const done = yield* run("apply", () => Engine.autoApply(home, result))
+              if (!done) waiting++
               lines.push(`- ${result.candidate.id}  ${kindLabel(result.candidate)} \`${result.candidate.name}\`: ${proposal.why}${warnings(result.candidate)}${done ? ` (applied, undo: /learn rollback ${done.entry.id})` : ""}`)
             }
             continue
@@ -679,14 +681,15 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           if (!result.ok) lines.push(`- dropped fact: ${result.reason}`)
           else {
             staged++
-            const done = yield* run("apply", () => Engine.autoApply(home, result.candidate))
+            const done = yield* run("apply", () => Engine.autoApply(home, result))
+            if (!done) waiting++
             lines.push(`- ${result.candidate.id}  fact (${fact.store}): ${result.candidate.name}${done ? ` (applied, undo: /learn rollback ${done.entry.id})` : ""}`)
           }
         }
         yield* run("mark", () => Engine.markReview(home, { last: Date.now(), candidates: staged })).pipe(Effect.ignore)
         if (proposals.length === 0) return { text: "Nothing worth keeping from this session.", staged: 0, reviewed: true }
         return {
-          text: `Reviewed this session.\n${lines.join("\n")}\n\n/learn show <id> to read one, /learn approve <id> to apply it, /learn reject <id> to discard it.`,
+          text: `Reviewed this session.\n${lines.join("\n")}${waiting > 0 ? "\n\n/learn show <id> to read one, /learn approve <id> to apply it, /learn reject <id> to discard it." : ""}`,
           staged,
           reviewed: true,
         }
@@ -779,7 +782,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             return `Archived skill \`${arg}\`${absorbedInto ? ` (absorbed into \`${absorbedInto}\`)` : ""}. Bring it back with /learn restore ${arg}, or /learn rollback ${entry.id}`
           }
           case "rollback": {
-            const done = yield* run("rollback", () => Engine.rollback(home, arg))
+            const done = yield* run("rollback", () => Engine.takeBack(home, arg))
             return `Rolled back ${arg}; ${done.target} is restored. To undo the rollback: /learn rollback ${done.id}`
           }
           case "restore": {

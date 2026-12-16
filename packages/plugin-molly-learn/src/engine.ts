@@ -62,7 +62,8 @@ export type Candidate = {
   reason?: string
 }
 
-export type Staged = { readonly ok: true; readonly candidate: Candidate } | { readonly ok: false; readonly reason: string }
+/** `duplicate`: the same proposal was already waiting; `candidate` is that older one, not what was just passed in. */
+export type Staged = { readonly ok: true; readonly candidate: Candidate; readonly duplicate?: boolean } | { readonly ok: false; readonly reason: string }
 
 /** `projectKey` is the slug of the project a skill belongs to; without it the skill is global. */
 export type Input = { readonly projectKey?: string } & (
@@ -347,7 +348,10 @@ export const KEEP_DECIDED_DAYS = 90
  * are never pruned: rollback and the audit trail depend on them, and a skill-sized text per entry stays small.
  */
 export async function prune(home: Home.Info, now = Date.now()) {
-  const old = (await list(home)).filter((item) => item.state !== "staged" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000)
+  // What the user refused, and every decided fact, stays: automatic mode must not bring it back later.
+  const old = (await list(home)).filter(
+    (item) => !item.fact && item.state !== "staged" && item.state !== "rejected" && item.state !== "rolled_back" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000,
+  )
   await Promise.all(old.map((item) => rm(candidateFile(home, item.id), { force: true })))
   return old.length
 }
@@ -418,7 +422,7 @@ export function stage(
     const duplicate = (await list(home, "staged")).find(
       (item) => item.name === input.name && item.projectKey === input.projectKey && item.proposal.content === built.content && item.proposal.baseHash === baseHash,
     )
-    if (duplicate) return { ok: true, candidate: duplicate }
+    if (duplicate) return { ok: true, candidate: duplicate, duplicate: true }
 
     const candidate: Candidate = {
       id: Ledger.newID("c"),
@@ -475,7 +479,7 @@ function stageFile(
       (item) =>
         item.name === input.name && item.projectKey === input.projectKey && item.file === input.file && Boolean(item.remove) === remove && item.proposal.content === content && item.proposal.baseHash === baseHash,
     )
-    if (duplicate) return { ok: true, candidate: duplicate }
+    if (duplicate) return { ok: true, candidate: duplicate, duplicate: true }
 
     const candidate: Candidate = {
       id: Ledger.newID("c"),
@@ -576,45 +580,78 @@ async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo
   return { candidate: saved, entry }
 }
 
-/** Whether two candidates would put the same thing in the same place. */
-const sameChange = (a: Candidate, b: Candidate) =>
-  a.fact && b.fact
-    ? Memory.sameFact(a.fact.text, b.fact.text)
-    : !a.fact && !b.fact && targetOf(a) === targetOf(b) && a.proposal.content === b.proposal.content
-
-/**
- * In `apply: "auto"` mode a staged candidate that raised no flag is applied at once, through the same checks, ledger and
- * rollback as a click. It stays staged, for the user, when the mode is `ask`, when the scan or the lint flagged it, when
- * the write is refused (a locked skill, a full store, a file that changed), when it removes a file, and when the same
- * change was decided before: what the user undid, rejected or deleted is never put back without them.
- */
-export async function autoApply(home: Home.Info, candidate: Candidate) {
-  if (candidate.state !== "staged" || candidate.remove) return undefined
-  if (candidate.checks.scan.length > 0 || candidate.checks.lint.errors.length > 0) return undefined
-  if ((await config(home)).apply !== "auto") return undefined
-  if ((await list(home)).some((other) => other.id !== candidate.id && other.state !== "staged" && sameChange(other, candidate)))
-    return undefined
-  return approve(home, candidate.id, "auto").catch((error: unknown) => {
-    if (error instanceof Ledger.Refusal) return undefined
-    throw error
-  })
+/** The folder of a skill inside the learned root, with the slash. */
+const folderOf = (target: string) => {
+  const parsed = Home.parseSkillTarget(target)
+  return parsed ? target.slice(0, target.length - parsed.file.length) : undefined
 }
 
 /**
- * The Undo of an automatic change. A fact can be taken out of its store at any time; anything else is a rollback of its
- * ledger entry, with the rollback's own refusals.
+ * Whether the user had a say about what a candidate would write, so it must wait for them. For a fact: the same fact was
+ * decided before. For a skill: the user undid, edited, deleted or rejected something of it (or the curator put it away).
+ * The wording of a second proposal is never the same, so a skill is judged by its history, not by its text.
  */
-export async function undo(home: Home.Info, entryID: string) {
-  const candidate = (await list(home, "applied")).find((item) => item.ledgerEntry === entryID)
+async function touched(home: Home.Info, candidate: Candidate) {
+  const others = (await list(home)).filter((other) => other.id !== candidate.id && other.state !== "staged")
+  if (candidate.fact) return others.some((other) => other.fact && Memory.sameFact(other.fact.text, candidate.fact!.text))
+  const ref = Home.refKey(refOf(candidate))
+  if (others.some((other) => !other.fact && Home.refKey(refOf(other)) === ref && (other.state === "rejected" || other.state === "rolled_back"))) return true
+  const folder = folderOf(targetOf(candidate))!
+  return (await Ledger.read(home)).some(
+    (entry) => entry.target.startsWith(folder) && (entry.actor === "user" || entry.rollbackOf !== undefined || entry.move === "archive"),
+  )
+}
+
+/**
+ * In `apply: "auto"` mode a freshly staged candidate that raised no flag is applied at once, through the same checks,
+ * ledger and rollback as a click. It stays staged, for the user, when the mode is `ask`, when the scan or the lint
+ * flagged it, when the write is refused or fails (a locked skill, a full store, a file that changed, a busy lock), when
+ * it removes a file, when it was already waiting, when the user edited it, and when the user had a say about it before.
+ */
+export async function autoApply(home: Home.Info, staged: Extract<Staged, { ok: true }>) {
+  const candidate = staged.candidate
+  if (staged.duplicate || candidate.edited !== undefined || candidate.state !== "staged" || candidate.remove) return undefined
+  if (candidate.checks.scan.length > 0 || candidate.checks.lint.errors.length > 0) return undefined
+  // Whatever fails here, the proposal is already in the inbox: it waits there instead of turning into an error.
+  return Promise.resolve()
+    .then(async () => {
+      if ((await config(home)).apply !== "auto" || (await touched(home, candidate))) return undefined
+      return approve(home, candidate.id, "auto")
+    })
+    .catch(() => undefined)
+}
+
+/**
+ * Whether a later change of the same file exists, or, for the creation of a skill, of any of its files: rolling the
+ * entry back now would take that change with it.
+ */
+export function superseded(entries: readonly Ledger.Entry[], entry: Ledger.Entry) {
+  const later = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1)
+  const folder = entry.before === null && entry.target.endsWith("/SKILL.md") ? folderOf(entry.target) : undefined
+  return later.some((item) => item.target === entry.target || (folder !== undefined && item.target.startsWith(folder)))
+}
+
+/**
+ * `/learn rollback`: a ledger rollback, except for a fact that was saved automatically. A rollback would drop every line
+ * the store got after it, so only that fact is removed.
+ */
+export async function takeBack(home: Home.Info, entryID: string) {
+  const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
+  const candidate = entry?.auto && entry.candidate ? await get(home, entry.candidate) : undefined
   if (!candidate?.fact) return rollback(home, entryID)
-  const entries = await Ledger.read(home)
-  const target = Memory.target({ store: candidate.fact.store, project: candidate.fact.project })
-  // Rolling an older entry back would drop the facts saved after it.
-  const last = entries.findLast((entry) => entry.target === target)
-  if (last?.id === entryID) return rollback(home, entryID)
-  const removed = await removeFact(home, { store: candidate.fact.store, project: candidate.fact.project }, candidate.fact.text)
+  const place: Memory.Place = { store: candidate.fact.store, project: candidate.fact.project }
+  const removed = await removeFact(home, place, candidate.fact.text)
   await save(home, { ...candidate, state: "rolled_back" })
   return removed
+}
+
+/** The Undo button: like `takeBack`, but it never drops a later change of a skill on a click. */
+export async function undo(home: Home.Info, entryID: string) {
+  const entries = await Ledger.read(home)
+  const entry = entries.find((item) => item.id === entryID)
+  if (entry && Home.parseSkillTarget(entry.target) && superseded(entries, entry))
+    throw new Ledger.Refusal("stale", "The skill changed again after this; undo the later change first, or use /learn rollback.")
+  return takeBack(home, entryID)
 }
 
 export function reject(home: Home.Info, id: string, reason?: string) {
@@ -801,7 +838,7 @@ export function stageFact(
       return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}).` }
     }
     const waiting = (await list(home, "staged")).find((item) => item.fact && Memory.sameFact(item.fact.text, text))
-    if (waiting) return { ok: true, candidate: waiting }
+    if (waiting) return { ok: true, candidate: waiting, duplicate: true }
 
     const built = Memory.add(place, text, await Memory.all(home))
     if (!built.ok) return { ok: false, reason: built.reason }

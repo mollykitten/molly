@@ -76,12 +76,13 @@ In `auto` mode a candidate from the review, `/learn`, `propose` or `learn` is ap
 - the scan or the lint flagged it (a URL, a shell command, an encoded payload, a credential path, any script);
 - the write is refused (a locked skill, a full memory store, a file that changed meanwhile);
 - it removes a support file;
-- the same change was decided before (applied, undone or rejected), so what the user took back is never put back without them;
+- the user had a say about it before: a skill they ever undid, edited, deleted or rejected something of (or one the curator archived), and a fact that was decided once already. Decided facts and refused candidates are kept past the 90-day clean-up for this;
+- it was already waiting in the inbox, or the user edited it there;
 - for a fact from `learn`: the quote is not in words the user typed.
 
 A skill is not asked whether the user asked for it: `Trust.explicit` still guards `forget`, but in `auto` mode a skill written while outside content was in context is applied like any other unflagged proposal. The scan is a filter on known phrasings, not a security boundary, so `ask` is the safe setting for sessions that read untrusted pages.
 
-An automatic change has `auto: true` in its ledger entry. The session it came from shows a line with Undo and a link to Memory (RPC `state` → `applied`), and Memory history marks it. Undo is a rollback of the entry; an older fact is instead removed from its store, keeping the newer ones. Only the newest change of a skill file can be undone this way.
+An automatic change has `auto: true` in its ledger entry. The session it came from shows a line with Undo and a link to Memory (RPC `state` → `applied`), and Memory history marks it. Undo of a fact removes that line only, and so does `/learn rollback` of its entry, keeping the newer ones. Undo of a skill is a rollback of the entry and is refused once the skill changed again.
 
 ## Support files, the archive and project skills
 
