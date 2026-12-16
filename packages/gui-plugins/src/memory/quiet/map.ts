@@ -264,7 +264,7 @@ function skillRow(skill: Learn.SkillRow, input: MemoryInput): SkillModel {
     key: skillKey(skill),
     name: skill.name,
     badge: skillBadge(skill, text),
-    ...(skill.projectKey ? { scope: text.t("quiet.memory.badge.project") } : {}),
+    scope: skill.projectKey ? text.t("quiet.memory.badge.project") : undefined,
     description: skill.description,
     dim: skill.rolledBack || skill.archived,
     usage: usageLine(skill, text),
