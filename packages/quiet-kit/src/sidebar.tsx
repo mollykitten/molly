@@ -144,7 +144,11 @@ export function NavSection(
   const [open, setOpen] = createSignal(false)
 
   return (
-    <section class="qk-nav-section" data-expanded={props.expanded ? "" : undefined} data-open={open() ? "" : undefined} data-quiet={props.quiet}>
+    <section class="qk-nav-section" data-expanded={props.expanded ? "" : undefined}
+      data-menu={props.menu && !props.edit ? "" : undefined}
+      data-open={open() ? "" : undefined}
+      data-quiet={props.quiet}
+    >
       <div class="qk-nav-section-head">
         <Show
           when={props.edit}
