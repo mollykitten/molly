@@ -78,6 +78,9 @@ const model = Bun.serve({
 })
 
 // --- the server ----------------------------------------------------------------------------------------------------
+// The run walks the approval pipeline, so it starts in `ask`; the end of it switches to the default, `auto`.
+const settings = path.join(mollyHome, "learned", "config.json")
+await Bun.write(settings, JSON.stringify({ apply: "ask" }))
 await Bun.write(
   path.join(iso, "config/opencode/opencode.json"),
   JSON.stringify({
@@ -346,6 +349,31 @@ try {
   check("forget archives the skill instead of deleting it", forgotten.includes("Archived") && !(await Bun.file(file).exists()) && (await Bun.file(archived).exists()), forgotten.slice(0, 160))
   await command(second, "learn", "restore release-notes")
   check("restore brings the archived skill back", (await Bun.file(file).exists()) && !(await Bun.file(archived).exists()))
+
+  // Automatic mode: the same review writes the skill without a click, and the ledger says so.
+  await Bun.write(settings, JSON.stringify({ apply: "auto" }))
+  reviews.next.push(
+    JSON.stringify({
+      candidates: [
+        {
+          kind: "create",
+          name: "branch-names",
+          description: "Name branches in at most three words",
+          body: "# Branch names\n\nUse at most three words joined by hyphens, with no slash or type prefix.",
+          why: "The user corrected the branch naming.",
+          evidence: ["__EVIDENCE__"],
+        },
+      ],
+    }),
+  )
+  const automatic = await command(autoSession, "learn", "")
+  check(
+    "in auto mode a reviewed skill is applied without approval and marked in the ledger",
+    /applied, undo: \/learn rollback l_\w+/.test(automatic) &&
+      (await Bun.file(path.join(skillsDir, "branch-names", "SKILL.md")).exists()) &&
+      (await Bun.file(path.join(mollyHome, "learned", "ledger.jsonl")).text()).includes('"auto":true'),
+    automatic.slice(0, 200),
+  )
 
   const mollyAfter = await stat(realMolly).then((info) => info.mtimeMs, () => undefined)
   check("the real ~/.molly was not created or touched", mollyBefore === mollyAfter, `mtime ${mollyBefore} -> ${mollyAfter}`)
