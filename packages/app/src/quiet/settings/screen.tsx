@@ -21,6 +21,7 @@ import { PerServer } from "./per-server"
 import { ShortcutsPage } from "./shortcuts-page"
 import { quietSettingsNav, quietSettingsPage } from "./pages"
 import { QuietSafety } from "./safety"
+import { createLearnApply } from "./learning-data"
 import { EmptyState, LinkButton, SettingsHeadControl, SettingsPage } from "@molly/quiet-kit"
 
 /** The muted tail of the top bar: screens 15 and 16 name their section, 09 has none. */
@@ -141,10 +142,16 @@ function Status(props: { loading: boolean; failure: string | undefined; retry: (
 
 function SafetyPage() {
   const data = createSafetyData()
+  const learning = createLearnApply()
 
   return (
     <Show when={data.ready()} fallback={<Status loading={data.loading()} failure={data.failure()} retry={data.retry} />}>
-      <QuietSafety {...data.props} />
+      <QuietSafety
+        {...data.props}
+        learning={
+          learning.apply() === undefined ? undefined : { apply: learning.apply()!, error: learning.error(), onApply: learning.set }
+        }
+      />
     </Show>
   )
 }

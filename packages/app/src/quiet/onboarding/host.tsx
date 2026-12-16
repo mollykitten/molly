@@ -20,7 +20,8 @@ import { initial, transition, type Event, type State } from "./machine"
 import { QuietImportHint } from "./hint"
 import { applyDefaultMode } from "./modes"
 import { onboardingRequests } from "./open"
-import { FoldersStep, ModelsStep } from "./steps"
+import { createLearnApply } from "../settings/learning-data"
+import { FoldersStep, ModelsStep, LearningStep } from "./steps"
 import { createFirstLook } from "./first-look"
 import { withoutOwnBlocks } from "./view"
 import { QuietOnboarding } from "./wizard"
@@ -58,6 +59,13 @@ function ModelsInScope() {
 }
 
 /** The models step: Claude's sign-in and the providers list read the server's integrations, so they sit in its data scope. */
+/** The setup's question about the learner; it writes the setting as it is answered, like the theme. */
+function LearningBody() {
+  const learning = createLearnApply()
+
+  return <LearningStep apply={learning.apply()} error={learning.error()} onApply={learning.set} />
+}
+
 function ModelsBody() {
   const surface = useSettingsSurface()
 
@@ -252,6 +260,7 @@ export function QuietOnboardingHost() {
           draggable={windowDragEnabled(platform)}
           models={() => <ModelsBody />}
           folders={() => <FoldersBody />}
+          learning={() => <LearningBody />}
           importer={() => <ImportBody />}
         />
       </Show>

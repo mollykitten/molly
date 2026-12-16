@@ -2,7 +2,7 @@
 
 molly's self-learning plugin (steps 1 to 5 of `docs/molly/self-improvement-plan.md`, the Memory screen's data side, and the curator, support files and project skills of step 6). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
 
-The model **proposes**; a deterministic pipeline checks and stages the proposal; the user approves; only then bytes change, always with a ledger entry first. There is exactly one path that applies something without a click, an explicit "remember" or "forget" in the user's own message, and the session itself (not the model) has to confirm that the message says so (see `learn` below). Anything it cannot confirm is staged like a proposal.
+The model **proposes**; a deterministic pipeline checks and stages the proposal; bytes change only through a ledger entry, so every change can be undone. What happens to a proposal that passed every check is the user's choice (`apply`, see "Automatic changes"): by default it is applied at once and shown to the user with an Undo; with `apply: "ask"` it waits for their approval, and then the only path that applies something without a click is an explicit "remember" or "forget" in the user's own message, which the session itself (not the model) has to confirm (see `learn` below).
 
 ## Where data lives
 
@@ -56,7 +56,7 @@ Subagent sessions, automation sessions (a prompt whose metadata names an automat
 
 Two counters per session, as in Hermes: the user's turns since the last fact review and the tool iterations (completed tool calls) since the last skill review, 10 each (`factInterval` and `skillInterval` in `config.json`). The `experimental.idle` hook only compares and enqueues; it never awaits a model, and a failure in it is logged and never reaches the user's execution. A detached worker (one fiber at a time, one job per session) runs each job as a stateless `generate.text` over a digest of what is new since the session's last review, with the review model, and **only stages candidates**. A due skill counter asks for skills; a due fact counter also asks for facts (a correction is a skill signal whichever counter fired).
 
-A live prompt cancels the running review and drops the queue without waiting for either: the tokens counted for the cancelled call go back into the day's budget and the counters are restored, so it comes back at the next idle. Settings: `config.json` `enabled` (global switch; off, nothing learns), `auto` (the background review only; `/learn` and the explicit tools still work), `reviewModel` (`MOLLY_LEARN_MODEL` wins) and `dailyTokens` (`MOLLY_LEARN_DAILY_TOKENS` wins). Nothing here creates a session, so a review cannot trigger a review.
+A live prompt cancels the running review and drops the queue without waiting for either: the tokens counted for the cancelled call go back into the day's budget and the counters are restored, so it comes back at the next idle. Settings: `config.json` `enabled` (global switch; off, nothing learns), `auto` (the background review only; `/learn` and the explicit tools still work), `apply` (`auto` or `ask`), `reviewModel` (`MOLLY_LEARN_MODEL` wins) and `dailyTokens` (`MOLLY_LEARN_DAILY_TOKENS` wins). Nothing here creates a session, so a review cannot trigger a review.
 
 ## Memory stores (step 4)
 
@@ -66,6 +66,22 @@ Approved facts live in three small stores (see the layout above) and reach a ses
 - **Grounding.** A fact needs a `quote` that is in a message the user typed word for word (an automation's text, a tool result or the assistant's words cannot ground it), and the fact may not say more than the quote does (half of its longer words must be in it).
 - **Budgets.** Enforced when a candidate is staged and again at approval, against the file as it is then; over the budget the write is refused with a message that says to remove or merge facts first. When the block is built a line that fails the safety scan now is left out and each store is cut to its budget.
 - **Approval.** A fact is always read and approved on its own (never part of `/learn approve all`). Edits and removals on the Memory screen go through the ledger as the user's own change and can be rolled back, like a skill's.
+
+## Automatic changes
+
+`config.json` `apply` is `auto` (the default, also for a config written before the key existed) or `ask`. It is not `auto`, which switches the background review. Settings (Safety, "Self-improvement") and the first-run setup change it; `ask` is the behaviour described everywhere else in this file.
+
+In `auto` mode a candidate from the review, `/learn`, `propose` or `learn` is applied as soon as it is staged: skills (new, patch, support file) and facts. It still waits, staged, when:
+
+- the scan or the lint flagged it (a URL, a shell command, an encoded payload, a credential path, any script);
+- the write is refused (a locked skill, a full memory store, a file that changed meanwhile);
+- it removes a support file;
+- the same change was decided before (applied, undone or rejected), so what the user took back is never put back without them;
+- for a fact from `learn`: the quote is not in words the user typed.
+
+A skill is not asked whether the user asked for it: `Trust.explicit` still guards `forget`, but in `auto` mode a skill written while outside content was in context is applied like any other unflagged proposal. The scan is a filter on known phrasings, not a security boundary, so `ask` is the safe setting for sessions that read untrusted pages.
+
+An automatic change has `auto: true` in its ledger entry. The session it came from shows a line with Undo and a link to Memory (RPC `state` → `applied`), and Memory history marks it. Undo is a rollback of the entry; an older fact is instead removed from its store, keeping the newer ones. Only the newest change of a skill file can be undone this way.
 
 ## Support files, the archive and project skills
 

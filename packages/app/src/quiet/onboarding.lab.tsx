@@ -7,7 +7,7 @@ import { fakeDeps, ready } from "./claude-import/fixture"
 import { QuietProviders } from "./settings/providers"
 import { folders as sampleFolders, picked, providersView } from "./onboarding/fixture"
 import { initial, STEPS, transition, type Event, type State, type Step } from "./onboarding/machine"
-import { FoldersStep, ModelsStep } from "./onboarding/steps"
+import { FoldersStep, LearningStep, ModelsStep } from "./onboarding/steps"
 import { openRouterStatus, withoutOwnBlocks, type ClaudeStatus } from "./onboarding/view"
 import { QuietOnboarding } from "./onboarding/wizard"
 
@@ -92,6 +92,7 @@ function Page(props: { step: Step; claude?: ClaudeStatus; folders?: boolean; imp
             onAdd={() => setAdded((list) => (list.some((item) => item.key === picked.key) ? list : [...list, picked]))}
           />
         )}
+        learning={() => <LearningStep apply="auto" onApply={() => undefined} />}
         importer={() => (
           <QuietClaudeImport phase={controller.phase()} presets={controller.presets()} actions={controller.actions} embedded />
         )}

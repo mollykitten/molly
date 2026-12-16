@@ -50,7 +50,7 @@ test("a fresh Molly opens the setup, and a server that says it is done does not"
   await expect(overlay(page)).toHaveCount(0)
 })
 
-test("the setup goes through six steps, every one can be skipped or gone back from, and Skip setup ends it", async ({ page }) => {
+test("the setup goes through seven steps, every one can be skipped or gone back from, and Skip setup ends it", async ({ page }) => {
   const fixture = claudeFixture()
   const { imports } = await open(page, fixture)
 
@@ -129,7 +129,7 @@ test("no step draws a horizontal scrollbar, and each step has one scroll area, a
   await open(page, claudeFixture(), { integrations: [openai, openrouter] })
   await expect(overlay(page)).toBeVisible()
 
-  const names = ["welcome", "models", "folders", "permissions", "theme", "import"]
+  const names = ["welcome", "models", "folders", "permissions", "learning", "theme", "import"]
 
   for (const [width, height] of [
     [1440, 900],
@@ -137,7 +137,7 @@ test("no step draws a horizontal scrollbar, and each step has one scroll area, a
   ] as const) {
     await page.setViewportSize({ width, height })
 
-    // back to the first step, then through all six
+    // back to the first step, then through all seven
     while (await page.locator('[data-quiet="onboardingBack"]').count()) await page.locator('[data-quiet="onboardingBack"]').click()
 
     for (const [index, name] of names.entries()) {

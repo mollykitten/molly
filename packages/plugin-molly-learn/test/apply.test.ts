@@ -40,6 +40,7 @@ describe("apply mode", () => {
     expect((await w.window("overview", {})).value.settings.apply).toBe("auto")
     expect((await w.window("configure", { apply: "ask" })).ok).toBe(true)
     expect((await w.window("overview", {})).value.settings.apply).toBe("ask")
+    expect((await w.window("preferences", {})).value).toEqual({ apply: "ask" })
   })
 })
 

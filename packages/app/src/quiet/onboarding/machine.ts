@@ -1,11 +1,11 @@
 /**
- * The first-run setup as a small machine: six steps in a fixed order, each of which can be left as it is (skipped), the
+ * The first-run setup as a small machine: seven steps in a fixed order, each of which can be left as it is (skipped), the
  * whole of it can be skipped, and the person can go back. The machine holds where the person is and what they decided on
  * the way; what a decision does (connect a model, add a folder, switch the theme) is done by the step that makes it, not
  * here. Finishing and skipping both end it, and the server remembers that it ended (`molly.onboarding`).
  */
 
-export const STEPS = ["welcome", "models", "folders", "permissions", "theme", "import"] as const
+export const STEPS = ["welcome", "models", "folders", "permissions", "learning", "theme", "import"] as const
 
 export type Step = (typeof STEPS)[number]
 

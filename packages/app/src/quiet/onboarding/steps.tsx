@@ -331,6 +331,42 @@ export function PermissionsStep(props: PermissionsStepProps) {
   )
 }
 
+const APPLY = ["auto", "ask"] as const
+
+export type LearningStepProps = {
+  /** Nothing is selected until the learner has said what it does now. */
+  apply: "auto" | "ask" | undefined
+  error?: string
+  onApply: (apply: "auto" | "ask") => void
+}
+
+export function LearningStep(props: LearningStepProps) {
+  const t = useLanguage().t
+  const items = createMemo(() =>
+    APPLY.map((value) => ({
+      value,
+      title: t(`quiet.onboarding.learning.${value}.name`),
+      description: t(`quiet.onboarding.learning.${value}.hint`),
+      quiet: "onboardingApply",
+    })),
+  )
+
+  return (
+    <SettingsPage embedded class="qob-step" data-step="learning">
+      <StepTitle step="learning" hint={t("quiet.onboarding.learning.hint")} />
+
+      <ChoiceList
+        label={t("quiet.onboarding.learning.label")}
+        items={items()}
+        value={props.apply ?? ""}
+        onChange={(value) => props.onApply(value === "ask" ? "ask" : "auto")}
+      >
+        <Show when={props.error}>{(message) => <Notice tone="danger">{message()}</Notice>}</Show>
+      </ChoiceList>
+    </SettingsPage>
+  )
+}
+
 const THEMES = ["system", "light", "dark"] as const satisfies readonly Theme[]
 
 export type ThemeStepProps = {

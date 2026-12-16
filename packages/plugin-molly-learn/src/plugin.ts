@@ -881,6 +881,11 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           decide: (input, call) =>
             decide("decide", () => (input.decision === "approve" ? Engine.approve(home, input.id) : Engine.reject(home, input.id)), call),
           undo: (input, call) => decide("undo", () => Engine.undo(home, input.entry), call),
+          preferences: (_input, call) =>
+            run("preferences", () => Engine.config(home)).pipe(
+              Effect.map((config) => ({ apply: config.apply })),
+              Effect.mapError((error) => call.error("unavailable", error.message, {})),
+            ),
           skill: (input, call) =>
             run("skill", async () => {
               const ref = skillRef(input)

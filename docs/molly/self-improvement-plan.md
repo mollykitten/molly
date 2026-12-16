@@ -1,6 +1,6 @@
 # molly self-improvement: how Hermes does it and how to port it
 
-Status: steps 1 to 5 are implemented and step 6 partly (see section 4); the research and design below were written on 2026-12-02 against `molly-base` (`be34d99d02`), before any code, and are kept as they were. The plugin as it is now is described in `packages/plugin-molly-learn/README.md`.
+Status: steps 1 to 5 are implemented and step 6 partly (see section 4). Since 2026-12-16 the approval of section 3.4 is the user's choice, and the default is to apply what passed the checks without asking (`apply` in the plugin's README); the research and design below were written on 2026-12-02 against `molly-base` (`be34d99d02`), before any code, and are kept as they were. The plugin as it is now is described in `packages/plugin-molly-learn/README.md`.
 
 ## 0. How to read this document
 

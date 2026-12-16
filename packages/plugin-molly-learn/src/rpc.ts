@@ -220,6 +220,11 @@ export const Definition = Rpc.define({
       output: Schema.toStandardSchemaV1(Overview),
       errors: { unavailable: Refused },
     },
+    preferences: {
+      input: Ok,
+      output: Schema.toStandardSchemaV1(Schema.Struct({ apply: Schema.Literals(["auto", "ask"]) })),
+      errors: { unavailable: Refused },
+    },
     skill: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ content: Schema.String })),
