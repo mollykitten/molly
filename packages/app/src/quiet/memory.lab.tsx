@@ -78,6 +78,7 @@ function fakeLearner(): MemoryClient {
       data = { ...data, skills: data.skills.map((skill) => (skill.name === input.name ? { ...skill, [input.flag]: input.value } : skill)) }
     }),
     dismiss: ok("dismiss"),
+    unarchive: ok("unarchive"),
     saveFact: ok("saveFact"),
     removeFact: ok("removeFact"),
     restore: ok("restore"),

@@ -120,6 +120,7 @@ const noActions: Parameters<typeof memoryModel>[0]["actions"] = {
   flag() {},
   undo() {},
   dismiss() {},
+  unarchive() {},
   openFact() {},
   inputFact() {},
   saveFact() {},
