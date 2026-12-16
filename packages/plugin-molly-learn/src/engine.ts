@@ -563,17 +563,20 @@ export async function remember(home: Home.Info, input: Input, meta: { why: strin
 }
 
 /** Deletes a learned skill. The file survives in the ledger's blobs. `by` says who asked: the user's command or the agent. */
-export async function forget(home: Home.Info, name: string, by: "user" | "agent" = "user") {
+/**
+ * A delete is a move to the archive: `unarchive` or a rollback brings the skill back. `absorbedInto` names the learned
+ * skill that now covers the same class of task, and is kept in the ledger.
+ */
+export async function forget(home: Home.Info, name: string, by: "user" | "agent" = "user", options: { absorbedInto?: string } = {}) {
   if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
-  const file = Home.skillFile(home, name)
-  if ((await Home.readText(file)) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
-  return Ledger.write(home, {
-    target: Home.relative(home, file),
-    content: null,
+  if ((await Home.readText(Home.skillFile(home, name))) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
+  const into = options.absorbedInto
+  if (into !== undefined && (into === name || !Home.SKILL_NAME.test(into) || (await Home.readText(Home.skillFile(home, into))) === undefined))
+    throw new Ledger.Refusal("missing", `\`${into}\` is not another learned skill, so \`${name}\` cannot be absorbed into it.`)
+  return archive(home, name, {
     actor: by,
-    action: "delete",
+    absorbedInto: into,
     note: by === "agent" ? "forgotten at once on an explicit request verified against the user's message" : undefined,
-    guard: guardFor(home, name, { deleting: true }),
   })
 }
 

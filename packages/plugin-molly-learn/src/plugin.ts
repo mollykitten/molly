@@ -57,7 +57,7 @@ const ProposeInput = Schema.Struct({
 
 const LearnInput = Schema.Struct({
   action: Schema.Literals(["remember", "forget"]).annotate({
-    description: '"remember" saves or extends a skill or saves a fact; "forget" deletes a learned skill.',
+    description: '"remember" saves or extends a skill or saves a fact; "forget" moves a learned skill to the archive; the user can bring it back.',
   }),
   name: Schema.optionalKey(Schema.String).annotate({ description: "Skill name: lowercase-hyphen, a class of task. Required for a skill, not used for a fact." }),
   quote: Schema.String.annotate({
@@ -103,7 +103,7 @@ const HELP = `/learn            review this session and stage candidates
 /learn skills             list learned skills and their flags
 /learn facts              list saved facts by store
 /learn pin|unpin|lock|unlock <skill>
-/learn forget <skill>     delete a learned skill (undo with rollback)
+/learn forget <skill>     archive a learned skill (add "into <skill>" when another one absorbed it)
 /learn restore <skill|snapshot>  bring an archived skill back, or put the skill tree back as a snapshot saw it
 /learn curator [status|run|dry-run]  unused skills and overlaps; run archives now, dry-run only reports`
 
@@ -469,7 +469,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 if (!verdict.ok)
                   return yield* fail(`Not applied: ${verdict.reason}. The user can delete it themselves with \`/learn forget ${name}\`.`)
                 const entry = yield* run("forget", () => Engine.forget(home, name, "agent")).pipe(Effect.mapError((e) => fail(e.message)))
-                return { content: `Forgot skill \`${name}\`. To undo: /learn rollback ${entry.id}` }
+                return { content: `Archived skill \`${name}\`. To undo: /learn restore ${name}, or /learn rollback ${entry.id}` }
               }
 
               const existing = yield* run("read", () => Home.readText(Home.skillFile(home, name))).pipe(Effect.mapError((e) => fail(e.message)))
@@ -717,8 +717,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             return entries.length === 0 ? "The ledger is empty." : entries.map((entry) => `${entry.id}  ${entry.action}  ${entry.target || entry.note || "-"}  ${entry.actor}${entry.rules ? `  ${entry.rules.join(",")}` : ""}${entry.note && entry.target ? `  ${entry.note}` : ""}`).join("\n")
           }
           case "forget": {
-            const entry = yield* run("forget", () => Engine.forget(home, arg, "user"))
-            return `Forgot skill \`${arg}\`. To undo: /learn rollback ${entry.id}`
+            const absorbedInto = rest[0] === "into" ? rest[1] : undefined
+            if (rest.length > 0 && absorbedInto === undefined) return `Usage: /learn forget <skill> [into <skill>]`
+            const entry = yield* run("forget", () => Engine.forget(home, arg, "user", { absorbedInto }))
+            return `Archived skill \`${arg}\`${absorbedInto ? ` (absorbed into \`${absorbedInto}\`)` : ""}. Bring it back with /learn restore ${arg}, or /learn rollback ${entry.id}`
           }
           case "rollback": {
             const done = yield* run("rollback", () => Engine.rollback(home, arg))

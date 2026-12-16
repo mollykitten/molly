@@ -44,6 +44,7 @@ const SKILL_RULES = `Save a skill only when the conversation shows one of these:
 How to write a skill:
 - Change what exists before adding more. In this order of preference: (1) patch a skill marked loaded="true", one this conversation used; (2) patch another skill that already covers the class of task; (3) add a support file to it (a long reference, a template or a script, listed in its "files"); (4) only then create a new class-level skill, when no skill covers the class.
 - A support file is text the skill's body points to. Never replace a file a skill already lists.
+- Never propose deleting, emptying or merging skills; only the user does that.
 - Name a skill after a class of task ("release-notes", "pr-descriptions"), never after one incident, ticket, error message or date.
 - A lesson is one general rule plus a clause of why, placed in the step it affects. No dates, ticket numbers or quoted chat. If the same lesson shows up twice, it is still one rule. Fix a wrong sentence in place instead of appending a note.
 - Body layout: a one-paragraph purpose, "When to use", then the steps or rules, then "Pitfalls" when there are any. Keep it short; about 100 lines at most.

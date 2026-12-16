@@ -416,7 +416,7 @@ describe("learn (explicit remember and forget)", () => {
     const t = await boot()
     await Engine.remember(t.home, create(), meta)
     await t.slash("forget release-notes")
-    expect(t.said.at(-1)?.text).toContain("Forgot skill")
+    expect(t.said.at(-1)?.text).toContain("Archived skill")
     expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).toBeUndefined()
     expect((await changes(t.home)).at(-1)).toMatchObject({ action: "delete", actor: "user" })
   })
