@@ -40,6 +40,7 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
       transform: (callback: (editor: { add: (tool: ToolDef) => void; namespace: (value: unknown) => void }) => void) =>
         Effect.sync(() => callback({ add: (tool) => void tools.set(tool.name, tool), namespace: () => undefined })),
       hook: (_name: string, callback: (event: any) => Effect.Effect<void>) => Effect.sync(() => void toolHooks.push(callback)),
+      list: () => Effect.succeed([]),
     },
     command: {
       transform: (callback: (editor: { add: (command: any) => void }) => void) =>

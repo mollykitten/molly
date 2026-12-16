@@ -171,16 +171,23 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn catalog refresh failed", { cause })))
 
       // The approved facts go into a new session's instructions once, at its first prompt. Later approvals reach the next
-      // session: the session keeps what it started with, so its prompt does not change under it.
+      // session: the session keeps what it started with, so its prompt does not change under it. With them goes one line
+      // about searching past sessions, when the session has a tool for that.
       const injectMemory = (sessionID: Session.ID, directory: string) =>
         Effect.gen(function* () {
           const settings = yield* run("config", () => Engine.config(home))
           if (!Engine.learnable(settings, directory)) return
-          const text = yield* run("memory", () => Memory.block(home, Memory.slug(directory)))
-          if (!text) return
+          const facts = yield* run("memory", () => Memory.block(home, Memory.slug(directory)))
+          // Asked at the prompt, not at startup: the search tools register after this plugin does.
+          const searchable = (yield* ctx.tool.list()).some((tool) => tool.id === Memory.SEARCH_TOOL)
+          const entries = [
+            ...(facts ? [{ key: Memory.KEY, value: facts }] : []),
+            ...(searchable ? [{ key: Memory.RECALL_KEY, value: Memory.RECALL }] : []),
+          ]
+          if (entries.length === 0) return
           const current = yield* ctx.session.instructions.entry.list({ sessionID })
-          if (current.some((entry) => entry.key === Memory.KEY)) return
-          yield* ctx.session.instructions.entry.put({ sessionID, key: Memory.KEY, value: text })
+          for (const entry of entries)
+            if (!current.some((item) => item.key === entry.key)) yield* ctx.session.instructions.entry.put({ sessionID, ...entry })
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn memory block failed", { cause })))
 
       // --- the curator ------------------------------------------------------------------------------------------------
