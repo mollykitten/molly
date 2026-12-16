@@ -15,10 +15,12 @@ describe("onboarding machine", () => {
 
   test("next walks the seven steps in order, and next on the last one finishes", () => {
     let state = initial()
+
     for (const step of STEPS.slice(1)) {
       state = transition(state, { type: "next" })
       expect(stepOf(state)).toBe(step)
     }
+
     expect(isLast(state)).toBe(true)
     expect(transition(state, { type: "next" }).status).toBe("finished")
   })

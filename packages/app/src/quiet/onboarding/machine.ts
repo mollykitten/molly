@@ -77,6 +77,7 @@ export function transition(state: State, event: Event): State {
     case "skip": {
       const step = stepOf(state)
       // The welcome screen has nothing to skip; "Skip setup" is its way out.
+
       if (step === "welcome") return state
       const marked = { ...state, skipped: unique([...state.skipped, step]) }
 

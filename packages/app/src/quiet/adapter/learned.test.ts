@@ -25,19 +25,24 @@ describe("notices of automatic changes", () => {
   })
 
   test("stand before the person's first message after the change, or at the end", () => {
+    // SAFETY: placement reads only the id, the type, the text and the time of a message.
     const messages = [
       { id: "u1", type: "user", text: "first", time: { created: 1000 } },
       { id: "u2", type: "user", text: "second", time: { created: 2000 } },
     ] as SessionMessageInfo[]
 
-    const turns = buildQuietTurns({
+    // SAFETY: the input fields left out belong to assistant steps, and these messages have none.
+    const input = {
       messages,
       learned: lines,
       expanded: new Set(),
       onToggle: () => undefined,
+      // SAFETY: the builder only passes the key through, so returning it is enough to assert on.
       t: t as QuietTurnsInput["t"],
       working: false,
-    } as QuietTurnsInput)
+    } as QuietTurnsInput
+
+    const turns = buildQuietTurns(input)
 
     expect(turns.map((turn) => turn.id)).toEqual(["u1", "l_fact", "u2", "l_skill"])
   })

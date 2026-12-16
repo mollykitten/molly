@@ -342,6 +342,7 @@ export type LearningStepProps = {
 
 export function LearningStep(props: LearningStepProps) {
   const t = useLanguage().t
+
   const items = createMemo(() =>
     APPLY.map((value) => ({
       value,
