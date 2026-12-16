@@ -4,6 +4,7 @@ import { Effect, Exit, Scope } from "effect"
 import { Curator } from "../src/curator.js"
 import { Engine } from "../src/engine.js"
 import { Home } from "../src/home.js"
+import { Memory } from "../src/memory.js"
 import { MollyLearn } from "../src/plugin.js"
 import { create, fields, meta, temp, changes } from "./fixture.js"
 
@@ -32,6 +33,7 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
   const state = { reloads: 0, messages: options.messages ?? [] }
 
   const ctx = {
+    location: { directory: options.directory ?? "/work/app" },
     skill: {
       transform: (callback: (typeof transforms)[number]) => Effect.sync(() => void transforms.push(callback)),
       reload: () => Effect.sync(() => void state.reloads++),
@@ -270,6 +272,50 @@ describe("support files", () => {
     await Engine.approve(t.home, first.candidate.id)
     const second = await Engine.stage(t.home, { ...input, content: "- other\n" }, { ...meta, source: "review" })
     expect(second.ok).toBe(false)
+  })
+})
+
+describe("project skills", () => {
+  const key = Memory.slug("/work/app")
+  const local = { kind: "create" as const, ...fields("release-notes"), description: "Release notes for this repository only.", scope: "project", why: "repository rule" }
+
+  test("are staged into the project's folder, and win over a global skill of the same name", async () => {
+    const t = await boot()
+    await Engine.remember(t.home, create(), meta)
+    expect((await t.call("propose", local)).content).toContain("Staged candidate")
+    const [candidate] = await Engine.list(t.home, "staged")
+    expect(candidate?.projectKey).toBe(key)
+    expect((await t.window("decide", { id: candidate!.id, decision: "approve" })).ok).toBe(true)
+    expect(await Home.readText(Home.skillFile(t.home, { name: "release-notes", project: key }))).toContain("this repository only")
+    expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).not.toContain("this repository only")
+
+    await t.newSession("ses_next")
+    expect(t.catalog().map((skill) => skill.description)).toEqual(["Release notes for this repository only."])
+
+    const rows = (await t.window("overview", {})).value.skills
+    expect(rows.map((row: { projectKey?: string }) => row.projectKey)).toEqual([key, undefined])
+
+    // A change goes to the skill the session can load, never past it to the global one.
+    await t.viewSkill("release-notes")
+    const patch = { kind: "patch", name: "release-notes", find: "newest first", replace: "oldest first", why: "corrected" }
+    expect(await t.fails("propose", { ...patch, scope: "global" })).toContain("is a project skill")
+    await t.call("propose", patch)
+    expect((await Engine.list(t.home, "staged"))[0]?.projectKey).toBe(key)
+
+    // The user's commands reach the project's skill by its bare name, and the archive keeps its place.
+    await t.slash("forget release-notes")
+    expect(await Home.readText(Home.skillFile(t.home, { name: "release-notes", project: key }))).toBeUndefined()
+    expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).toBeDefined()
+    await t.slash("restore release-notes")
+    expect(await Home.readText(Home.skillFile(t.home, { name: "release-notes", project: key }))).toBeDefined()
+  })
+
+  test("another project does not see them", async () => {
+    const t = await boot({ directory: "/work/other" })
+    await Engine.remember(t.home, { ...create("release-notes"), projectKey: key }, meta)
+    await t.newSession("ses_next")
+    expect(t.catalog()).toEqual([])
+    expect(await t.fails("read_file", { skill: "release-notes", file: "references/a.md" })).toContain("Load skill")
   })
 })
 

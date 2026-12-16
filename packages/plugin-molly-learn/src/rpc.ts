@@ -8,6 +8,8 @@ export const Candidate = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a skill of one project: that project's key in the store layout. */
+  projectKey: Schema.optionalKey(Schema.String),
   /** For a support file: its path in the skill, and whether the candidate removes it. */
   file: Schema.optionalKey(Schema.String),
   remove: Schema.optionalKey(Schema.Boolean),
@@ -69,6 +71,8 @@ export type Source = typeof Source.Type
 export const Pending = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a skill of one project: that project's key in the store layout. */
+  projectKey: Schema.optionalKey(Schema.String),
   /** For a support file: its path in the skill, and whether the candidate removes it. */
   file: Schema.optionalKey(Schema.String),
   remove: Schema.optionalKey(Schema.Boolean),
@@ -95,6 +99,8 @@ export const SkillRow = Schema.Struct({
   description: Schema.String,
   /** The project the session that taught it ran in, when known. */
   project: Schema.optionalKey(Schema.String),
+  /** Set for a skill of one project; what a change names it by, together with `name`. */
+  projectKey: Schema.optionalKey(Schema.String),
   /** How many times the `skill` tool loaded it since usage is counted. */
   uses: Schema.Finite,
   pinned: Schema.Boolean,
@@ -197,7 +203,7 @@ export const Definition = Rpc.define({
       errors: { unavailable: Refused },
     },
     skill: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ content: Schema.String })),
       errors: { refused: Refused },
     },
@@ -207,27 +213,27 @@ export const Definition = Rpc.define({
       errors: { refused: Refused },
     },
     saveSkill: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, content: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String), content: Schema.String })),
       output: Ok,
       errors: { refused: Refused },
     },
     flag: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, flag: Schema.Literals(["pinned", "locked"]), value: Schema.Boolean })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String), flag: Schema.Literals(["pinned", "locked"]), value: Schema.Boolean })),
       output: Ok,
       errors: { refused: Refused },
     },
     forget: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Ok,
       errors: { refused: Refused },
     },
     unarchive: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Ok,
       errors: { refused: Refused },
     },
     dismiss: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Ok,
       errors: { refused: Refused },
     },

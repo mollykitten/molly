@@ -22,6 +22,8 @@ export const memoryText = {
   "quiet.memory.failed": "That did not work. Try again.",
   "quiet.memory.waiting.title": "Waiting for you",
   "quiet.memory.waiting.empty": "Nothing is waiting for you.",
+  "quiet.memory.card.projectSkill": "{{name}} · only in {{project}}",
+  "quiet.memory.badge.project": "Project",
   "quiet.memory.card.skill.create": "Remember a skill",
   "quiet.memory.card.skill.patch": "Update a skill",
   "quiet.memory.card.skill.file": "Add a file to a skill",

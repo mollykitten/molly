@@ -21,6 +21,8 @@ export const dict = {
   "quiet.memory.failed": "Не получилось. Попробуйте ещё раз.",
   "quiet.memory.waiting.title": "Ждёт решения",
   "quiet.memory.waiting.empty": "Ничего не ждёт решения.",
+  "quiet.memory.card.projectSkill": "{{name}} · только в {{project}}",
+  "quiet.memory.badge.project": "Проект",
   "quiet.memory.card.skill.create": "Запомнить навык",
   "quiet.memory.card.skill.patch": "Обновить навык",
   "quiet.memory.card.skill.file": "Добавить файл в навык",

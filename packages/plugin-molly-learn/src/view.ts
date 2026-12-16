@@ -79,6 +79,7 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
       id: candidate.id,
       name: candidate.name,
       kind: kindOf(candidate),
+      ...(candidate.projectKey ? { projectKey: candidate.projectKey } : {}),
       ...(candidate.file ? { file: candidate.file, ...(candidate.remove ? { remove: true } : {}) } : {}),
       summary: candidate.fact ? candidate.fact.text : candidate.file ? "" : descriptionOf(candidate.proposal.content),
       content: candidate.fact ? candidate.fact.text : candidate.proposal.content,
@@ -142,7 +143,7 @@ export async function overview(
     Engine.list(home, "applied"),
     Engine.list(home, "rolled_back"),
     Ledger.read(home),
-    Engine.skills(home),
+    Engine.allSkills(home),
     Engine.allSkills(home, true),
     Engine.flags(home),
     Engine.usage(home),
@@ -161,66 +162,76 @@ export async function overview(
   const firstSeen = (target: string) => fileEntries.find((entry) => entry.target === target && entry.before === null)?.ts
   const lastChange = (target: string) => fileEntries.findLast((entry) => entry.target === target)?.ts ?? 0
 
-  const learnedFrom = (name: string) => [...applied, ...rolledBack].filter((candidate) => !candidate.fact && candidate.name === name)
-
-  const live: Learn.SkillRow[] = skills.map((skill) => {
-    const target = `skills/${skill.name}/SKILL.md`
-    const from = learnedFrom(skill.name)
+  const learnedFrom = (key: string) =>
+    [...applied, ...rolledBack].filter((candidate) => !candidate.fact && Home.refKey(Engine.refOf(candidate)) === key)
+  // A project skill names its project; a global one the project of the session that last taught it.
+  const placed = (ref: Home.Ref, from: readonly Engine.Candidate[]) => {
+    if (ref.project) return { project: Memory.projectName(ref.project), projectKey: ref.project }
     const project = from.findLast((candidate) => candidate.project)?.project
+    return project ? { project } : {}
+  }
+
+  const refOfFile = (skill: Engine.SkillFile): Home.Ref => (skill.project ? { name: skill.name, project: skill.project } : { name: skill.name })
+  const changed = (row: Learn.SkillRow) => lastChange(Home.skillTarget({ name: row.name, ...(row.projectKey ? { project: row.projectKey } : {}) }))
+  const live: Learn.SkillRow[] = skills.map((skill) => {
+    const ref = refOfFile(skill)
+    const key = Home.refKey(ref)
+    const from = learnedFrom(key)
     return {
       name: skill.name,
       description: skill.description,
-      ...(project ? { project } : {}),
-      uses: usage[skill.name]?.uses ?? 0,
-      pinned: Boolean(flags[skill.name]?.pinned),
-      locked: Boolean(flags[skill.name]?.locked),
-      isNew: (firstSeen(target) ?? 0) >= now - WEEK,
+      ...placed(ref, from),
+      uses: usage[key]?.uses ?? 0,
+      pinned: Boolean(flags[key]?.pinned),
+      locked: Boolean(flags[key]?.locked),
+      isNew: (firstSeen(Home.skillTarget(ref)) ?? 0) >= now - WEEK,
       rolledBack: false,
-      ...(stale.has(skill.name) ? { stale: true } : {}),
+      ...(stale.has(key) ? { stale: true } : {}),
       sessions: sources(from, titles),
     }
   })
-  live.sort((a, b) => lastChange(`skills/${b.name}/SKILL.md`) - lastChange(`skills/${a.name}/SKILL.md`))
+  live.sort((a, b) => changed(b) - changed(a))
 
   // A skill whose newest change is a rollback that left no file: shown until it is restored or dismissed. The rollback
   // entry's `before` is the text it removed, so the description comes from there.
-  const present = new Set(skills.map((skill) => skill.name))
+  const present = new Set(skills.map((skill) => Home.refKey(refOfFile(skill))))
   const shelved: Learn.SkillRow[] = archived
-    .filter((skill) => !skill.project && !present.has(skill.name))
+    .filter((skill) => !present.has(Home.refKey(refOfFile(skill))))
     .map((skill) => {
-      const from = learnedFrom(skill.name)
-      const project = from.findLast((candidate) => candidate.project)?.project
+      const ref = refOfFile(skill)
+      const key = Home.refKey(ref)
+      const from = learnedFrom(key)
       return {
         name: skill.name,
         description: skill.description,
-        ...(project ? { project } : {}),
-        uses: usage[skill.name]?.uses ?? 0,
+        ...placed(ref, from),
+        uses: usage[key]?.uses ?? 0,
         pinned: false,
-        locked: Boolean(flags[skill.name]?.locked),
+        locked: Boolean(flags[key]?.locked),
         isNew: false,
         rolledBack: false,
         archived: true,
         sessions: sources(from, titles),
       }
     })
-  for (const row of shelved) present.add(row.name)
+  for (const skill of archived) present.add(Home.refKey(refOfFile(skill)))
   const gone: Learn.SkillRow[] = await Promise.all(
     [...newest.values()]
-      .filter((entry) => {
+      .flatMap((entry) => {
         const found = skillEntry(entry)
-        const name = found?.file === "SKILL.md" ? found.ref.name : undefined
-        return name && !present.has(name) && !flags[name]?.hidden && entry.action === "rollback" && entry.after === null && !undone.has(entry.id)
+        if (found?.file !== "SKILL.md") return []
+        const key = Home.refKey(found.ref)
+        const removed = !present.has(key) && !flags[key]?.hidden && entry.action === "rollback" && entry.after === null && !undone.has(entry.id)
+        return removed ? [{ entry, ref: found.ref, key }] : []
       })
-      .map(async (entry) => {
-        const name = Engine.skillOf(entry.target)!
-        const from = learnedFrom(name)
-        const project = from.findLast((candidate) => candidate.project)?.project
+      .map(async ({ entry, ref, key }) => {
+        const from = learnedFrom(key)
         const text = entry.before ? await Ledger.getBlob(home, entry.before) : undefined
         return {
-          name,
+          name: ref.name,
           description: text ? descriptionOf(text) : "",
-          ...(project ? { project } : {}),
-          uses: usage[name]?.uses ?? 0,
+          ...placed(ref, from),
+          uses: usage[key]?.uses ?? 0,
           pinned: false,
           locked: false,
           isNew: false,
@@ -275,6 +286,7 @@ export async function overview(
     waiting: staged.toReversed().map((candidate) => ({
       id: candidate.id,
       kind: kindOf(candidate),
+      ...(candidate.projectKey ? { projectKey: candidate.projectKey } : {}),
       ...(candidate.file ? { file: candidate.file, ...(candidate.remove ? { remove: true } : {}) } : {}),
       name: candidate.name,
       summary: candidate.fact ? candidate.fact.text : candidate.file ? "" : descriptionOf(candidate.proposal.content),

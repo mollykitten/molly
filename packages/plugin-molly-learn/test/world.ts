@@ -52,6 +52,7 @@ export async function world(
   const emitted: string[] = []
 
   const ctx = {
+    location: { directory: "/work/app" },
     skill: { transform: () => Effect.void, reload: () => Effect.void },
     tool: {
       transform: (callback: (editor: { add: (tool: ToolDef) => void; namespace: (value: unknown) => void }) => void) =>

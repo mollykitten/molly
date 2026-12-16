@@ -51,6 +51,8 @@ export type SkillModel = {
   key: string
   name: string
   badge?: Badge
+  /** "Project": the skill belongs to one project; shown next to the badge. */
+  scope?: string
   description: string
   /** A rolled-back skill is drawn dimmed. */
   dim?: boolean

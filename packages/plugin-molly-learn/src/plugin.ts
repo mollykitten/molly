@@ -46,6 +46,10 @@ const ProposeInput = Schema.Struct({
     description: "For patch: an exact, unique excerpt of the skill's current text to replace.",
   }),
   replace: Schema.optionalKey(Schema.String).annotate({ description: "For patch: the replacement text." }),
+  scope: Schema.optionalKey(Schema.Literals(["global", "project"])).annotate({
+    description:
+      'For create: "project" when the procedure makes sense in this repository alone, else "global" (the default). A change always goes to the skill you loaded.',
+  }),
   file: Schema.optionalKey(Schema.String).annotate({
     description: "For write_file and remove_file: references/<name>, templates/<name> or scripts/<name>.",
   }),
@@ -56,6 +60,9 @@ const ProposeInput = Schema.Struct({
 })
 
 const LearnInput = Schema.Struct({
+  scope: Schema.optionalKey(Schema.Literals(["global", "project"])).annotate({
+    description: 'For a new skill: "project" when the user says the rule is for this repository only, else "global" (the default).',
+  }),
   action: Schema.Literals(["remember", "forget"]).annotate({
     description: '"remember" saves or extends a skill or saves a fact; "forget" moves a learned skill to the archive; the user can bring it back.',
   }),
@@ -140,8 +147,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       yield* run("sweep", () => Engine.sweep(home)).pipe(Effect.ignore)
 
       // --- catalog: approved skills start working with the next session ---------------------------------------------
+      // The catalog is this location's: its project's skills shadow global ones of the same name.
+      const here = Memory.slug(ctx.location.directory)
       const load = () =>
-        Engine.skills(home).then((files) =>
+        Engine.visible(home, here).then((files) =>
           Promise.all(
             files.map(async (file) =>
               Skill.Info.make({
@@ -322,8 +331,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       // A load of one of the user's own skills counts as a use: the curator keeps what is still loaded.
       const recordUses = (ids: readonly string[]) =>
         run("usage", async () => {
-          const own = await Engine.skills(home)
-          for (const id of ids) if (own.some((skill) => skill.name === id)) await Engine.recordUse(home, id, now())
+          const own = await Engine.visible(home, here)
+          for (const skill of own) if (ids.includes(skill.name)) await Engine.recordUse(home, skill, now())
         }).pipe(Effect.ignore)
 
       const allowed = Effect.fnUntraced(function* (sessionID: Session.ID) {
@@ -349,6 +358,25 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           Effect.orElseSucceed(() => undefined),
         )
 
+      /** The project key of the folder a session runs in. */
+      const keyOf = (sessionID: Session.ID) =>
+        ctx.session.get({ sessionID }).pipe(
+          Effect.map((session) => Memory.slug(session.location.directory)),
+          Effect.orElseSucceed(() => here),
+        )
+
+      /**
+       * The skill a proposal writes. A new one goes to the scope asked for; a change goes to the skill the session can
+       * load under that name, so it cannot reach past a project skill to the global one it shadows.
+       */
+      const placed = async (input: Engine.Input, project: string, scope: "global" | "project" | undefined): Promise<Engine.Input | { reason: string }> => {
+        if (input.kind === "skill_create") return scope === "project" ? { ...input, projectKey: project } : input
+        const ref = await Engine.resolveRef(home, input.name, project)
+        const found = ref.project ? "project" : "global"
+        if (scope !== undefined && scope !== found) return { reason: `The skill \`${input.name}\` you can load here is a ${found} skill.` }
+        return ref.project ? { ...input, projectKey: ref.project } : input
+      }
+
       // --- tools ----------------------------------------------------------------------------------------------------
       yield* ctx.tool.transform((editor) => {
         editor.namespace({
@@ -364,7 +392,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             Effect.gen(function* () {
               const refusal = yield* allowed(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
               if (refusal) return yield* fail(refusal)
-              const parsed = toInput(input.kind, input)
+              const shape = toInput(input.kind, input)
+              if ("reason" in shape) return yield* fail(shape.reason)
+              const key = yield* keyOf(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
+              const parsed = yield* run("scope", () => placed(shape, key, input.scope)).pipe(Effect.mapError((error) => fail(error.message)))
               if ("reason" in parsed) return yield* fail(parsed.reason)
               if (parsed.kind !== "skill_create" && !viewed.get(context.sessionID)?.has(parsed.name))
                 return yield* fail(`Load skill \`${parsed.name}\` with the skill tool in this session before proposing a change to it.`)
@@ -393,9 +424,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             Effect.gen(function* () {
               if (!viewed.get(context.sessionID)?.has(input.skill))
                 return yield* fail(`Load skill \`${input.skill}\` with the skill tool before reading its files.`)
+              const key = yield* keyOf(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
               const content = yield* run("read", async () =>
                 Home.SKILL_NAME.test(input.skill) && Home.isSupportFile(input.file)
-                  ? Home.readText(Home.absolute(home, Home.skillTarget(input.skill, input.file)))
+                  ? Home.readText(Home.absolute(home, Home.skillTarget(await Engine.resolveRef(home, input.skill, key), input.file)))
                   : undefined,
               ).pipe(Effect.mapError((error) => fail(error.message)))
               if (content === undefined) return yield* fail(`Skill \`${input.skill}\` has no support file \`${input.file}\`.`)
@@ -414,7 +446,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const refusal = yield* allowed(context.sessionID).pipe(Effect.mapError((error) => fail(String(error))))
               if (refusal) return yield* fail(refusal)
               const messages = yield* ctx.session.context({ sessionID: context.sessionID }).pipe(Effect.mapError((e) => fail(String(e))))
-              const own = yield* run("skills", () => Engine.skills(home)).pipe(Effect.mapError((e) => fail(e.message)))
+              const key = yield* keyOf(context.sessionID).pipe(Effect.mapError((e) => fail(String(e))))
+              const own = yield* run("skills", () => Engine.visible(home, key)).pipe(Effect.mapError((e) => fail(e.message)))
               const ownNames = new Set(own.map((skill) => skill.name))
 
               // A fact: what the user said about themselves, their machine or their project.
@@ -468,12 +501,16 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               if (input.action === "forget") {
                 if (!verdict.ok)
                   return yield* fail(`Not applied: ${verdict.reason}. The user can delete it themselves with \`/learn forget ${name}\`.`)
-                const entry = yield* run("forget", () => Engine.forget(home, name, "agent")).pipe(Effect.mapError((e) => fail(e.message)))
+                const entry = yield* run("forget", async () => Engine.forget(home, await Engine.resolveRef(home, name, key), "agent")).pipe(
+                  Effect.mapError((e) => fail(e.message)),
+                )
                 return { content: `Archived skill \`${name}\`. To undo: /learn restore ${name}, or /learn rollback ${entry.id}` }
               }
 
-              const existing = yield* run("read", () => Home.readText(Home.skillFile(home, name))).pipe(Effect.mapError((e) => fail(e.message)))
-              const parsed = toInput(existing === undefined ? "create" : "patch", { ...input, name })
+              const existing = own.find((skill) => skill.name === name)
+              const shape = toInput(existing === undefined ? "create" : "patch", { ...input, name })
+              if ("reason" in shape) return yield* fail(shape.reason)
+              const parsed = yield* run("scope", () => placed(shape, key, existing ? undefined : input.scope)).pipe(Effect.mapError((e) => fail(e.message)))
               if ("reason" in parsed) return yield* fail(parsed.reason)
               const risk = Scan.risky(parsed.kind === "skill_create"
                   ? `${parsed.description}\n${parsed.body}`
@@ -559,7 +596,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           skills: kinds.skills
             ? yield* run("skills", async () =>
                 Promise.all(
-                  (await Engine.skills(home)).map(async (skill) => ({
+                  (await Engine.visible(home, Memory.slug(directory))).map(async (skill) => ({
                     ...skill,
                     loaded: viewed.get(sessionID)?.has(skill.name) ?? false,
                     files: await Engine.supportFiles(home, skill),
@@ -599,14 +636,16 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             continue
           }
           if (proposal.input) {
-            const result = yield* run("stage", () =>
-              Engine.stage(home, proposal.input!, {
+            const result = yield* run("stage", async (): Promise<Engine.Staged> => {
+              const input = await placed(proposal.input!, Memory.slug(directory), proposal.scope)
+              if ("reason" in input) return { ok: false, reason: input.reason }
+              return Engine.stage(home, input, {
                 why: proposal.why,
                 evidence: cited.map((messageID) => ({ sessionID, messageID, why: proposal.why })),
                 source: "review",
                 project,
-              }),
-            )
+              })
+            })
             if (!result.ok) lines.push(`- dropped ${label}: ${result.reason}`)
             else {
               staged++
@@ -670,6 +709,12 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
 
       const command = Effect.fnUntraced(function* (sessionID: Session.ID, text: string) {
         const [verb = "", arg = "", ...rest] = text.trim().split(/\s+/)
+        const key = yield* keyOf(sessionID)
+        // A bare name means this project's skill when it has one; `<project key>/<name>` reaches any other.
+        const named = (value: string, archived = false) => {
+          const [first = "", second] = value.split("/")
+          return second === undefined ? Engine.resolveRef(home, first, key, archived) : Promise.resolve({ name: second, project: first })
+        }
         switch (verb.toLowerCase()) {
           case "":
           case "review":
@@ -719,7 +764,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           case "forget": {
             const absorbedInto = rest[0] === "into" ? rest[1] : undefined
             if (rest.length > 0 && absorbedInto === undefined) return `Usage: /learn forget <skill> [into <skill>]`
-            const entry = yield* run("forget", () => Engine.forget(home, arg, "user", { absorbedInto }))
+            const entry = yield* run("forget", () => named(arg).then((ref) => Engine.forget(home, ref, "user", { absorbedInto })))
             return `Archived skill \`${arg}\`${absorbedInto ? ` (absorbed into \`${absorbedInto}\`)` : ""}. Bring it back with /learn restore ${arg}, or /learn rollback ${entry.id}`
           }
           case "rollback": {
@@ -732,7 +777,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const done = yield* run("restore", () => Engine.restore(home, arg))
               return `Restored snapshot ${arg}: ${done.length} files changed.`
             }
-            const entry = yield* run("unarchive", () => Engine.unarchive(home, arg))
+            const entry = yield* run("unarchive", () => named(arg, true).then((ref) => Engine.unarchive(home, ref)))
             return `Restored skill \`${arg}\` from the archive. To undo: /learn rollback ${entry.id}`
           }
           case "curator": {
@@ -767,8 +812,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               run("stale", () => Curator.staleKeys(home)),
             ])
             const row = (file: Engine.SkillFile, gone: boolean) => {
-              const key = Home.refKey(file)
-              return `${file.name}${set[key]?.pinned ? " [pinned]" : ""}${set[key]?.locked ? " [locked]" : ""}${gone ? " [archived]" : stale.has(key) ? " [stale]" : ""}  ${file.description}`
+              const id = Home.refKey(file)
+              return `${file.project && file.project !== key ? id : file.name}${file.project ? " [project]" : ""}${set[id]?.pinned ? " [pinned]" : ""}${set[id]?.locked ? " [locked]" : ""}${gone ? " [archived]" : stale.has(id) ? " [stale]" : ""}  ${file.description}`
             }
             const rows = [...files.map((file) => row(file, false)), ...archived.map((file) => row(file, true))]
             return rows.length === 0 ? "No learned skills yet." : rows.join("\n")
@@ -783,7 +828,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           case "lock":
           case "unlock": {
             const flag = verb.endsWith("pin") ? "pinned" : "locked"
-            yield* run("flag", () => Engine.setFlag(home, arg, flag, !verb.startsWith("un")))
+            yield* run("flag", () => named(arg).then((ref) => Engine.setFlag(home, ref, flag, !verb.startsWith("un"))))
             return `Skill \`${arg}\` ${verb}${verb.endsWith("n") ? "ned" : "ed"}.`
           }
           default:
@@ -810,6 +855,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           Effect.as({}),
           Effect.mapError((error) => call.error("refused", error.message, {})),
         )
+      const skillRef = (input: { name: string; projectKey?: string }) => Engine.refOf(input)
       const placeOf = (input: { store: Memory.Store; projectKey?: string }): Memory.Place => ({ store: input.store, project: input.projectKey })
       const rpc = yield* ctx.rpc
         .register(Learn.Definition, {
@@ -826,17 +872,18 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           undo: (input, call) => decide("undo", () => Engine.rollback(home, input.entry), call),
           skill: (input, call) =>
             run("skill", async () => {
-              if (!Home.SKILL_NAME.test(input.name)) throw new Error(`\`${input.name}\` is not a valid skill name.`)
-              const content = await Home.readText(Home.skillFile(home, input.name))
+              const ref = skillRef(input)
+              Engine.assertRef(ref)
+              const content = await Home.readText(Home.skillFile(home, ref))
               if (content === undefined) throw new Error(`There is no learned skill \`${input.name}\`.`)
               return { content }
             }).pipe(Effect.mapError((error) => call.error("refused", error.message, {}))),
           edit: (input, call) => decide("edit", () => Engine.editCandidate(home, input.id, input.content), call),
-          saveSkill: (input, call) => decide("save-skill", () => Engine.editSkill(home, input.name, input.content), call),
-          flag: (input, call) => decide("flag", () => Engine.setFlag(home, input.name, input.flag, input.value), call),
-          forget: (input, call) => decide("forget", () => Engine.forget(home, input.name, "user"), call),
-          unarchive: (input, call) => decide("unarchive", () => Engine.unarchive(home, input.name), call),
-          dismiss: (input, call) => decide("dismiss", () => Engine.setFlag(home, input.name, "hidden", true), call),
+          saveSkill: (input, call) => decide("save-skill", () => Engine.editSkill(home, skillRef(input), input.content), call),
+          flag: (input, call) => decide("flag", async () => Engine.setFlag(home, skillRef(input), input.flag, input.value), call),
+          forget: (input, call) => decide("forget", () => Engine.forget(home, skillRef(input), "user"), call),
+          unarchive: (input, call) => decide("unarchive", async () => Engine.unarchive(home, skillRef(input)), call),
+          dismiss: (input, call) => decide("dismiss", async () => Engine.setFlag(home, skillRef(input), "hidden", true), call),
           saveFact: (input, call) => decide("save-fact", () => Engine.editFact(home, placeOf(input), input.old, input.text), call),
           removeFact: (input, call) => decide("remove-fact", () => Engine.removeFact(home, placeOf(input), input.text), call),
           restore: (input, call) => decide("restore", () => Engine.restore(home, input.snapshot), call),

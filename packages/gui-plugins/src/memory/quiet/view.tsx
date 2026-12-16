@@ -181,6 +181,13 @@ function SkillRow(props: { skill: SkillModel; index: number }) {
               {s().name}
             </Text>
             <Show when={s().badge}>{(badge) => <Mark badge={badge()} />}</Show>
+            <Show when={s().scope}>
+              {(scope) => (
+                <Text size="caption" tone="muted">
+                  {scope()}
+                </Text>
+              )}
+            </Show>
           </>
         }
         description={s().description}

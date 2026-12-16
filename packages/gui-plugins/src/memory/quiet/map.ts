@@ -108,6 +108,9 @@ function storeLabel(store: Learn.Store, project: string | undefined, text: Memor
   return project ?? store
 }
 
+/** What the screen's own state and actions name a skill by: a project skill shares its name with others. */
+export const skillKey = (skill: Learn.SkillRow) => (skill.projectKey ? `${skill.projectKey}/${skill.name}` : skill.name)
+
 function usageLine(skill: Learn.SkillRow, text: MemoryText) {
   if (skill.project && skill.uses > 0) {
     return text.plural("quiet.memory.usage.projectUses", skill.uses, { project: skill.project })
@@ -152,7 +155,12 @@ function card(pending: Learn.Pending, input: MemoryInput): CardModel {
     key: pending.id,
     heading: text.t(pending.remove ? "quiet.memory.card.skill.fileRemove" : CARD_HEADING[pending.kind]),
     origin: text.t("quiet.memory.card.origin"),
-    name: pending.kind === "fact" ? storeLabel(pending.store ?? "user", pending.project, text) : pending.name,
+    name:
+      pending.kind === "fact"
+        ? storeLabel(pending.store ?? "user", pending.project, text)
+        : pending.projectKey
+          ? text.t("quiet.memory.card.projectSkill", { name: pending.name, project: pending.project ?? pending.projectKey })
+          : pending.name,
     body,
     from: fromLine(pending.sessions, text) ?? (pending.why !== body ? pending.why || undefined : undefined),
     flags: pending.flags.length > 0 ? pending.flags.join(" · ") : undefined,
@@ -173,7 +181,7 @@ function flagLink(skill: Learn.SkillRow, flag: "pinned" | "locked", input: Memor
     locked: ["quiet.memory.action.lock", "quiet.memory.action.unlock"],
   } as const satisfies Record<typeof flag, readonly [MemoryPlainKey, MemoryPlainKey]>
 
-  return { label: text.t(labels[flag][on ? 1 : 0]), muted: true, onSelect: () => actions.flag(skill.name, flag, !on) }
+  return { label: text.t(labels[flag][on ? 1 : 0]), muted: true, onSelect: () => actions.flag(skillKey(skill), flag, !on) }
 }
 
 function skillBadge(skill: Learn.SkillRow, text: MemoryText): Badge | undefined {
@@ -200,34 +208,34 @@ function skillLinks(skill: Learn.SkillRow, input: MemoryInput): readonly Link[] 
     const links: Link[] = []
 
     if (restore !== undefined) {
-      links.push({ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.undo(restore, `skill:${skill.name}`) })
+      links.push({ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.undo(restore, `skill:${skillKey(skill)}`) })
     }
 
-    links.push({ label: text.t("quiet.memory.action.delete"), muted: true, onSelect: () => actions.dismiss(skill.name) })
+    links.push({ label: text.t("quiet.memory.action.delete"), muted: true, onSelect: () => actions.dismiss(skillKey(skill)) })
 
     return links
   }
 
   if (skill.archived) {
-    return [{ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.unarchive(skill.name) }]
+    return [{ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.unarchive(skillKey(skill)) }]
   }
 
   if (skill.locked) {
     return [
-      { label: text.t("quiet.memory.action.open"), onSelect: () => actions.openSkill(skill.name, "open") },
+      { label: text.t("quiet.memory.action.open"), onSelect: () => actions.openSkill(skillKey(skill), "open") },
       flagLink(skill, "locked", input),
     ]
   }
 
   return [
-    { label: text.t("quiet.memory.action.edit"), onSelect: () => actions.openSkill(skill.name, "edit") },
+    { label: text.t("quiet.memory.action.edit"), onSelect: () => actions.openSkill(skillKey(skill), "edit") },
     flagLink(skill, "pinned", input),
   ]
 }
 
 function skillPanel(skill: Learn.SkillRow, input: MemoryInput): Editor | undefined {
   const { text, actions, ui } = input
-  const open = ui.skill?.name === skill.name ? ui.skill : undefined
+  const open = ui.skill?.name === skillKey(skill) ? ui.skill : undefined
 
   if (!open) return undefined
 
@@ -253,15 +261,16 @@ function skillRow(skill: Learn.SkillRow, input: MemoryInput): SkillModel {
   const { text, ui } = input
 
   return {
-    key: skill.name,
+    key: skillKey(skill),
     name: skill.name,
     badge: skillBadge(skill, text),
+    ...(skill.projectKey ? { scope: text.t("quiet.memory.badge.project") } : {}),
     description: skill.description,
     dim: skill.rolledBack || skill.archived,
     usage: usageLine(skill, text),
     actions: skillLinks(skill, input),
     panel: skillPanel(skill, input),
-    warning: ui.errors[`skill:${skill.name}`],
+    warning: ui.errors[`skill:${skillKey(skill)}`],
   }
 }
 

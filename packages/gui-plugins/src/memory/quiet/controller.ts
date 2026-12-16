@@ -19,11 +19,11 @@ export type MemoryRpc = {
   decide: (input: { id: string; decision: Learn.Decision }, options?: CallOptions) => Promise<object>
   undo: (input: { entry: string }, options?: CallOptions) => Promise<object>
   edit: (input: { id: string; content: string }, options?: CallOptions) => Promise<object>
-  skill: (input: { name: string }, options?: CallOptions) => Promise<{ content: string }>
-  saveSkill: (input: { name: string; content: string }, options?: CallOptions) => Promise<object>
-  flag: (input: { name: string; flag: "pinned" | "locked"; value: boolean }, options?: CallOptions) => Promise<object>
-  dismiss: (input: { name: string }, options?: CallOptions) => Promise<object>
-  unarchive: (input: { name: string }, options?: CallOptions) => Promise<object>
+  skill: (input: { name: string; projectKey?: string }, options?: CallOptions) => Promise<{ content: string }>
+  saveSkill: (input: { name: string; projectKey?: string; content: string }, options?: CallOptions) => Promise<object>
+  flag: (input: { name: string; projectKey?: string; flag: "pinned" | "locked"; value: boolean }, options?: CallOptions) => Promise<object>
+  dismiss: (input: { name: string; projectKey?: string }, options?: CallOptions) => Promise<object>
+  unarchive: (input: { name: string; projectKey?: string }, options?: CallOptions) => Promise<object>
   saveFact: (
     input: { store: Learn.Store; projectKey?: string; old: string; text: string },
     options?: CallOptions,
@@ -55,6 +55,13 @@ export function parseTokens(value: string) {
   const count = Math.round(Number(match[1]) * unit((match[2] ?? "").toLowerCase()))
 
   return count > 0 ? count : undefined
+}
+
+/** The screen's key of a skill (see `skillKey`) as the RPC names it. */
+function skillRef(key: string) {
+  const at = key.indexOf("/")
+
+  return at < 0 ? { name: key } : { projectKey: key.slice(0, at), name: key.slice(at + 1) }
 }
 
 /** Where a fact lives, as the RPC names it: the store and, for a project's, its key. */
@@ -187,7 +194,7 @@ export function createMemoryController(input: {
       setError(`skill:${name}`, undefined)
       setUi("skill", { name, mode })
 
-      void rpc().skill({ name }, call).then(
+      void rpc().skill(skillRef(name), call).then(
         ({ content }) => {
           if (ui.skill?.name === name) setUi("skill", { name, mode, value: content })
         },
@@ -208,15 +215,15 @@ export function createMemoryController(input: {
 
       run(
         `skill:${skill.name}`,
-        () => rpc().saveSkill({ name: skill.name, content }, call),
+        () => rpc().saveSkill({ ...skillRef(skill.name), content }, call),
         () => setUi("skill", undefined),
       )
     },
     closeSkill: () => setUi("skill", undefined),
-    flag: (name, flag, value) => run(`skill:${name}`, () => rpc().flag({ name, flag, value }, call)),
+    flag: (name, flag, value) => run(`skill:${name}`, () => rpc().flag({ ...skillRef(name), flag, value }, call)),
     undo: (entry, place) => run(place, () => rpc().undo({ entry }, call)),
-    dismiss: (name) => run(`skill:${name}`, () => rpc().dismiss({ name }, call)),
-    unarchive: (name) => run(`skill:${name}`, () => rpc().unarchive({ name }, call)),
+    dismiss: (name) => run(`skill:${name}`, () => rpc().dismiss(skillRef(name), call)),
+    unarchive: (name) => run(`skill:${name}`, () => rpc().unarchive(skillRef(name), call)),
     openFact: (key, text) => {
       setError(`fact:${key}`, undefined)
       setUi("fact", { key, value: text })
