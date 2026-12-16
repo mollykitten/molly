@@ -202,7 +202,7 @@ try {
     }),
   )
   const reviewText = await command(first, "learn", "")
-  check("review prompt reached the model with quality rules and message IDs", seen.some((item) => item.reviewer && item.text.includes("Prefer changing an existing skill") && item.text.includes("msg_")))
+  check("review prompt reached the model with quality rules and message IDs", seen.some((item) => item.reviewer && item.text.includes("Change what exists before adding more") && item.text.includes("msg_")))
   const ids = [...reviewText.matchAll(/(c_[a-z0-9]+)\s+new skill `([a-z-]+)`/g)].map((match) => ({ id: match[1]!, name: match[2]! }))
   const release = ids.find((item) => item.name === "release-notes")
   const changelog = ids.find((item) => item.name === "changelog-style")
@@ -235,8 +235,9 @@ try {
   const secondRequest = seen
     .filter((item) => !item.reviewer && item.text.includes("Hello from a new session."))
     .sort((a, b) => b.text.length - a.text.length)[0]
+  check("a session with session search is told to search before asking", Boolean(secondRequest?.text.includes("search past sessions with the `opencode.session.search` tool")))
   check("the new session's model request carries the skill in its instructions", Boolean(secondRequest?.text.includes("release-notes")))
-  check("the learn tool is shown and propose is registered next to it (Code Mode: molly, 2 tools, 1 shown)", Boolean(secondRequest && /molly \(2 tools, 1 shown\)/.test(secondRequest.text) && secondRequest.text.includes("tools.molly.learn.learn(")))
+  check("the learn tool is shown and propose is registered next to it (Code Mode: molly, 3 tools, 1 shown)", Boolean(secondRequest && /molly \(3 tools, 1 shown\)/.test(secondRequest.text) && secondRequest.text.includes("tools.molly.learn.learn(")))
   // Load it the way the model's skill tool would: activate it in the new session and read the skill message.
   await api("POST", `/api/experimental/session/${second}/skill`, { id: "release-notes", resume: false })
   const loaded = (await settle(second, (all) => all.some((message) => message.type === "skill"))).find((message) => message.type === "skill")
@@ -294,6 +295,8 @@ try {
   check("approving the fact writes memory/user.md through the ledger", factApproved.includes("Applied") && (await Bun.file(path.join(mollyHome, "learned", "memory", "user.md")).text()) === "- The user writes in Russian.\n", factApproved.slice(0, 160))
   const seenBefore = seen.length
   await turn(factSession, "Thanks, one more question about bananas.")
+  // The model may still be answering the `/learn approve` message, so wait for the request this turn causes.
+  await settle(factSession, () => seen.slice(seenBefore).some((item) => !item.reviewer && item.text.includes("bananas")))
   const stale = seen.slice(seenBefore).filter((item) => !item.reviewer && item.text.includes("bananas")).sort((a, b) => b.text.length - a.text.length)[0]
   // The /learn answer in the history names the fact, so the instruction entry's key is what proves it did not leak in.
   check("the session that was already running does not get the new fact", Boolean(stale) && !stale!.text.includes("molly.memory"))
@@ -335,6 +338,14 @@ try {
   const entry = /rollback (l_\w+)/.exec(approved)![1]!
   const rolled = await command(second, "learn", `rollback ${entry}`)
   check("rollback removes the skill file again", rolled.includes("Rolled back") && !(await Bun.file(file).exists()))
+
+  // A delete is a move to the archive, and restore brings it back.
+  await command(second, "learn", `rollback ${/rollback (l_\w+)/.exec(rolled)![1]!}`)
+  const forgotten = await command(second, "learn", "forget release-notes")
+  const archived = path.join(mollyHome, "learned", "archive", "skills", "release-notes", "SKILL.md")
+  check("forget archives the skill instead of deleting it", forgotten.includes("Archived") && !(await Bun.file(file).exists()) && (await Bun.file(archived).exists()), forgotten.slice(0, 160))
+  await command(second, "learn", "restore release-notes")
+  check("restore brings the archived skill back", (await Bun.file(file).exists()) && !(await Bun.file(archived).exists()))
 
   const mollyAfter = await stat(realMolly).then((info) => info.mtimeMs, () => undefined)
   check("the real ~/.molly was not created or touched", mollyBefore === mollyAfter, `mtime ${mollyBefore} -> ${mollyAfter}`)
