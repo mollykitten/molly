@@ -1,0 +1,9 @@
+{"since":1796291284707}
+{"kind":"session","cost":0.000051282,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.000051282,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291288592}
+{"kind":"session","cost":0.0012233826,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0012746646,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291293392}
+{"kind":"session","cost":0.0008548155,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0021294801,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291301690}
+{"kind":"session","cost":0.0008894456999999998,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0030189258,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291307454}
+{"kind":"session","cost":0.0008293625999999999,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0038482883999999998,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291311859}
+{"kind":"session","cost":0.0009433116000000003,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0047916,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291319633}
+{"kind":"session","cost":0.0008661707999999997,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0056577708,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291322202}
+{"kind":"session","cost":0.0009068994000000002,"session":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","root":"ses_dc4b22cf1ffewdZ9PeIjgOqRlV","cumulative":0.0065646702,"model":"openrouter/deepseek/deepseek-v4-flash","t":1796291329563}

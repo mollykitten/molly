@@ -1,0 +1,307 @@
+{
+  "dataset": "terminal-bench@2.0",
+  "seed": 20261203,
+  "n": 30,
+  "rules": {
+    "max_agent_timeout_sec": 1200,
+    "max_memory_mb": 4096,
+    "max_cpus": 2,
+    "excluded_name_parts": [
+      "qemu",
+      "windows"
+    ],
+    "oracle_dropped": [
+      "build-cython-ext",
+      "caffe-cifar-10",
+      "make-doom-for-mips"
+    ],
+    "stratification": "difficulty, proportional to the frame; inside a level round robin over categories in a seeded order"
+  },
+  "frame_size": 52,
+  "quota_by_difficulty": {
+    "medium": 22,
+    "hard": 6,
+    "easy": 2
+  },
+  "selected": [
+    {
+      "name": "chess-best-move",
+      "difficulty": "medium",
+      "category": "games",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "cobol-modernization",
+      "difficulty": "easy",
+      "category": "software-engineering",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "code-from-image",
+      "difficulty": "medium",
+      "category": "software-engineering",
+      "timeout": 1200.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "configure-git-webserver",
+      "difficulty": "hard",
+      "category": "system-administration",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "constraints-scheduling",
+      "difficulty": "medium",
+      "category": "personal-assistant",
+      "timeout": 1200.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "count-dataset-tokens",
+      "difficulty": "medium",
+      "category": "model-training",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "db-wal-recovery",
+      "difficulty": "medium",
+      "category": "file-operations",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "extract-elf",
+      "difficulty": "medium",
+      "category": "file-operations",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "fix-code-vulnerability",
+      "difficulty": "hard",
+      "category": "security",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "gcode-to-text",
+      "difficulty": "medium",
+      "category": "file-operations",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "hf-model-inference",
+      "difficulty": "medium",
+      "category": "data-science",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "kv-store-grpc",
+      "difficulty": "medium",
+      "category": "software-engineering",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "largest-eigenval",
+      "difficulty": "medium",
+      "category": "mathematics",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "log-summary-date-ranges",
+      "difficulty": "medium",
+      "category": "data-processing",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "merge-diff-arc-agi-task",
+      "difficulty": "medium",
+      "category": "debugging",
+      "timeout": 900.0,
+      "memory_mb": 4096,
+      "cpus": 1
+    },
+    {
+      "name": "model-extraction-relu-logits",
+      "difficulty": "hard",
+      "category": "mathematics",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "modernize-scientific-stack",
+      "difficulty": "medium",
+      "category": "scientific-computing",
+      "timeout": 600.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "nginx-request-logging",
+      "difficulty": "medium",
+      "category": "system-administration",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "openssl-selfsigned-cert",
+      "difficulty": "medium",
+      "category": "security",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "overfull-hbox",
+      "difficulty": "easy",
+      "category": "debugging",
+      "timeout": 750.0,
+      "memory_mb": 4096,
+      "cpus": 2
+    },
+    {
+      "name": "password-recovery",
+      "difficulty": "hard",
+      "category": "security",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "polyglot-rust-c",
+      "difficulty": "hard",
+      "category": "software-engineering",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "pytorch-model-cli",
+      "difficulty": "medium",
+      "category": "model-training",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "query-optimize",
+      "difficulty": "medium",
+      "category": "data-science",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "regex-log",
+      "difficulty": "medium",
+      "category": "data-processing",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "sparql-university",
+      "difficulty": "hard",
+      "category": "data-querying",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "sqlite-db-truncate",
+      "difficulty": "medium",
+      "category": "debugging",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "sqlite-with-gcov",
+      "difficulty": "medium",
+      "category": "system-administration",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "tune-mjcf",
+      "difficulty": "medium",
+      "category": "scientific-computing",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    },
+    {
+      "name": "vulnerable-secret",
+      "difficulty": "medium",
+      "category": "security",
+      "timeout": 900.0,
+      "memory_mb": 2048,
+      "cpus": 1
+    }
+  ],
+  "excluded": {
+    "bn-fit-modify": "agent timeout 3600s > 1200s",
+    "build-cython-ext": "reference solution fails here (oracle check)",
+    "build-pov-ray": "agent timeout 12000s > 1200s",
+    "caffe-cifar-10": "reference solution fails here (oracle check)",
+    "circuit-fibsqrt": "agent timeout 3600s > 1200s",
+    "compile-compcert": "agent timeout 2400s > 1200s",
+    "custom-memory-heap-crash": "agent timeout 1800s > 1200s",
+    "distribution-search": "agent timeout 3600s > 1200s",
+    "dna-assembly": "agent timeout 1800s > 1200s",
+    "dna-insert": "agent timeout 1800s > 1200s",
+    "extract-moves-from-video": "agent timeout 1800s > 1200s",
+    "feal-differential-cryptanalysis": "agent timeout 1800s > 1200s",
+    "feal-linear-cryptanalysis": "agent timeout 1800s > 1200s",
+    "filter-js-from-html": "agent timeout 1800s > 1200s",
+    "fix-ocaml-gc": "agent timeout 3600s > 1200s",
+    "install-windows-3.11": "agent timeout 3600s > 1200s",
+    "llm-inference-batching-scheduler": "agent timeout 1800s > 1200s",
+    "mailman": "agent timeout 1800s > 1200s",
+    "make-doom-for-mips": "reference solution fails here (oracle check)",
+    "make-mips-interpreter": "agent timeout 1800s > 1200s",
+    "mcmc-sampling-stan": "agent timeout 1800s > 1200s",
+    "mteb-leaderboard": "agent timeout 3600s > 1200s",
+    "mteb-retrieve": "agent timeout 1800s > 1200s",
+    "path-tracing": "agent timeout 1800s > 1200s",
+    "path-tracing-reverse": "agent timeout 1800s > 1200s",
+    "portfolio-optimization": "agent timeout 3600s > 1200s",
+    "protein-assembly": "agent timeout 1800s > 1200s",
+    "qemu-alpine-ssh": "VM inside a container",
+    "qemu-startup": "VM inside a container",
+    "regex-chess": "agent timeout 3600s > 1200s",
+    "reshard-c4-data": "agent timeout 3600s > 1200s",
+    "rstan-to-pystan": "agent timeout 1800s > 1200s",
+    "sam-cell-seg": "agent timeout 7200s > 1200s",
+    "schemelike-metacircular-eval": "agent timeout 2400s > 1200s",
+    "train-fasttext": "agent timeout 3600s > 1200s",
+    "video-processing": "agent timeout 3600s > 1200s",
+    "winning-avg-corewars": "agent timeout 3600s > 1200s"
+  }
+}
