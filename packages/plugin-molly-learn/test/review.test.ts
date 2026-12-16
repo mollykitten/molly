@@ -56,7 +56,7 @@ describe("Review.prompt", () => {
   test("carries the quality rules ported from Hermes, in our own words", () => {
     const prompt = Review.prompt({ conversation: "<message/>", skills: [] })
     for (const phrase of [
-      "Prefer changing an existing skill",
+      "Change what exists before adding more",
       "Name a skill after a class of task",
       "No dates, ticket numbers or quoted chat",
       "Do NOT save",

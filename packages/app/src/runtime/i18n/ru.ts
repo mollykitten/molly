@@ -23,6 +23,8 @@ export const dict = {
   "quiet.memory.waiting.empty": "Ничего не ждёт решения.",
   "quiet.memory.card.skill.create": "Запомнить навык",
   "quiet.memory.card.skill.patch": "Обновить навык",
+  "quiet.memory.card.skill.file": "Добавить файл в навык",
+  "quiet.memory.card.skill.fileRemove": "Убрать файл из навыка",
   "quiet.memory.card.fact": "Запомнить факт",
   "quiet.memory.card.origin": "обучение",
   "quiet.memory.card.from": "Источник: {{title}}.",

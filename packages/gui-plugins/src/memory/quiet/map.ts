@@ -121,6 +121,7 @@ function usageLine(skill: Learn.SkillRow, text: MemoryText) {
 const CARD_HEADING: Record<Learn.Pending["kind"], MemoryPlainKey> = {
   create: "quiet.memory.card.skill.create",
   patch: "quiet.memory.card.skill.patch",
+  file: "quiet.memory.card.skill.file",
   fact: "quiet.memory.card.fact",
 }
 
@@ -133,7 +134,8 @@ function saveAndCancel(text: MemoryText, save: () => void, cancel: () => void): 
 
 function card(pending: Learn.Pending, input: MemoryInput): CardModel {
   const { text, actions, ui } = input
-  const body = pending.summary || pending.why
+  // A support file is told by its path; what it holds is read with Edit.
+  const body = pending.file ? [pending.file, pending.why].filter(Boolean).join(": ") : pending.summary || pending.why
   const place = `card:${pending.id}`
   let editor: Editor | undefined
 
@@ -148,7 +150,7 @@ function card(pending: Learn.Pending, input: MemoryInput): CardModel {
 
   return {
     key: pending.id,
-    heading: text.t(CARD_HEADING[pending.kind]),
+    heading: text.t(pending.remove ? "quiet.memory.card.skill.fileRemove" : CARD_HEADING[pending.kind]),
     origin: text.t("quiet.memory.card.origin"),
     name: pending.kind === "fact" ? storeLabel(pending.store ?? "user", pending.project, text) : pending.name,
     body,

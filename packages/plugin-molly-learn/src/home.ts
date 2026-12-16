@@ -85,6 +85,9 @@ export function absolute(home: Info, target: string): string {
 export const memory = (home: Info) => path.join(home.root, "memory")
 
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+/** A support file of a skill: one level under one of the three folders, so no path can leave the skill's own directory. */
+export const SUPPORT_FILE = /^(references|templates|scripts)\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
+export const isSupportFile = (file: string) => SUPPORT_FILE.test(file) && !file.includes(".tmp-")
 export const PROJECT_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const CANDIDATE_ID = /^c_[a-z0-9]+$/
 export const ENTRY_ID = /^l_[a-z0-9]+$/

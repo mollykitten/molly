@@ -7,7 +7,10 @@ import { Rpc } from "@opencode/schema/rpc"
 export const Candidate = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  kind: Schema.Literals(["create", "patch", "fact"]),
+  kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a support file: its path in the skill, and whether the candidate removes it. */
+  file: Schema.optionalKey(Schema.String),
+  remove: Schema.optionalKey(Schema.Boolean),
   /** The skill's one-line description from the SKILL.md the candidate would write; for a fact, the fact. */
   summary: Schema.String,
   /** The whole SKILL.md the candidate would write: what the user is asked to accept. */
@@ -65,7 +68,10 @@ export type Source = typeof Source.Type
 /** A staged candidate from any session: what "Waiting for you" on the Memory screen lists. */
 export const Pending = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literals(["create", "patch", "fact"]),
+  kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a support file: its path in the skill, and whether the candidate removes it. */
+  file: Schema.optionalKey(Schema.String),
+  remove: Schema.optionalKey(Schema.Boolean),
   /** The skill's name, or the fact's text. */
   name: Schema.String,
   /** The skill's one-line description; for a fact, the fact. */

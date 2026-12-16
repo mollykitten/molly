@@ -68,7 +68,7 @@ const LEAD_WORDS: ReadonlySet<string> = new Set(LEAD_IN)
 export const MIN_QUOTE = 12
 
 /** Tools whose output is not outside content: this plugin's own tools. */
-const OWN_TOOL = /^molly[._]learn[._](?:learn|propose)$/
+const OWN_TOOL = /^molly[._]learn[._](?:learn|propose|read_file)$/
 
 type Part = SessionMessage.Assistant["content"][number]
 

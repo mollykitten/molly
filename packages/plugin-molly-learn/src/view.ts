@@ -10,6 +10,9 @@ import type { Learn } from "./rpc.js"
 
 const descriptionOf = (content: string) => Lint.parse(content)?.data.description ?? ""
 
+const kindOf = (candidate: Engine.Candidate): Learn.Candidate["kind"] =>
+  candidate.fact ? "fact" : candidate.file ? "file" : candidate.kind === "skill_create" ? "create" : "patch"
+
 const startOfDay = (now: number) => {
   const day = new Date(now)
   day.setHours(0, 0, 0, 0)
@@ -31,11 +34,19 @@ function rolledBackEntries(entries: readonly Ledger.Entry[]) {
   return undone
 }
 
-/** The live `SKILL.md` a ledger entry changed, or undefined: an archive copy and a moved support file are not their own row. */
+/**
+ * The live skill file a ledger entry changed, or undefined. An archive copy is not its own row, and neither is a support
+ * file that only went along: moved with its skill, restored from a snapshot's group or taken back with it.
+ */
 const skillEntry = (entry: Ledger.Entry) => {
   const parsed = Home.parseSkillTarget(entry.target)
-  return parsed && !parsed.archived && parsed.file === "SKILL.md" ? parsed.ref : undefined
+  if (!parsed || parsed.archived) return undefined
+  return parsed.file === "SKILL.md" || !entry.group ? parsed : undefined
 }
+
+/** Adding or removing a support file reads as a change to its skill. */
+const actionOf = (entry: Ledger.Entry) =>
+  entry.action !== "rollback" && skillEntry(entry)?.file !== "SKILL.md" && (entry.action === "create" || entry.action === "delete") ? "patch" : entry.action
 
 /** Whether every file an entry's operation wrote is still as it left it, so undoing it loses nothing. */
 function stillNewest(entries: readonly Ledger.Entry[]) {
@@ -67,8 +78,9 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
     staged: mine.map((candidate) => ({
       id: candidate.id,
       name: candidate.name,
-      kind: candidate.fact ? "fact" : candidate.kind === "skill_create" ? "create" : "patch",
-      summary: candidate.fact ? candidate.fact.text : descriptionOf(candidate.proposal.content),
+      kind: kindOf(candidate),
+      ...(candidate.file ? { file: candidate.file, ...(candidate.remove ? { remove: true } : {}) } : {}),
+      summary: candidate.fact ? candidate.fact.text : candidate.file ? "" : descriptionOf(candidate.proposal.content),
       content: candidate.fact ? candidate.fact.text : candidate.proposal.content,
       why: candidate.why,
       source: candidate.source === "review" ? "review" : "assistant",
@@ -83,12 +95,12 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
         const skill = skillEntry(entry)
         if (!skill) return []
         // Archiving reads as a removal, bringing back as a new skill.
-        const action = entry.move === "archive" ? "delete" : entry.move === "unarchive" ? "create" : entry.action
+        const action = entry.move === "archive" ? "delete" : entry.move === "unarchive" ? "create" : (actionOf(entry) as "create" | "patch" | "delete")
 
         return [
           {
             entry: entry.id,
-            name: skill.name,
+            name: skill.ref.name,
             action,
             summary: summaries.get(entry.id) ?? "",
             ts: entry.ts,
@@ -195,7 +207,8 @@ export async function overview(
   const gone: Learn.SkillRow[] = await Promise.all(
     [...newest.values()]
       .filter((entry) => {
-        const name = skillEntry(entry)?.name
+        const found = skillEntry(entry)
+        const name = found?.file === "SKILL.md" ? found.ref.name : undefined
         return name && !present.has(name) && !flags[name]?.hidden && entry.action === "rollback" && entry.after === null && !undone.has(entry.id)
       })
       .map(async (entry) => {
@@ -236,7 +249,7 @@ export async function overview(
     .flatMap((entry): Learn.HistoryRow[] => {
       const flag = ["pin", "unpin", "lock", "unlock"].includes(entry.action)
       const place = Memory.placeOf(entry.target)
-      const skill = skillEntry(entry)?.name
+      const skill = skillEntry(entry)?.ref.name
       if (!flag && !skill && !place) return []
       const subject = place ? "fact" : "skill"
       const name = flag ? (entry.note ?? "") : place ? (place.project ? Memory.projectName(place.project) : place.store) : (skill ?? "")
@@ -245,7 +258,7 @@ export async function overview(
         {
           entry: entry.id,
           ts: entry.ts,
-          action: (entry.action !== "rollback" && entry.move ? entry.move : entry.action) as Learn.HistoryRow["action"],
+          action: (entry.action !== "rollback" && entry.move ? entry.move : place || flag ? entry.action : actionOf(entry)) as Learn.HistoryRow["action"],
           subject,
           name,
           actor: entry.actor,
@@ -261,9 +274,10 @@ export async function overview(
   return {
     waiting: staged.toReversed().map((candidate) => ({
       id: candidate.id,
-      kind: candidate.fact ? "fact" : candidate.kind === "skill_create" ? "create" : "patch",
+      kind: kindOf(candidate),
+      ...(candidate.file ? { file: candidate.file, ...(candidate.remove ? { remove: true } : {}) } : {}),
       name: candidate.name,
-      summary: candidate.fact ? candidate.fact.text : descriptionOf(candidate.proposal.content),
+      summary: candidate.fact ? candidate.fact.text : candidate.file ? "" : descriptionOf(candidate.proposal.content),
       content: candidate.fact ? candidate.fact.text : candidate.proposal.content,
       why: candidate.why,
       ...(candidate.fact ? { store: candidate.fact.store } : {}),

@@ -33,8 +33,9 @@ const REVIEW_TIMEOUT = Duration.minutes(2)
 const CURATOR_TICK = Duration.minutes(15)
 
 const ProposeInput = Schema.Struct({
-  kind: Schema.Literals(["create", "patch"]).annotate({
-    description: '"create" a new class-level skill, or "patch" an existing learned skill.',
+  kind: Schema.Literals(["create", "patch", "write_file", "remove_file"]).annotate({
+    description:
+      '"create" a new class-level skill, "patch" an existing learned skill, or "write_file" / "remove_file" to add, replace or remove one support file of an existing learned skill.',
   }),
   name: Schema.String.annotate({ description: "Skill name: lowercase-hyphen, a class of task, never one incident." }),
   description: Schema.optionalKey(Schema.String).annotate({
@@ -45,6 +46,10 @@ const ProposeInput = Schema.Struct({
     description: "For patch: an exact, unique excerpt of the skill's current text to replace.",
   }),
   replace: Schema.optionalKey(Schema.String).annotate({ description: "For patch: the replacement text." }),
+  file: Schema.optionalKey(Schema.String).annotate({
+    description: "For write_file and remove_file: references/<name>, templates/<name> or scripts/<name>.",
+  }),
+  content: Schema.optionalKey(Schema.String).annotate({ description: "For write_file: the whole text of the file. A script is stored as text and never run." }),
   why: Schema.String.annotate({
     description: "The general lesson and what in this conversation showed it. No quotes of chat, no dates or ticket numbers.",
   }),
@@ -70,9 +75,15 @@ const LearnInput = Schema.Struct({
   }),
 })
 
+const ReadFileInput = Schema.Struct({
+  skill: Schema.String.annotate({ description: "The learned skill, loaded with the skill tool in this session." }),
+  file: Schema.String.annotate({ description: "One of the support files the skill lists, such as references/forms.md." }),
+})
+
 const PROPOSE_DESCRIPTION = [
   "Propose a lesson to keep as a reusable skill for this user. This never changes anything by itself: the proposal waits in an inbox until the user approves it with /learn.",
-  "Use it when the user corrected your style, format or workflow in a way that applies to future tasks of the same kind, or a non-trivial technique was worked out. Prefer patching an existing learned skill over creating one, and load that skill with the skill tool first.",
+  "Use it when the user corrected your style, format or workflow in a way that applies to future tasks of the same kind, or a non-trivial technique was worked out.",
+  "In order of preference: patch a learned skill you loaded in this session; patch a learned skill that already covers this class of task; add a support file to it; only then create a new class-level skill. Load a skill with the skill tool before changing it or its files.",
   "Write a lesson, not a log: one general rule plus why, no dates, ticket numbers or quoted chat. Do not propose environment failures, claims that a tool is broken, one-off narratives, or anything about the user's character.",
 ].join("\n")
 
@@ -131,14 +142,16 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       // --- catalog: approved skills start working with the next session ---------------------------------------------
       const load = () =>
         Engine.skills(home).then((files) =>
-          files.map((file) =>
-            Skill.Info.make({
-              id: Skill.ID.make(file.name),
-              name: Skill.Name.make(file.name),
-              description: file.description,
-              path: AbsolutePath.make(file.path),
-              content: file.body,
-            }),
+          Promise.all(
+            files.map(async (file) =>
+              Skill.Info.make({
+                id: Skill.ID.make(file.name),
+                name: Skill.Name.make(file.name),
+                description: file.description,
+                path: AbsolutePath.make(file.path),
+                content: withSupport(file.name, file.body, await Engine.supportFiles(home, file)),
+              }),
+            ),
           ),
         )
       // The ledger grows with every approval, rollback and restore, from this process or another, so its size and mtime
@@ -353,8 +366,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               if (refusal) return yield* fail(refusal)
               const parsed = toInput(input.kind, input)
               if ("reason" in parsed) return yield* fail(parsed.reason)
-              if (parsed.kind === "skill_patch" && !viewed.get(context.sessionID)?.has(parsed.name))
-                return yield* fail(`Load skill \`${parsed.name}\` with the skill tool in this session before proposing a patch to it.`)
+              if (parsed.kind !== "skill_create" && !viewed.get(context.sessionID)?.has(parsed.name))
+                return yield* fail(`Load skill \`${parsed.name}\` with the skill tool in this session before proposing a change to it.`)
               const project = yield* projectOf(context.sessionID)
               const staged = yield* run("stage", () =>
                 Engine.stage(home, parsed, {
@@ -368,6 +381,25 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               return {
                 content: `Staged candidate ${staged.candidate.id} for the user to review with /learn. Nothing was changed.${warnings(staged.candidate)}`,
               }
+            }),
+        })
+
+        editor.add({
+          name: "read_file",
+          description: "Read one support file of a learned skill that was loaded with the skill tool in this session.",
+          input: ReadFileInput,
+          options: { namespace: "molly.learn" },
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              if (!viewed.get(context.sessionID)?.has(input.skill))
+                return yield* fail(`Load skill \`${input.skill}\` with the skill tool before reading its files.`)
+              const content = yield* run("read", async () =>
+                Home.SKILL_NAME.test(input.skill) && Home.isSupportFile(input.file)
+                  ? Home.readText(Home.absolute(home, Home.skillTarget(input.skill, input.file)))
+                  : undefined,
+              ).pipe(Effect.mapError((error) => fail(error.message)))
+              if (content === undefined) return yield* fail(`Skill \`${input.skill}\` has no support file \`${input.file}\`.`)
+              return { content }
             }),
         })
 
@@ -443,7 +475,11 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
               const existing = yield* run("read", () => Home.readText(Home.skillFile(home, name))).pipe(Effect.mapError((e) => fail(e.message)))
               const parsed = toInput(existing === undefined ? "create" : "patch", { ...input, name })
               if ("reason" in parsed) return yield* fail(parsed.reason)
-              const risk = Scan.risky(parsed.kind === "skill_create" ? `${parsed.description}\n${parsed.body}` : `${parsed.replace}\n${parsed.description ?? ""}`)
+              const risk = Scan.risky(parsed.kind === "skill_create"
+                  ? `${parsed.description}\n${parsed.body}`
+                  : parsed.kind === "skill_patch"
+                    ? `${parsed.replace}\n${parsed.description ?? ""}`
+                    : "")
               const evidence = [{ sessionID: context.sessionID, messageID: context.messageID, why: "explicit request from the user" }]
 
               const project = yield* projectOf(context.sessionID)
@@ -520,7 +556,17 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         const directory = session.location.directory
         const prompt = Review.prompt({
           conversation: Review.digest(fresh),
-          skills: kinds.skills ? yield* run("skills", () => Engine.skills(home)) : [],
+          skills: kinds.skills
+            ? yield* run("skills", async () =>
+                Promise.all(
+                  (await Engine.skills(home)).map(async (skill) => ({
+                    ...skill,
+                    loaded: viewed.get(sessionID)?.has(skill.name) ?? false,
+                    files: await Engine.supportFiles(home, skill),
+                  })),
+                ),
+              )
+            : [],
           facts: kinds.facts ? yield* run("facts", () => Memory.all(home)) : [],
           kinds,
         })
@@ -564,7 +610,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             if (!result.ok) lines.push(`- dropped ${label}: ${result.reason}`)
             else {
               staged++
-              lines.push(`- ${result.candidate.id}  ${result.candidate.kind === "skill_create" ? "new skill" : "patch"} \`${result.candidate.name}\`: ${proposal.why}${warnings(result.candidate)}`)
+              lines.push(`- ${result.candidate.id}  ${kindLabel(result.candidate)} \`${result.candidate.name}\`: ${proposal.why}${warnings(result.candidate)}`)
             }
             continue
           }
@@ -615,7 +661,12 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           ),
         )
 
-      const describe = (candidate: Engine.Candidate) => (candidate.fact ? `fact (${candidate.fact.store}) \`${clip(candidate.name, 60)}\`` : `skill \`${candidate.name}\``)
+      const describe = (candidate: Engine.Candidate) =>
+        candidate.fact
+          ? `fact (${candidate.fact.store}) \`${clip(candidate.name, 60)}\``
+          : candidate.file
+            ? `\`${candidate.file}\` of skill \`${candidate.name}\``
+            : `skill \`${candidate.name}\``
 
       const command = Effect.fnUntraced(function* (sessionID: Session.ID, text: string) {
         const [verb = "", arg = "", ...rest] = text.trim().split(/\s+/)
@@ -630,14 +681,14 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             const items = yield* run("list", () => Engine.list(home, state))
             return items.length === 0
               ? `No ${state} candidates.`
-              : items.map((item) => `${item.id}  ${item.fact ? "fact" : item.kind === "skill_create" ? "new" : "patch"} ${clip(item.name, 60)}  [${item.state}]  ${item.source === "review" ? "" : `(from the assistant) `}${item.checks.scan.length ? `[risky: ${item.checks.scan.join(", ")}] ` : ""}${item.why}`).join("\n")
+              : items.map((item) => `${item.id}  ${kindLabel(item)} ${clip(item.name, 60)}${item.file ? ` ${item.file}` : ""}  [${item.state}]  ${item.source === "review" ? "" : `(from the assistant) `}${item.checks.scan.length ? `[risky: ${item.checks.scan.join(", ")}] ` : ""}${item.why}`).join("\n")
           }
           case "show": {
             const item = yield* run("get", () => Engine.get(home, arg))
             if (!item) return `No candidate ${arg}.`
             const diff = yield* run("diff", () => Engine.diff(home, item))
             return [
-              `${item.id}  ${item.kind}  ${clip(item.name, 60)}  [${item.state}]  source: ${item.source}`,
+              `${item.id}  ${item.kind}  ${clip(item.name, 60)}${item.file ? ` ${item.remove ? "remove " : ""}${item.file}` : ""}  [${item.state}]  source: ${item.source}`,
               `why: ${item.why}`,
               `evidence: ${item.evidence.map((entry) => `${entry.sessionID ?? "?"}/${entry.messageID ?? "?"}`).join(", ") || "none"}`,
               ...(item.fact ? [`quote: ${item.fact.quote}`] : []),
@@ -818,10 +869,21 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
   })
 }
 
+/** The body a load gives, followed by the skill's support files and how to read one. */
+const withSupport = (name: string, body: string, files: readonly string[]) =>
+  files.length === 0
+    ? body
+    : `${body}\n\n## Support files\nRead one when a step needs it, with tools.molly.learn.read_file({ skill: "${name}", file }). Scripts are kept as text: nothing runs them for you.\n${files.map((file) => `- ${file}`).join("\n")}`
+
 function toInput(
-  kind: "create" | "patch",
-  input: { name: string; description?: string; body?: string; find?: string; replace?: string },
+  kind: "create" | "patch" | "write_file" | "remove_file",
+  input: { name: string; description?: string; body?: string; find?: string; replace?: string; file?: string; content?: string },
 ): Engine.Input | { reason: string } {
+  if (kind === "write_file" || kind === "remove_file") {
+    if (input.file === undefined) return { reason: "A support file needs `file`." }
+    if (kind === "write_file" && !input.content) return { reason: "Writing a support file needs `content`." }
+    return { kind: "skill_file", name: input.name, file: input.file, content: kind === "write_file" ? input.content! : null }
+  }
   if (kind === "create") {
     if (!input.description || !input.body) return { reason: "Creating a skill needs `description` and `body`." }
     return { kind: "skill_create", name: input.name, description: input.description, body: input.body }
@@ -829,6 +891,9 @@ function toInput(
   if (input.find === undefined || input.replace === undefined) return { reason: "Patching a skill needs `find` and `replace`." }
   return { kind: "skill_patch", name: input.name, find: input.find, replace: input.replace, description: input.description }
 }
+
+const kindLabel = (candidate: Engine.Candidate) =>
+  candidate.fact ? "fact" : candidate.file ? (candidate.remove ? "remove file" : "file") : candidate.kind === "skill_create" ? "new skill" : "patch"
 
 const warnings = (candidate: Engine.Candidate) =>
   candidate.checks.lint.warnings.length === 0 ? "" : `\nLint warnings: ${candidate.checks.lint.warnings.join("; ")}`

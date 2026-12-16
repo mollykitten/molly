@@ -335,7 +335,12 @@ export async function recover(home: Home.Info): Promise<Recovery> {
 export async function rollback(
   home: Home.Info,
   entryID: string,
-  options: { actor?: Actor; guard?: (target: string) => Change["guard"] } = {},
+  options: {
+    actor?: Actor
+    guard?: (target: string) => Change["guard"]
+    /** More files to take back with the entry, built under the same lock and written in the same group. */
+    also?: () => Promise<readonly Change[]>
+  } = {},
 ): Promise<Entry> {
   const entries = await read(home)
   const entry = entries.find((item) => item.id === entryID)
@@ -360,6 +365,8 @@ export async function rollback(
         move: member.move,
       })
     }
+    for (const extra of (await options.also?.()) ?? [])
+      changes.push({ ...extra, actor: options.actor ?? "user", action: "rollback" })
     return changes
   })
   return done.find((item) => item.rollbackOf === entry.id)!

@@ -24,6 +24,8 @@ export const memoryText = {
   "quiet.memory.waiting.empty": "Nothing is waiting for you.",
   "quiet.memory.card.skill.create": "Remember a skill",
   "quiet.memory.card.skill.patch": "Update a skill",
+  "quiet.memory.card.skill.file": "Add a file to a skill",
+  "quiet.memory.card.skill.fileRemove": "Remove a file from a skill",
   "quiet.memory.card.fact": "Remember a fact",
   "quiet.memory.card.origin": "learn",
   "quiet.memory.card.from": "From: {{title}}.",
