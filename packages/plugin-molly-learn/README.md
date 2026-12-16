@@ -1,6 +1,6 @@
 # @molly/plugin-learn
 
-molly's self-learning plugin (steps 1 to 4 of `docs/molly/self-improvement-plan.md`, and the data side of the Memory screen). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
+molly's self-learning plugin (steps 1 to 5 of `docs/molly/self-improvement-plan.md`, the Memory screen's data side, and the curator, support files and project skills of step 6). It is built in: core registers it in `packages/core/src/plugin/internal.ts`.
 
 The model **proposes**; a deterministic pipeline checks and stages the proposal; the user approves; only then bytes change, always with a ledger entry first. There is exactly one path that applies something without a click, an explicit "remember" or "forget" in the user's own message, and the session itself (not the model) has to confirm that the message says so (see `learn` below). Anything it cannot confirm is staged like a proposal.
 
@@ -13,6 +13,10 @@ The model **proposes**; a deterministic pipeline checks and stages the proposal;
 ```
 learned/
   skills/<name>/SKILL.md   approved skills, global scope
+    references/, templates/, scripts/   support files of that skill, one level deep
+  projects/<slug>/skills/<name>/        skills of one project, same layout; <slug> as for project notes
+  archive/                 archived skills, at the path they had (archive/skills/…, archive/projects/…)
+  reports/curator.md       the last curator report, with the suggested merges
   inbox/<id>.json          candidates: staged, applied, rejected, expired, rolled_back
   ledger.jsonl             append-only log of every file change and every rejection
   blobs/<sha256>           content-addressed before/after text of every change
@@ -23,14 +27,18 @@ learned/
   state/flags.json         per-skill pin, lock and hidden
   state/usage.json         today's estimated review tokens
   state/skill-usage.json   how many times each learned skill was loaded with the `skill` tool
+  state/curator.json       when the curator first saw skills, when it last ran, which skills are stale
+  state/activity.json      when the user last sent a prompt
   state/review.json        when the last review finished, and how the last one that did not run ended (budget, interrupted, failed)
-  config.json              optional: { "enabled", "auto", "disabledDirectories", "reviewModel", "dailyTokens", "factInterval", "skillInterval" }
+  config.json              optional: { "enabled", "auto", "disabledDirectories", "reviewModel", "dailyTokens", "factInterval", "skillInterval",
+                                     "curator": { "enabled", "staleDays", "archiveDays" }, "curatorIntervalHours" }
   .lock                    held while a change is made (see Guarantees)
 ```
 
 ## Surface
 
-- `tools.molly.learn.propose`: stages a skill create or patch. Never writes a skill. A patch requires that the skill was loaded with the `skill` tool in the same session (read before patch).
+- `tools.molly.learn.propose`: stages a skill create or patch, or a `write_file` / `remove_file` of one support file. Never writes a skill. Every change requires that the skill was loaded with the `skill` tool in the same session (read before write). `scope: "project"` puts a new skill in the current project.
+- `tools.molly.learn.read_file`: reads one support file of a skill loaded in the session. A load lists the files after the skill's body.
 - `tools.molly.learn.learn`: the model's route for "remember …" / "forget …". Nothing it passes is trusted, so the session decides, with `Trust.explicit` (`src/trust.ts`), whether the user asked. It applies at once, with a printed rollback, only when all of this holds:
   1. a message the user typed (a `user` message in the session, never a synthetic, system or tool message; one delivered by an automation, which embeds trigger data such as a mail or webhook body, does not count, nor one with attached files or a foreign attached skill) is in this turn, and the turn runs from the last time the session went idle, so a message steered in mid-turn counts with everything before it;
   2. the model's `quote` (at least 12 characters) is inside that message, opens a sentence or line of it (after at most a few lead-in words such as "please" or "also"), is not part of a question, is not a negation ("don't remember"), and itself starts with a request to remember or forget (a forget must also name the skill) ("remember", "from now on", "going forward", "next time", "запомни", "впредь", "forget", "забудь" and a few similar phrases). A bare "always" or "never" does not count, and neither does "I can't remember where…" or "do you remember…?";
@@ -40,7 +48,7 @@ learned/
 
   If any check fails, a `remember` is **staged** as a candidate, never applied, and the tool result says so and tells the model to send the user to `/learn show` and `/learn approve`. A `forget` that fails the checks is refused with a pointer to `/learn forget <skill>`, which is the user's own command. The ledger records these writes with `actor: "agent"` and a note, never as the user. It only ever writes skills, never facts about the user.
 - `learn` also saves a **fact**: pass `fact` (one declarative sentence) and `store` (`user`, `environment` or `project`) instead of a skill. The same gate decides (`Trust.explicit`), plus the grounding rule below; a verified request is applied at once with a printed rollback, anything else is staged. A fact is forgotten by the user, on the Memory screen.
-- `/learn`: reviews the current session once (a stateless `generate.text` over a digest of the last messages, with the quality rules in `src/review.ts`) and stages candidates. Subcommands: `list`, `show`, `approve <id|all>`, `reject`, `forget <skill>`, `history`, `rollback <entry>`, `restore <snapshot>`, `skills`, `pin|unpin|lock|unlock <skill>`, `help`.
+- `/learn`: reviews the current session once (a stateless `generate.text` over a digest of the last messages, with the quality rules in `src/review.ts`) and stages candidates. Subcommands: `list`, `show`, `approve <id|all>`, `reject`, `forget <skill> [into <skill>]`, `history`, `rollback <entry>`, `restore <snapshot|skill>`, `curator [status|run|dry-run]`, `skills`, `pin|unpin|lock|unlock <skill>`, `help`. A bare skill name means the current project's skill when it has one; `<slug>/<name>` reaches another project's.
 
 Subagent sessions, automation sessions (a prompt whose metadata names an automation or marks it unattended), archived sessions (upstream's memory maintenance runs in one) and projects listed in `disabledDirectories` never learn: no counters, no review, no tools, no memory block.
 
@@ -59,6 +67,18 @@ Approved facts live in three small stores (see the layout above) and reach a ses
 - **Budgets.** Enforced when a candidate is staged and again at approval, against the file as it is then; over the budget the write is refused with a message that says to remove or merge facts first. When the block is built a line that fails the safety scan now is left out and each store is cut to its budget.
 - **Approval.** A fact is always read and approved on its own (never part of `/learn approve all`). Edits and removals on the Memory screen go through the ledger as the user's own change and can be rolled back, like a skill's.
 
+## Support files, the archive and project skills
+
+A skill may have files under `references/`, `templates/` and `scripts/`: at most 20000 characters each, 10 per skill and 60000 characters together, text only. Adding, replacing or removing one is a candidate like a patch: staged, scanned, approved, ledgered. A file under `scripts/` is always flagged, so it is never part of `approve all`; nothing in the plugin runs it. The review may add a new file but never replace one, because it does not see what a file holds. Its order of preference is: patch a skill the conversation loaded, patch another skill of the same class, add a support file, create a skill.
+
+Nothing is hard-deleted. `forget` (the user's command, the Memory screen or a verified request) moves the skill and its files to `archive/`; `/learn restore <skill>`, the Memory screen or a rollback of the ledger entry brings them back. `into <skill>` records which skill absorbed it (`absorbedInto` in the ledger). The model cannot delete or merge; it can only be asked to forget, through the gate above.
+
+A project skill is seen only by sessions of that folder, and wins over a global skill of the same name there. A change always goes to the skill the session can load, so it cannot reach past a project skill to the global one it shadows.
+
+## The curator
+
+A deterministic pass over learned skills, with no model call. It runs from a 15 minute timer and after a session goes idle, never inside a user's turn, at most once per `curatorIntervalHours` (168) and only after 2 hours without a prompt; the first run waits a full interval. A skill is unused since its last load or last change: after `curator.staleDays` (14) it is marked stale, after `curator.archiveDays` (30) it is archived, after a snapshot. Pinned and locked skills are never touched. `/learn curator dry-run` writes the report, including pairs of skills that overlap, to `reports/curator.md`; merging them is the user's job.
+
 ## The Memory screen
 
 `Learn.Definition` (`src/rpc.ts`) carries what the window needs: `overview` (waiting candidates from every session, skills with usage, flags, project and source sessions, facts, the ledger as a timeline with what each row can undo, snapshots, settings) and the decisions: `decide`, `edit` (a staged candidate; it stays staged), `skill` and `saveSkill`, `flag` (pin, lock), `forget`, `dismiss`, `saveFact`, `removeFact`, `undo`, `restore`, `configure`. Each is the engine call the matching `/learn` subcommand makes, with the same refusals. Pin and lock changes are recorded in the ledger (without a target, so they never become the newest entry of a skill's file). `script/seed-memory.ts` fills a scratch `MOLLY_HOME` with the sample content of mockup 10.
@@ -76,7 +96,7 @@ Approved facts live in three small stores (see the layout above) and reach a ses
 - Rollback restores the state before one entry; later edits to that file are discarded with it, and the rollback is itself an entry that can be rolled back.
 - Candidate text must pass the scan (prompt-injection phrases, invisible or bidi Unicode, key-shaped strings) or it is dropped and only the rule names are logged; it must pass lint (frontmatter, name, description at most 100 characters, body at most 24000 characters) or it is not staged. Incident-log shaped bodies draw warnings that travel with the candidate. The scan is a filter on known phrasings, not a security boundary: rephrased text passes it, which is why the approval step exists.
 - `/learn approve all` takes only candidates from the review pass that carry no risk flag (URL, shell or destructive command, encoded payload, credential path); what the assistant put in the inbox itself, and anything flagged, must be read with `/learn show` and approved by id. `list` and `show` mark both.
-- A locked skill refuses every write, including rollback. A pinned skill cannot be forgotten. A locked skill also blocks `/learn restore` as a whole.
+- A locked skill refuses every write, including rollback. A pinned skill cannot be forgotten or archived. A locked skill also blocks `/learn restore` as a whole.
 - Checking a proposal (flags, duplicates, scan, lint) and staging it happen under the tree lock, as does the guard of every write, so a `lock` set a moment earlier is honoured and concurrent identical proposals make one candidate.
 - The tree lock is an in-process queue plus a lock file whose owner refreshes its mtime every 5 seconds. A lock untouched for 30 seconds is taken over with one atomic rename; a lock is released only if it still holds the releasing process's own token. This keeps a desktop service and a CLI from interleaving; it is best effort across processes, not protection against an adversary.
 - A damaged candidate or usage file is skipped. A damaged `state/flags.json`, or a `config.json` that is not valid JSON or has the wrong shape (`enabled` not a boolean, `disabledDirectories` not a list of absolute paths; `~/` is expanded), stops the operation with the file's name instead of reading as defaults, because locks, pins and `disabledDirectories` must not vanish quietly.
@@ -105,8 +125,11 @@ The integration run never calls a real provider. A live check was run once (Open
 - `home_memory` is on by default in local and dev builds (a flag in core, untouched here); it is a separate system and the two do not share files.
 - What the `learn` gate cannot see: text the user pasted into the same message that asks to remember (a pasted page can contain a "remember …" of its own), and outside content from an earlier turn that is still in the context. Risky-looking content is staged regardless, and every applied write prints a rollback; `/learn history` shows it as an agent write.
 - Also outside the gate's sight: instruction files and skills a repository supplies on its own (they are in the context from the start), a project skill that reuses the id of a learned one (the project wins in the catalog), and a narrative sentence such as "Remember that bug from yesterday." which reads as a request.
-- Skills are global only; project-scoped skills (project wins on a name clash) come later.
+- A project is the folder a session runs in: a subdirectory or another worktree of the same repository has its own project skills and notes.
+- Archiving a skill again replaces the older archived copy; its text stays in the ledger.
 - Snapshots and `/learn restore` cover skills only; a fact is undone with a rollback of its ledger entry.
 - Tool iterations are completed tool calls, not model loop iterations as in Hermes. Skill usage counts only start with this version.
-- Not done: the "search before asking the user to repeat" line and enabling `sqlite_fts` (step 4 of the plan), prompt amendments (step 6, out of the first release), the curator and the eval set.
+- The line that says to search past sessions before asking the user to repeat something is added only when the `session.search` tool exists (the `sqlite_fts` flag, which this plugin does not change).
+- The curator's merge suggestions compare words; nothing merges skills automatically.
+- Not done: prompt amendments and the eval set (step 6).
 - A fact is forgotten from the Memory screen, not by the model: the `learn` tool refuses a forget of a fact.

@@ -1,6 +1,6 @@
 # molly self-improvement: how Hermes does it and how to port it
 
-Status: research and design, no code written. Date: 2026-12-02. Branch: `molly-base` (`be34d99d02`).
+Status: steps 1 to 5 are implemented and step 6 partly (see section 4); the research and design below were written on 2026-12-02 against `molly-base` (`be34d99d02`), before any code, and are kept as they were. The plugin as it is now is described in `packages/plugin-molly-learn/README.md`.
 
 ## 0. How to read this document
 
@@ -285,7 +285,7 @@ Add `user.md`, project and environment files, the always-on instruction block, b
 "Learned this session" card with Remember and Forget; Memory screen ("What Molly learned": timeline of skills and facts, edit, delete, restore, history from the ledger); prompt-amendment approval with the v14→v15 diff. First a spike on GUI slots (a transcript card, a screen), then the plugin under `packages/gui-plugins/src/`; fall back to a synthetic message for the card if no slot exists.
 *Check:* Remember and Forget buttons change the inbox state and the files; the Memory screen lists exactly what the ledger says is active and rolls back one entry; a v15 diff can be approved, rejected and rolled back to v14 with the prompt hash matching the version file. Screens verified against the design in the app, with the user.
 
-**Step 6: curator, prompt amendments, evals.**
+**Step 6: curator, prompt amendments, evals.** *Partly done.* Done: usage telemetry, the deterministic stale/archive pass with restore, the consolidation dry-run report (word overlap, no model), and, beyond this step, skill support files, delete-as-archive and project-scoped skills. Not done: prompt amendments, regression replay, reviewer-model verdicts and the eval set.
 Usage telemetry, the deterministic stale/archive pass, a consolidation pass that first produces a dry-run report, prompt-amendment proposals with a regression replay, and optional reviewer-model verdicts. A small eval set to measure whether learned skills help and whether learning degrades anything.
 *Check:* a stale skill is archived at the threshold and restored by one command; a consolidation dry-run lists the merges without touching files; replaying the eval set before and after an amendment shows no regression, and a deliberately bad amendment is caught.
 
