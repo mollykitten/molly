@@ -90,6 +90,41 @@ export const SafetyUntrusted = {
   },
 }
 
+/** The Safety page with the "Self-improvement" section below, which `Safety` leaves out: it is measured against a mockup. */
+function SafetyLearningLab(props: { apply: "auto" | "ask" }) {
+  const fake = createFakeSafety()
+  const [apply, setApply] = createSignal(props.apply)
+
+  return <QuietSafety {...fake} learning={{ apply: apply(), onApply: setApply }} />
+}
+
+export const SafetyLearning = {
+  render: () => (
+    <Frame
+      screen="settings"
+      page="safety"
+      topbar={{ type: "title", text: "Settings", suffix: "Safety" }}
+      nav={safetyNav}
+    >
+      <SafetyLearningLab apply="auto" />
+    </Frame>
+  ),
+}
+
+/** The same with the switch off: the learner asks before it changes anything. */
+export const SafetyLearningAsk = {
+  render: () => (
+    <Frame
+      screen="settings"
+      page="safety"
+      topbar={{ type: "title", text: "Settings", suffix: "Safety" }}
+      nav={safetyNav}
+    >
+      <SafetyLearningLab apply="ask" />
+    </Frame>
+  ),
+}
+
 // The Notifications block of Appearance on its own, with switches that keep their state in the page. Not measured.
 function NotificationsLab() {
   const [on, setOn] = createSignal({ finished: true, attention: true, failed: true, sound: false })
