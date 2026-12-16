@@ -181,6 +181,13 @@ function SkillRow(props: { skill: SkillModel; index: number }) {
               {s().name}
             </Text>
             <Show when={s().badge}>{(badge) => <Mark badge={badge()} />}</Show>
+            <Show when={s().scope}>
+              {(scope) => (
+                <Text size="caption" tone="muted">
+                  {scope()}
+                </Text>
+              )}
+            </Show>
           </>
         }
         description={s().description}
@@ -396,6 +403,14 @@ export function QuietMemoryHistory(props: { model: MemoryModel }) {
                   action={<Show when={row().action}>{(action) => <LinkView link={action()} />}</Show>}
                 >
                   {row().text}
+                  <Show when={row().mark}>
+                    {(mark) => (
+                      <Text size="caption" tone="muted">
+                        {" · "}
+                        {mark()}
+                      </Text>
+                    )}
+                  </Show>
                 </TimelineRow>
                 <Warning text={row().warning} />
               </>

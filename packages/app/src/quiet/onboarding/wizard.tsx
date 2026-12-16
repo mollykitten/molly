@@ -18,6 +18,7 @@ export type WizardProps = {
   /** The steps that need the app: each is drawn when its step is on screen and not before. */
   models: () => JSX.Element
   folders: () => JSX.Element
+  learning: () => JSX.Element
   importer: () => JSX.Element
 }
 
@@ -25,7 +26,7 @@ const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
- * The first-run setup: one column over the whole window, six steps with a way forward, a way back and a way out on each.
+ * The first-run setup: one column over the whole window, seven steps with a way forward, a way back and a way out on each.
  * It is a view of the machine's state (`machine.ts`): what a press does is sent back as an event, and the host decides what
  * the world does about it. A dialog that is modal: the keyboard stays inside it, and Escape does not close it (leaving is
  * a button, and "Skip setup" is on every step).
@@ -129,6 +130,7 @@ export function QuietOnboarding(props: WizardProps) {
             <Match when={step() === "permissions"}>
               <PermissionsStep mode={props.state.mode} onMode={(mode) => props.send({ type: "mode", mode })} />
             </Match>
+            <Match when={step() === "learning"}>{props.learning()}</Match>
             <Match when={step() === "theme"}>
               <ThemeStep theme={props.state.theme} onTheme={(theme) => props.send({ type: "theme", theme })} />
             </Match>

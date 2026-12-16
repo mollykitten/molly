@@ -151,7 +151,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     return createMemo(() => {
       const latest = state.latest
 
-      return latest && !state.error && latest.sessionID === session().id ? learnChrome(latest.value, (key) => ctx.t(key)) : undefined
+      return latest && !state.error && latest.sessionID === session().id ? learnChrome(latest.value, (key, params) => ctx.t(key, params)) : undefined
     })
   }
 

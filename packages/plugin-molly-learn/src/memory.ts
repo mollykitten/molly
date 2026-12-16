@@ -197,6 +197,12 @@ export function ground(
 
 export const KEY = "molly.memory"
 
+/** A second entry, so the block of facts stays what its header says it is. Only for a session that has the tool. */
+export const RECALL_KEY = "molly.recall"
+export const RECALL = "Before asking the user to repeat something from an earlier conversation, search past sessions with the `opencode.session.search` tool."
+/** The registered ID of `opencode.session.search`; it exists only with the `sqlite_fts` flag on. */
+export const SEARCH_TOOL = "opencode_session_search"
+
 const HEADINGS: Readonly<Record<Store, string>> = { user: "About the user", environment: "Environment", project: "This project" }
 
 /**

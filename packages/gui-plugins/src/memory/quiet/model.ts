@@ -45,12 +45,14 @@ export type CardModel = {
   warning?: string
 }
 
-export type Badge = { kind: "pinned" | "locked" | "new" | "rolled-back"; label: string }
+export type Badge = { kind: "pinned" | "locked" | "new" | "rolled-back" | "archived" | "stale"; label: string }
 
 export type SkillModel = {
   key: string
   name: string
   badge?: Badge
+  /** "Project": the skill belongs to one project; shown next to the badge. */
+  scope?: string
   description: string
   /** A rolled-back skill is drawn dimmed. */
   dim?: boolean
@@ -77,6 +79,8 @@ export type HistoryModel = {
   /** "12:04", "Tue". */
   time: string
   text: string
+  /** "Applied automatically": the change was made without the user's approval. */
+  mark?: string
   /** A rollback row is drawn muted. */
   dim?: boolean
   action?: Link

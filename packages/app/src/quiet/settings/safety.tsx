@@ -188,6 +188,21 @@ export function QuietSafety(props: SafetyProps) {
         <ErrorLine message={props.error} />
       </Section>
 
+      <Show when={props.learning}>
+        {(learning) => (
+          <Section quiet="learningSection" gap={3} title={t("quiet.safety.learning.title")} description={t("quiet.safety.learning.description")}>
+            <Row title={t("quiet.safety.learning.apply.title")} description={t("quiet.safety.learning.apply.hint")}>
+              <Toggle
+                label={t("quiet.safety.learning.apply.title")}
+                checked={learning().apply === "auto"}
+                onChange={(on) => learning().onApply(on ? "auto" : "ask")}
+              />
+            </Row>
+            <ErrorLine message={learning().error} />
+          </Section>
+        )}
+      </Show>
+
       <Section quiet="rulesSection" gap={3} title={t("quiet.safety.rules.title")} description={t("quiet.safety.rules.description")}>
         <Row title={t("quiet.safety.hosts.title")} description={hosts()}>
           <LinkButton disabled={!props.canOpen} onClick={() => props.actions.openFile("sandbox")}>

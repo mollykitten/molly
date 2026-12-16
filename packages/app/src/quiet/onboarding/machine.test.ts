@@ -10,15 +10,17 @@ describe("onboarding machine", () => {
     expect(state).toMatchObject({ status: "running", mode: DEFAULT_MODE, skipped: [], visited: ["welcome"], theme: "system" })
     expect(DEFAULT_MODE).toBe("manual")
     expect(isFirst(state)).toBe(true)
-    expect(progress(state)).toEqual({ position: 1, total: 6 })
+    expect(progress(state)).toEqual({ position: 1, total: 7 })
   })
 
-  test("next walks the six steps in order, and next on the last one finishes", () => {
+  test("next walks the seven steps in order, and next on the last one finishes", () => {
     let state = initial()
+
     for (const step of STEPS.slice(1)) {
       state = transition(state, { type: "next" })
       expect(stepOf(state)).toBe(step)
     }
+
     expect(isLast(state)).toBe(true)
     expect(transition(state, { type: "next" }).status).toBe("finished")
   })

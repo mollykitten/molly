@@ -35,6 +35,8 @@ export type MemoryActions = {
   /** Rolls back a ledger entry, or restores what a rollback removed. `place` is where a refusal is shown. */
   undo: (entry: string, place: string) => void
   dismiss: (name: string) => void
+  /** Brings an archived skill back. */
+  unarchive: (name: string) => void
   openFact: (key: string, text: string) => void
   inputFact: (value: string) => void
   saveFact: (fact: Learn.FactRow) => void
@@ -106,6 +108,9 @@ function storeLabel(store: Learn.Store, project: string | undefined, text: Memor
   return project ?? store
 }
 
+/** What the screen's own state and actions name a skill by: a project skill shares its name with others. */
+export const skillKey = (skill: Learn.SkillRow) => (skill.projectKey ? `${skill.projectKey}/${skill.name}` : skill.name)
+
 function usageLine(skill: Learn.SkillRow, text: MemoryText) {
   if (skill.project && skill.uses > 0) {
     return text.plural("quiet.memory.usage.projectUses", skill.uses, { project: skill.project })
@@ -119,6 +124,7 @@ function usageLine(skill: Learn.SkillRow, text: MemoryText) {
 const CARD_HEADING: Record<Learn.Pending["kind"], MemoryPlainKey> = {
   create: "quiet.memory.card.skill.create",
   patch: "quiet.memory.card.skill.patch",
+  file: "quiet.memory.card.skill.file",
   fact: "quiet.memory.card.fact",
 }
 
@@ -131,7 +137,8 @@ function saveAndCancel(text: MemoryText, save: () => void, cancel: () => void): 
 
 function card(pending: Learn.Pending, input: MemoryInput): CardModel {
   const { text, actions, ui } = input
-  const body = pending.summary || pending.why
+  // A support file is told by its path; what it holds is read with Edit.
+  const body = pending.file ? [pending.file, pending.why].filter(Boolean).join(": ") : pending.summary || pending.why
   const place = `card:${pending.id}`
   let editor: Editor | undefined
 
@@ -146,9 +153,14 @@ function card(pending: Learn.Pending, input: MemoryInput): CardModel {
 
   return {
     key: pending.id,
-    heading: text.t(CARD_HEADING[pending.kind]),
+    heading: text.t(pending.remove ? "quiet.memory.card.skill.fileRemove" : CARD_HEADING[pending.kind]),
     origin: text.t("quiet.memory.card.origin"),
-    name: pending.kind === "fact" ? storeLabel(pending.store ?? "user", pending.project, text) : pending.name,
+    name:
+      pending.kind === "fact"
+        ? storeLabel(pending.store ?? "user", pending.project, text)
+        : pending.projectKey
+          ? text.t("quiet.memory.card.projectSkill", { name: pending.name, project: pending.project ?? pending.projectKey })
+          : pending.name,
     body,
     from: fromLine(pending.sessions, text) ?? (pending.why !== body ? pending.why || undefined : undefined),
     flags: pending.flags.length > 0 ? pending.flags.join(" · ") : undefined,
@@ -169,17 +181,21 @@ function flagLink(skill: Learn.SkillRow, flag: "pinned" | "locked", input: Memor
     locked: ["quiet.memory.action.lock", "quiet.memory.action.unlock"],
   } as const satisfies Record<typeof flag, readonly [MemoryPlainKey, MemoryPlainKey]>
 
-  return { label: text.t(labels[flag][on ? 1 : 0]), muted: true, onSelect: () => actions.flag(skill.name, flag, !on) }
+  return { label: text.t(labels[flag][on ? 1 : 0]), muted: true, onSelect: () => actions.flag(skillKey(skill), flag, !on) }
 }
 
 function skillBadge(skill: Learn.SkillRow, text: MemoryText): Badge | undefined {
   if (skill.rolledBack) return { kind: "rolled-back", label: text.t("quiet.memory.badge.rolledBack") }
+
+  if (skill.archived) return { kind: "archived", label: text.t("quiet.memory.badge.archived") }
 
   if (skill.locked) return { kind: "locked", label: text.t("quiet.memory.badge.locked") }
 
   if (skill.pinned) return { kind: "pinned", label: text.t("quiet.memory.badge.pinned") }
 
   if (skill.isNew) return { kind: "new", label: text.t("quiet.memory.badge.new") }
+
+  if (skill.stale) return { kind: "stale", label: text.t("quiet.memory.badge.stale") }
 
   return undefined
 }
@@ -192,30 +208,34 @@ function skillLinks(skill: Learn.SkillRow, input: MemoryInput): readonly Link[] 
     const links: Link[] = []
 
     if (restore !== undefined) {
-      links.push({ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.undo(restore, `skill:${skill.name}`) })
+      links.push({ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.undo(restore, `skill:${skillKey(skill)}`) })
     }
 
-    links.push({ label: text.t("quiet.memory.action.delete"), muted: true, onSelect: () => actions.dismiss(skill.name) })
+    links.push({ label: text.t("quiet.memory.action.delete"), muted: true, onSelect: () => actions.dismiss(skillKey(skill)) })
 
     return links
   }
 
+  if (skill.archived) {
+    return [{ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.unarchive(skillKey(skill)) }]
+  }
+
   if (skill.locked) {
     return [
-      { label: text.t("quiet.memory.action.open"), onSelect: () => actions.openSkill(skill.name, "open") },
+      { label: text.t("quiet.memory.action.open"), onSelect: () => actions.openSkill(skillKey(skill), "open") },
       flagLink(skill, "locked", input),
     ]
   }
 
   return [
-    { label: text.t("quiet.memory.action.edit"), onSelect: () => actions.openSkill(skill.name, "edit") },
+    { label: text.t("quiet.memory.action.edit"), onSelect: () => actions.openSkill(skillKey(skill), "edit") },
     flagLink(skill, "pinned", input),
   ]
 }
 
 function skillPanel(skill: Learn.SkillRow, input: MemoryInput): Editor | undefined {
   const { text, actions, ui } = input
-  const open = ui.skill?.name === skill.name ? ui.skill : undefined
+  const open = ui.skill?.name === skillKey(skill) ? ui.skill : undefined
 
   if (!open) return undefined
 
@@ -241,15 +261,16 @@ function skillRow(skill: Learn.SkillRow, input: MemoryInput): SkillModel {
   const { text, ui } = input
 
   return {
-    key: skill.name,
+    key: skillKey(skill),
     name: skill.name,
     badge: skillBadge(skill, text),
+    scope: skill.projectKey ? text.t("quiet.memory.badge.project") : undefined,
     description: skill.description,
-    dim: skill.rolledBack,
+    dim: skill.rolledBack || skill.archived,
     usage: usageLine(skill, text),
     actions: skillLinks(skill, input),
     panel: skillPanel(skill, input),
-    warning: ui.errors[`skill:${skill.name}`],
+    warning: ui.errors[`skill:${skillKey(skill)}`],
   }
 }
 
@@ -287,6 +308,8 @@ const SKILL_HISTORY: Record<Learn.HistoryRow["action"], MemoryPlainKey> = {
   delete: "quiet.memory.history.skill.delete",
   rollback: "quiet.memory.history.skill.rollback",
   restore: "quiet.memory.history.skill.restore",
+  archive: "quiet.memory.history.skill.archive",
+  unarchive: "quiet.memory.history.skill.unarchive",
   pin: "quiet.memory.history.skill.pin",
   unpin: "quiet.memory.history.skill.unpin",
   lock: "quiet.memory.history.skill.lock",
@@ -319,6 +342,7 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
     key: row.entry,
     time: formatWhen(row.ts, now, text.locale),
     text: text.t(key, { name: row.name }),
+    mark: row.auto ? text.t("quiet.memory.history.auto") : undefined,
     dim: row.action === "rollback",
     action,
     warning: ui.errors[place],
@@ -328,7 +352,7 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
 function summary(overview: Learn.Overview | undefined, text: MemoryText): MemoryModel["summary"] {
   if (!overview) return { text: "" }
 
-  const live = overview.skills.filter((skill) => !skill.rolledBack)
+  const live = overview.skills.filter((skill) => !skill.rolledBack && !skill.archived)
   const fresh = live.filter((skill) => skill.isNew).length
   const parts = [text.plural("quiet.memory.summary.skills", live.length)]
 

@@ -28,6 +28,7 @@ function recorder() {
     flag: record("flag"),
     undo: record("undo"),
     dismiss: record("dismiss"),
+    unarchive: record("unarchive"),
     openFact: record("openFact"),
     inputFact: record("inputFact"),
     saveFact: record("saveFact"),
@@ -167,6 +168,19 @@ describe("what a click calls", () => {
     ])
   })
 
+  test("a project skill is marked, keyed apart from a global one of the same name, and acted on by that key", () => {
+    const overview = sampleOverview()
+    const first = overview.skills[0]!
+    const own = { ...first, project: "acme-kit", projectKey: "acme-kit-1a2b3c", pinned: false, locked: false, archived: true }
+    const { model, calls } = build({ overview: { ...overview, skills: [first, own] } })
+    const [global, local] = model.skills?.rows ?? []
+
+    expect([global?.key, global?.scope]).toEqual([first.name, undefined])
+    expect([local?.key, local?.scope]).toEqual([`acme-kit-1a2b3c/${first.name}`, "Project"])
+    local?.actions[0]?.onSelect?.()
+    expect(calls).toEqual([["unarchive", `acme-kit-1a2b3c/${first.name}`]])
+  })
+
   test("a history row undoes its own entry, and a snapshot is restored by its id", () => {
     const { model, calls } = build({ ui: { ...idle, snapshots: true } })
 
@@ -210,7 +224,7 @@ describe("an empty memory", () => {
     facts: [],
     history: [],
     snapshots: [],
-    settings: { enabled: true, auto: true, dailyTokens: 200_000, usedTokens: 0, folders: 0, factInterval: 10, skillInterval: 10 },
+    settings: { enabled: true, auto: true, apply: "auto", dailyTokens: 200_000, usedTokens: 0, folders: 0, factInterval: 10, skillInterval: 10 },
   })
 
   test("keeps the chrome and says in one muted line what each section lacks", () => {

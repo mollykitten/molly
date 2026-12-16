@@ -62,6 +62,8 @@ export default {
   "learned.undo": "Отменить",
   "learned.from.review": "ревью этой сессии",
   "learned.from.assistant": "предложение ассистента",
+  "learned.file.write": "Добавит или изменит {{file}}",
+  "learned.file.remove": "Удалит {{file}}",
   "context.line": "{{used}} из {{limit}} · кэш {{cache}}%",
   "status.sandbox.on": "Песочница включена",
   "status.sandbox.off": "Песочница выключена",

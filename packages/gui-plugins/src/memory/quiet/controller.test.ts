@@ -37,6 +37,7 @@ function fakeLearner(options: { refuse?: Record<string, string>; unavailable?: b
     saveSkill: answer("saveSkill"),
     flag: answer("flag"),
     dismiss: answer("dismiss"),
+    unarchive: answer("unarchive"),
     saveFact: answer("saveFact"),
     removeFact: answer("removeFact"),
     restore: answer("restore"),
@@ -136,6 +137,21 @@ describe("the Memory controller", () => {
       ["skill", { name: "flutter-test-first" }],
       ["saveSkill", { name: "flutter-test-first", content: "edited" }],
       ["flag", { name: "flutter-test-first", flag: "locked", value: true }],
+    ])
+    memory.dispose()
+  })
+
+  test("a project skill's key reaches the learner as its name and project", async () => {
+    const learner = fakeLearner()
+
+    const memory = mount(learner)
+    await settle()
+
+    memory.actions.unarchive("acme-kit-1a2b3c/release-notes")
+    await settle()
+
+    expect(learner.calls.filter(([name]) => name !== "overview")).toEqual([
+      ["unarchive", { projectKey: "acme-kit-1a2b3c", name: "release-notes" }],
     ])
     memory.dispose()
   })

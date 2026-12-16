@@ -378,6 +378,26 @@ describe("remember, forget, rollback", () => {
     expect(await skillText(home)).toBe(before)
   })
 
+  test("a delete is a move to the archive: support files go along, restore brings all back", async () => {
+    const home = await setup()
+    await Engine.approve(home, (await staged(home)).id)
+    await Engine.approve(home, (await staged(home, create("notes-umbrella"))).id)
+    const file = await staged(home, { kind: "skill_file", name: "release-notes", file: "references/a.md", content: "a\n" })
+    await Engine.approve(home, file.id)
+    await expect(Engine.forget(home, "release-notes", "user", { absorbedInto: "release-notes" })).rejects.toMatchObject({ code: "missing" })
+    await expect(Engine.forget(home, "release-notes", "user", { absorbedInto: "nothing-here" })).rejects.toMatchObject({ code: "missing" })
+
+    const entry = await Engine.forget(home, "release-notes", "user", { absorbedInto: "notes-umbrella" })
+    expect(entry).toMatchObject({ move: "archive", absorbedInto: "notes-umbrella" })
+    expect(await skillText(home)).toBeUndefined()
+    expect(await Engine.supportFiles(home, "release-notes")).toEqual([])
+    expect((await Engine.allSkills(home, true)).map((skill) => skill.name)).toEqual(["release-notes"])
+
+    await Engine.unarchive(home, "release-notes")
+    expect(await skillText(home)).toBeDefined()
+    expect(await Engine.supportFiles(home, "release-notes")).toEqual(["references/a.md"])
+  })
+
   test("approve all snapshots first and restoring the snapshot undoes the batch", async () => {
     const home = await setup()
     await staged(home, create("alpha-skill"), reviewed)

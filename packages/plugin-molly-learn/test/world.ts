@@ -31,11 +31,14 @@ export async function world(
     config?: Record<string, unknown>
     seed?: (home: Home.Info) => Promise<unknown>
     hookFails?: boolean
+    /** IDs of the other tools the host has registered. */
+    hostTools?: readonly string[]
   } = {},
 ) {
   const dir = await mkdtemp(path.join(tmpdir(), "molly-world-"))
   const home = Home.resolve({ MOLLY_HOME: dir })
-  if (options.config) await Bun.write(`${home.root}/config.json`, JSON.stringify(options.config))
+  // Most tests are about the inbox, so the world asks before applying; a test of the automatic mode says `apply: "auto"`.
+  await Bun.write(`${home.root}/config.json`, JSON.stringify({ apply: "ask", ...options.config }))
   await options.seed?.(home)
 
   const sessions: Record<string, SessionSpec> = { ses_1: { directory: "/work/app", messages: [] }, ...options.sessions }
@@ -50,11 +53,13 @@ export async function world(
   const emitted: string[] = []
 
   const ctx = {
+    location: { directory: "/work/app" },
     skill: { transform: () => Effect.void, reload: () => Effect.void },
     tool: {
       transform: (callback: (editor: { add: (tool: ToolDef) => void; namespace: (value: unknown) => void }) => void) =>
         Effect.sync(() => callback({ add: (tool) => void tools.set(tool.name, tool), namespace: () => undefined })),
       hook: (_name: string, callback: (event: any) => Effect.Effect<void>) => Effect.sync(() => void toolHooks.push(callback)),
+      list: () => Effect.succeed((options.hostTools ?? []).map((id) => ({ id }))),
     },
     command: {
       transform: (callback: (editor: { add: (command: any) => void }) => void) =>
@@ -138,6 +143,9 @@ export async function world(
     prompt: (sessionID = "ses_1", metadata?: Record<string, unknown>) => Effect.runPromise(hooks.prompt!({ sessionID, metadata })),
     /** The session finishes model work and goes idle: the hook that may enqueue a review. */
     idle: (sessionID = "ses_1") => Effect.runPromise(hooks["experimental.idle"]!({ sessionID, background: [] })),
+    /** The session read a skill with the `skill` tool, which a patch of it requires. */
+    loadSkill: (name: string, sessionID = "ses_1") =>
+      Promise.all(toolHooks.map((hook) => Effect.runPromise(hook({ tool: "skill", status: "completed", sessionID, input: { id: name } })))),
     toolDone: (sessionID: string, tool = "read") => Promise.all(toolHooks.map((hook) => Effect.runPromise(hook({ tool, status: "completed", sessionID, input: {} })))),
     call: (name: string, input: unknown, sessionID?: string) => Effect.runPromise(tools.get(name)!.execute(input, context(sessionID))),
     window: (method: string, input: unknown): Promise<{ ok: boolean; value?: any; error?: { name: string; message: string } }> =>

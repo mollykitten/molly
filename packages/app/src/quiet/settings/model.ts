@@ -50,6 +50,8 @@ export const noSafetyActions: SafetyActions = {
 
 export type SafetyProps = {
   safety: SafetyView
+  /** How the learner's changes land; absent while the plugin has not said, or when it is not there. */
+  learning?: { apply: "auto" | "ask"; error?: string; onApply: (apply: "auto" | "ask") => void }
   decisions: readonly DecisionRow[]
   filter: MollySettings.DecisionFilter
   projects: readonly { key: string; name: string }[]

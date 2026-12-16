@@ -52,11 +52,20 @@ describe("Review.parse", () => {
   })
 })
 
+describe("Review.parse scope", () => {
+  test("only a new skill can be project-scoped by the reviewer", () => {
+    const create = { kind: "create", name: "release-steps", description: "d", body: "b", why: "w", evidence: ["msg_1"] }
+    const [project, global] = Review.parse(JSON.stringify({ candidates: [{ ...create, scope: "project" }, create] }))
+    expect(project?.scope).toBe("project")
+    expect(global?.scope).toBeUndefined()
+  })
+})
+
 describe("Review.prompt", () => {
   test("carries the quality rules ported from Hermes, in our own words", () => {
     const prompt = Review.prompt({ conversation: "<message/>", skills: [] })
     for (const phrase of [
-      "Prefer changing an existing skill",
+      "Change what exists before adding more",
       "Name a skill after a class of task",
       "No dates, ticket numbers or quoted chat",
       "Do NOT save",

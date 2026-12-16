@@ -11,10 +11,12 @@ import { contextItemKey } from "@/composer/schema"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
+import type { Learn } from "@molly/plugin-learn/rpc"
 import { QuietNewSession } from "@/new-session/quiet/screen"
 import { DataProvider } from "@opencode/session-ui/context"
 import { activePermissionRequest, editThenTestDocument, permissionPendingDocument } from "@opencode/session-ui/lab"
 import { quietApproval } from "./adapter/approval"
+import { learnedNotices } from "./adapter/learned-map"
 import { buildQuietTurns, COUNTED_KEYS, type QuietTurnKey } from "./adapter/turns"
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { createNewSessionWorkspaceController } from "@/new-session/workspace/controller"
@@ -25,6 +27,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { LocationProvider } from "@/workspaces/location"
 import { homeNav, homeQuickActions, homeStatus, sessionNav, subsessionsNav } from "./fixture/mockup"
+import type { QuietTurn } from "./session/model"
 import type { QuietNav } from "./shell/model"
 import { DesignStage, designModel, designProject, designTitle, designTurns } from "./fixture/design"
 import { focusTurns, imageTurns, inspector, livePhase, liveTurns, sessionProject, sessionTitle, workingTurns, type LivePhase } from "./fixture/session"
@@ -331,6 +334,83 @@ export const SessionImages = {
             <SessionLab focus={false} turns={imageTurns} />
           </Frame>
         </DataProvider>
+      </LocationProvider>
+    </DialogLabRuntime>
+  ),
+}
+
+// What the learner changed on its own, as the lines in the conversation: a fact, an improved skill, a changed support file,
+// new skills (the last one belongs to a project, which the line does not say), a change already undone, one with nothing to
+// undo, and one whose Undo failed. Undo answers in the page. Not measured.
+const appliedChanges: readonly Learn.Applied[] = [
+  { entry: "l1", ts: 1, kind: "fact", name: "The user releases from the main branch.", undoable: true, undone: false },
+  { entry: "l2", ts: 2, kind: "patch", name: "release-notes", undoable: true, undone: false },
+  {
+    entry: "l3",
+    ts: 3,
+    kind: "file",
+    name: "release-notes",
+    file: "references/style.md",
+    undoable: true,
+    undone: false,
+  },
+  { entry: "l4", ts: 4, kind: "create", name: "android-netswitch-race", undoable: true, undone: false },
+  { entry: "l5", ts: 5, kind: "create", name: "acme-kit-codegen", undoable: true, undone: false },
+  { entry: "l6", ts: 6, kind: "create", name: "dart-format-on-save", undoable: true, undone: true },
+  { entry: "l7", ts: 7, kind: "patch", name: "flutter-test-first", undoable: false, undone: false },
+  { entry: "l8", ts: 8, kind: "fact", name: "Builds go through fvm.", undoable: true, undone: false },
+]
+
+function LearnedLab() {
+  const language = useLanguage()
+  const [undone, setUndone] = createSignal<readonly string[]>([])
+
+  const turns = createMemo((): QuietTurn[] => [
+    { type: "user", id: "msg_learned", text: "Cut the release and write the notes." },
+    {
+      type: "assistant",
+      id: "msg_learned_reply",
+      blocks: [{ type: "text", segments: ["The release is tagged and the notes are in the changelog."] }],
+    },
+    ...learnedNotices({
+      changes: appliedChanges.map((change) => (undone().includes(change.entry) ? { ...change, undone: true } : change)),
+      failed: "l8",
+      // SAFETY: `learnedNotices` asks only for the four `quiet.learned.*` keys of its own table, which the dictionary has.
+      t: (key) => language.t(key as Parameters<typeof language.t>[0]),
+      undo: (entry) => {
+        if (entry !== "l8") setUndone((list) => [...list, entry])
+      },
+      open: () => {},
+    }).map(
+      (notice): QuietTurn => ({
+        type: "assistant",
+        id: notice.id,
+        blocks: [{ type: "learned", id: notice.id, notice }],
+      }),
+    ),
+  ])
+
+  return <SessionLab focus={false} turns={turns()} />
+}
+
+export const SessionLearned = {
+  render: () => (
+    <DialogLabRuntime>
+      <LocationProvider directory={LAB_DIRECTORY}>
+        <Frame
+          screen="session"
+          topbar={{
+            type: "session",
+            title: sessionTitle,
+            project: sessionProject,
+            sandbox: true,
+            checks: "pending",
+            inspector: false,
+          }}
+          nav={sessionNav}
+        >
+          <LearnedLab />
+        </Frame>
       </LocationProvider>
     </DialogLabRuntime>
   ),

@@ -10,7 +10,7 @@ import { Lint } from "./lint.js"
 import { Memory } from "./memory.js"
 import { Scan } from "./scan.js"
 
-export type Kind = "skill_create" | "skill_patch" | "fact"
+export type Kind = "skill_create" | "skill_patch" | "skill_file" | "fact"
 export type State = "staged" | "applied" | "rejected" | "expired" | "rolled_back"
 export type Source = "review" | "propose-tool" | "explicit-request"
 
@@ -40,6 +40,12 @@ export type Candidate = {
    */
   readonly proposal: { readonly content: string; readonly baseHash: string | null }
   readonly fact?: FactInfo
+  /** For a support file: its path inside the skill. */
+  readonly file?: string
+  /** The candidate removes that file. */
+  readonly remove?: boolean
+  /** For a project skill: the slug of the project it belongs to. */
+  readonly projectKey?: string
   /** The project the session ran in (its folder name), where it was known when the candidate was staged. */
   readonly project?: string
   /** The user edited the proposal before deciding. */
@@ -51,14 +57,16 @@ export type Candidate = {
   readonly checks: { readonly lint: Lint.Result; readonly scan: readonly string[] }
   readonly created: number
   decided?: number
-  decidedBy?: "user" | "verified-request"
+  decidedBy?: "user" | "verified-request" | "auto"
   ledgerEntry?: string
   reason?: string
 }
 
-export type Staged = { readonly ok: true; readonly candidate: Candidate } | { readonly ok: false; readonly reason: string }
+/** `duplicate`: the same proposal was already waiting; `candidate` is that older one, not what was just passed in. */
+export type Staged = { readonly ok: true; readonly candidate: Candidate; readonly duplicate?: boolean } | { readonly ok: false; readonly reason: string }
 
-export type Input =
+/** `projectKey` is the slug of the project a skill belongs to; without it the skill is global. */
+export type Input = { readonly projectKey?: string } & (
   | {
       readonly kind: "skill_create"
       readonly name: string
@@ -72,39 +80,118 @@ export type Input =
       readonly replace: string
       readonly description?: string
     }
+  | {
+      readonly kind: "skill_file"
+      readonly name: string
+      /** `references/`, `templates/` or `scripts/` plus a file name. */
+      readonly file: string
+      /** The whole new text, or null to remove the file. */
+      readonly content: string | null
+    }
+)
+
+/** Limits of one support file and of one skill's support files. A load lists at most ten files. */
+export const SUPPORT_FILE_MAX = 20_000
+export const SUPPORT_FILES_MAX = 10
+export const SUPPORT_TOTAL_MAX = 60_000
 
 export const EXPIRE_DAYS = 30
 
 /** The ledger target a candidate writes to. */
 export const targetOf = (candidate: Candidate) =>
-  candidate.fact ? Memory.target({ store: candidate.fact.store, project: candidate.fact.project }) : `skills/${candidate.name}/SKILL.md`
+  candidate.fact ? Memory.target({ store: candidate.fact.store, project: candidate.fact.project }) : Home.skillTarget(refOf(candidate), candidate.file)
 
-/** The skill a ledger target belongs to, or undefined for anything else (a fact file). */
-export const skillOf = (target: string) => (target.startsWith("skills/") ? target.split("/")[1] : undefined)
+/** The skill a candidate or an input is about. */
+export const refOf = (value: { readonly name: string; readonly projectKey?: string }): Home.Ref =>
+  value.projectKey ? { name: value.name, project: value.projectKey } : { name: value.name }
+
+/** The skill a ledger target belongs to, or undefined for a fact file and for the archive. */
+export const skillOf = (target: string) => {
+  const parsed = Home.parseSkillTarget(target)
+  return parsed && !parsed.archived ? parsed.ref.name : undefined
+}
 
 // --- skills on disk ------------------------------------------------------------------------------------------------
 
 export type SkillFile = {
   readonly name: string
+  /** The project slug of a project skill. */
+  readonly project?: string
   readonly description: string
   readonly body: string
   readonly path: string
   readonly text: string
 }
 
-export async function skills(home: Home.Info): Promise<SkillFile[]> {
-  const names = await readdir(Home.skills(home)).catch(() => [] as string[])
+const readSkills = async (home: Home.Info, root: string, project: string | undefined): Promise<SkillFile[]> => {
+  const names = (await readdir(path.join(home.root, ...root.split("/"))).catch(() => [] as string[])).filter((name) => Home.SKILL_NAME.test(name))
   const found = await Promise.all(
     names.sort().map(async (name) => {
-      const file = Home.skillFile(home, name)
+      const file = path.join(home.root, ...root.split("/"), name, "SKILL.md")
       const text = await Home.readText(file)
       const parsed = text === undefined ? undefined : Lint.parse(text)
       if (text === undefined || !parsed) return []
-      return [{ name, description: parsed.data.description ?? "", body: parsed.body, path: file, text }]
+      return [{ name, ...(project ? { project } : {}), description: parsed.data.description ?? "", body: parsed.body, path: file, text }]
     }),
   )
   return found.flat()
 }
+
+const projectSlugs = async (home: Home.Info, archived: boolean) =>
+  (await readdir(path.join(home.root, ...(archived ? ["archive", "projects"] : ["projects"]))).catch(() => [] as string[]))
+    .filter((name) => Home.PROJECT_SLUG.test(name))
+    .sort()
+
+/** The global learned skills. */
+export const skills = (home: Home.Info) => readSkills(home, "skills", undefined)
+
+/** Every learned skill, global first, then each project's. With `archived`, the ones in the archive instead. */
+export async function allSkills(home: Home.Info, archived = false): Promise<SkillFile[]> {
+  const prefix = archived ? "archive/" : ""
+  const projects = await Promise.all(
+    (await projectSlugs(home, archived)).map((project) => readSkills(home, `${prefix}projects/${project}/skills`, project)),
+  )
+  return [...(await readSkills(home, `${prefix}skills`, undefined)), ...projects.flat()]
+}
+
+/** The skills a session in a project sees: the global ones and that project's, which wins on a name clash. */
+export async function visible(home: Home.Info, project: string | undefined): Promise<SkillFile[]> {
+  const own = project && Home.PROJECT_SLUG.test(project) ? await readSkills(home, `projects/${project}/skills`, project) : []
+  const names = new Set(own.map((skill) => skill.name))
+  return [...(await skills(home)).filter((skill) => !names.has(skill.name)), ...own].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Which skill a bare name means in a project: the project's own when it has one, else the global one. */
+export async function resolveRef(home: Home.Info, name: string, project: string | undefined, archived = false): Promise<Home.Ref> {
+  if (!project || !Home.PROJECT_SLUG.test(project) || !Home.SKILL_NAME.test(name)) return { name }
+  const own = { name, project }
+  const found = await Home.readText(path.join(home.root, ...Home.skillDir(own, archived).split("/"), "SKILL.md"))
+  return found === undefined ? { name } : own
+}
+
+/** The support files a skill has, as paths inside it. */
+export async function supportFiles(home: Home.Info, skill: string | Home.Ref): Promise<string[]> {
+  const dir = path.join(home.root, ...Home.skillDir(skill).split("/"))
+  return (await Ledger.listFiles(dir))
+    .map((file) => path.relative(dir, file).split(path.sep).join("/"))
+    .filter(Home.isSupportFile)
+    .sort()
+}
+
+/** Why `content` cannot be a support file of this skill, or undefined. Checked when staged, edited and approved. */
+async function supportProblem(home: Home.Info, skill: Home.Ref, file: string, content: string) {
+  if (content.length > SUPPORT_FILE_MAX) return `\`${file}\` is ${content.length} characters; a support file is at most ${SUPPORT_FILE_MAX}.`
+  if (content.includes("\0")) return "A support file is text."
+  const others = (await supportFiles(home, skill)).filter((item) => item !== file)
+  if (others.length >= SUPPORT_FILES_MAX) return `Skill \`${skill.name}\` already has ${others.length} support files; the limit is ${SUPPORT_FILES_MAX}.`
+  const sizes = await Promise.all(others.map(async (item) => (await Home.readText(Home.absolute(home, Home.skillTarget(skill, item))))?.length ?? 0))
+  const total = sizes.reduce((sum, size) => sum + size, content.length)
+  if (total > SUPPORT_TOTAL_MAX) return `The support files of \`${skill.name}\` would hold ${total} characters; the limit is ${SUPPORT_TOTAL_MAX}.`
+  return undefined
+}
+
+/** What makes a support file one to read before approving. A script always is: it is kept as data, but someone may run it. */
+const supportFlags = (file: string, content: string) => [...Scan.risky(content), ...(file.startsWith("scripts/") ? ["script"] : [])]
 
 // --- pin and lock --------------------------------------------------------------------------------------------------
 
@@ -118,8 +205,9 @@ export const flags = (home: Home.Info) => Home.readJson<Flags>(flagsFile(home), 
  * Memory list. All survive restarts and rollbacks. A change of `pinned` or `locked` is recorded in the ledger, with no
  * target (it touches no file) so it never becomes the newest entry of a skill's file.
  */
-export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked" | "hidden", value: boolean) {
-  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
+export function setFlag(home: Home.Info, skill: string | Home.Ref, flag: "pinned" | "locked" | "hidden", value: boolean) {
+  assertRef(Home.ref(skill))
+  const name = Home.refKey(skill)
   return Ledger.withLock(home, async () => {
     const all = await flags(home)
     const before = Boolean(all[name]?.[flag])
@@ -138,6 +226,12 @@ export function setFlag(home: Home.Info, name: string, flag: "pinned" | "locked"
   })
 }
 
+/** Names reach the filesystem, so both parts of a reference are checked before any path is built from them. */
+export function assertRef(ref: Home.Ref) {
+  if (!Home.SKILL_NAME.test(ref.name) || ref.name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${ref.name}\` is not a valid skill name.`)
+  if (ref.project !== undefined && !Home.PROJECT_SLUG.test(ref.project)) throw new Ledger.Refusal("missing", `\`${ref.project}\` is not a project.`)
+}
+
 /** The guard reads the flags itself, so it sees them as they are when `Ledger.write` calls it under the tree lock. */
 function guardFor(home: Home.Info, name: string, options: { baseHash?: string | null; deleting?: boolean }): Ledger.Change["guard"] {
   return async (current) => {
@@ -148,6 +242,70 @@ function guardFor(home: Home.Info, name: string, options: { baseHash?: string | 
       return new Ledger.Refusal("stale", `Skill \`${name}\` changed after this candidate was proposed; review it again.`)
     return undefined
   }
+}
+
+// --- the archive ---------------------------------------------------------------------------------------------------
+
+/**
+ * Moves every file of a skill between its live folder and `archive/`, as one ledger group: the copies first, then the
+ * originals, `SKILL.md` last. Nothing is deleted for good: rolling back any entry of the group moves it all back. An
+ * older archived copy of the same skill is replaced; its text stays in the ledger.
+ */
+function move(
+  home: Home.Info,
+  skill: Home.Ref,
+  direction: "archive" | "unarchive",
+  options: { actor: Ledger.Actor; note?: string; absorbedInto?: string; guard?: () => Promise<Ledger.Refusal | undefined> },
+) {
+  assertRef(skill)
+  const source = Home.skillDir(skill, direction === "unarchive")
+  const destination = Home.skillDir(skill, direction === "archive")
+  const filesOf = async (dir: string) =>
+    (await Ledger.listFiles(path.join(home.root, ...dir.split("/"))))
+      .map((file) => Home.relative(home, file).slice(dir.length + 1))
+      .sort((a, b) => Number(a === "SKILL.md") - Number(b === "SKILL.md") || a.localeCompare(b))
+  return Ledger.writeGroup(home, async () => {
+    const files = await filesOf(source)
+    if (!files.includes("SKILL.md"))
+      throw new Ledger.Refusal("missing", direction === "archive" ? `There is no learned skill \`${skill.name}\`.` : `There is no archived skill \`${skill.name}\`.`)
+    const flag = (await flags(home))[Home.refKey(skill)]
+    if (flag?.locked) throw new Ledger.Refusal("locked", `Skill \`${skill.name}\` is locked; unlock it before changing it.`)
+    if (flag?.pinned && direction === "archive") throw new Ledger.Refusal("pinned", `Skill \`${skill.name}\` is pinned and cannot be archived.`)
+    const refused = await options.guard?.()
+    if (refused) throw refused
+    const existing = await filesOf(destination)
+    if (direction === "unarchive" && existing.includes("SKILL.md"))
+      throw new Ledger.Refusal("exists", `A learned skill \`${skill.name}\` already exists; the archived one stays in the archive.`)
+    const meta = { actor: options.actor, move: direction, note: options.note, absorbedInto: options.absorbedInto }
+    const copies = await Promise.all(
+      files.map(async (file): Promise<Ledger.Change> => ({
+        ...meta,
+        target: `${destination}/${file}`,
+        content: await Home.readText(Home.absolute(home, `${source}/${file}`)) ?? "",
+        action: existing.includes(file) ? "patch" : "create",
+      })),
+    )
+    const removals = [...existing.filter((file) => !files.includes(file)).map((file) => `${destination}/${file}`), ...files.map((file) => `${source}/${file}`)]
+    return [...copies, ...removals.map((target): Ledger.Change => ({ ...meta, target, content: null, action: "delete" }))]
+  })
+}
+
+/** Archives a skill and returns the ledger entry of its removed `SKILL.md`, the one to roll back. */
+export async function archive(
+  home: Home.Info,
+  skill: string | Home.Ref,
+  options: { actor: Ledger.Actor; note?: string; absorbedInto?: string; guard?: () => Promise<Ledger.Refusal | undefined> },
+) {
+  const ref = Home.ref(skill)
+  const entries = await move(home, ref, "archive", options)
+  return entries.find((entry) => entry.target === Home.skillTarget(ref))!
+}
+
+/** Brings an archived skill back and returns the ledger entry of its restored `SKILL.md`. */
+export async function unarchive(home: Home.Info, skill: string | Home.Ref, actor: Ledger.Actor = "user") {
+  const ref = Home.ref(skill)
+  const entries = await move(home, ref, "unarchive", { actor })
+  return entries.find((entry) => entry.target === Home.skillTarget(ref))!
 }
 
 // --- the inbox -----------------------------------------------------------------------------------------------------
@@ -190,7 +348,10 @@ export const KEEP_DECIDED_DAYS = 90
  * are never pruned: rollback and the audit trail depend on them, and a skill-sized text per entry stays small.
  */
 export async function prune(home: Home.Info, now = Date.now()) {
-  const old = (await list(home)).filter((item) => item.state !== "staged" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000)
+  // What the user refused, and every decided fact, stays: automatic mode must not bring it back later.
+  const old = (await list(home)).filter(
+    (item) => !item.fact && item.edited === undefined && item.state !== "staged" && item.state !== "rejected" && item.state !== "rolled_back" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000,
+  )
   await Promise.all(old.map((item) => rm(candidateFile(home, item.id), { force: true })))
   return old.length
 }
@@ -200,7 +361,7 @@ export async function sweep(home: Home.Info, now = Date.now()) {
   return { expired: await expire(home, now), pruned: await prune(home, now) }
 }
 
-function build(input: Input, current: string | undefined): { content: string } | { reason: string } {
+function build(input: Exclude<Input, { kind: "skill_file" }>, current: string | undefined): { content: string } | { reason: string } {
   if (input.kind === "skill_create") {
     if (current !== undefined) return { reason: `Skill \`${input.name}\` already exists; propose a patch to it instead of a new skill.` }
     return { content: Lint.render({ name: input.name, description: input.description.trim(), body: input.body }) }
@@ -235,11 +396,15 @@ export function stage(
 ): Promise<Staged> {
   if (!Home.SKILL_NAME.test(input.name) || input.name.length > Lint.NAME_MAX)
     return Promise.resolve({ ok: false, reason: `Skill name must be lowercase-hyphen, at most ${Lint.NAME_MAX} characters.` })
+  if (input.projectKey !== undefined && !Home.PROJECT_SLUG.test(input.projectKey))
+    return Promise.resolve({ ok: false, reason: `\`${input.projectKey}\` is not a project.` })
+  if (input.kind === "skill_file") return stageFile(home, input, meta)
   return Ledger.withLock(home, async (): Promise<Staged> => {
-    const flag = (await flags(home))[input.name]
+    const ref = refOf(input)
+    const flag = (await flags(home))[Home.refKey(ref)]
     if (flag?.locked) return { ok: false, reason: `Skill \`${input.name}\` is locked; nothing may change it.` }
 
-    const current = await Home.readText(Home.skillFile(home, input.name))
+    const current = await Home.readText(Home.skillFile(home, ref))
     const built = build(input, current)
     if ("reason" in built) return { ok: false, reason: built.reason }
 
@@ -255,14 +420,15 @@ export function stage(
 
     const baseHash = current === undefined ? null : Ledger.sha256(current)
     const duplicate = (await list(home, "staged")).find(
-      (item) => item.name === input.name && item.proposal.content === built.content && item.proposal.baseHash === baseHash,
+      (item) => item.name === input.name && item.projectKey === input.projectKey && item.proposal.content === built.content && item.proposal.baseHash === baseHash,
     )
-    if (duplicate) return { ok: true, candidate: duplicate }
+    if (duplicate) return { ok: true, candidate: duplicate, duplicate: true }
 
     const candidate: Candidate = {
       id: Ledger.newID("c"),
       kind: input.kind,
       name: input.name,
+      ...(input.projectKey ? { projectKey: input.projectKey } : {}),
       proposal: { content: built.content, baseHash },
       project: meta.project,
       why: meta.why,
@@ -279,27 +445,106 @@ export function stage(
   })
 }
 
+function stageFile(
+  home: Home.Info,
+  input: Extract<Input, { kind: "skill_file" }>,
+  meta: { why: string; evidence: readonly Evidence[]; source: Source; project?: string },
+): Promise<Staged> {
+  const ref = refOf(input)
+  if (!Home.isSupportFile(input.file))
+    return Promise.resolve({ ok: false, reason: "A support file is `references/<name>`, `templates/<name>` or `scripts/<name>`." })
+  return Ledger.withLock(home, async (): Promise<Staged> => {
+    if ((await flags(home))[Home.refKey(ref)]?.locked) return { ok: false, reason: `Skill \`${input.name}\` is locked; nothing may change it.` }
+    if ((await Home.readText(Home.skillFile(home, ref))) === undefined) return { ok: false, reason: `There is no learned skill \`${input.name}\` to add a file to.` }
+
+    const current = await Home.readText(Home.absolute(home, Home.skillTarget(ref, input.file)))
+    if (input.content === null && current === undefined) return { ok: false, reason: `Skill \`${input.name}\` has no file \`${input.file}\`.` }
+    if (input.content === current) return { ok: false, reason: `\`${input.file}\` already holds exactly this text.` }
+    // The reviewer never sees what a support file holds, so it may only add one.
+    if (meta.source === "review" && current !== undefined) return { ok: false, reason: `\`${input.file}\` exists; a review only adds new files.` }
+
+    const content = input.content ?? ""
+    const findings = Scan.scan(`${content}\n${meta.why}\n${meta.evidence.map((item) => item.why).join("\n")}`)
+    if (findings.length > 0) {
+      const rules = findings.map((finding) => `${finding.kind}:${finding.rule}`)
+      await Ledger.appendRejection(home, { rules, note: `file ${input.file} of ${input.name} dropped by the safety scan` })
+      return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}). Rewrite the text without those patterns.` }
+    }
+    const problem = input.content === null ? undefined : await supportProblem(home, ref, input.file, content)
+    if (problem) return { ok: false, reason: problem }
+
+    const baseHash = current === undefined ? null : Ledger.sha256(current)
+    const remove = input.content === null
+    const duplicate = (await list(home, "staged")).find(
+      (item) =>
+        item.name === input.name && item.projectKey === input.projectKey && item.file === input.file && Boolean(item.remove) === remove && item.proposal.content === content && item.proposal.baseHash === baseHash,
+    )
+    if (duplicate) return { ok: true, candidate: duplicate, duplicate: true }
+
+    const candidate: Candidate = {
+      id: Ledger.newID("c"),
+      kind: "skill_file",
+      name: input.name,
+      ...(input.projectKey ? { projectKey: input.projectKey } : {}),
+      file: input.file,
+      ...(remove ? { remove: true } : {}),
+      proposal: { content, baseHash },
+      project: meta.project,
+      why: meta.why,
+      evidence: meta.evidence,
+      source: meta.source,
+      state: "staged",
+      checks: { lint: { errors: [], warnings: [] }, scan: remove ? [] : supportFlags(input.file, content) },
+      created: Date.now(),
+    }
+    await save(home, candidate)
+    return { ok: true, candidate }
+  })
+}
+
 export async function diff(home: Home.Info, candidate: Candidate) {
   const target = targetOf(candidate)
   const current = await Home.readText(Home.absolute(home, target))
   return Diff.unified(current ?? null, candidate.proposal.content, target)
 }
 
+type DecidedBy = NonNullable<Candidate["decidedBy"]>
+
+const NOTES: Partial<Record<DecidedBy, string>> = {
+  "verified-request": "applied at once on an explicit request verified against the user's message",
+  auto: "applied automatically",
+}
+
 /** Writes an approved candidate: guard, ledger entry, then the file, all under the tree lock. */
-export async function approve(home: Home.Info, id: string, decidedBy: "user" | "verified-request" = "user") {
+export async function approve(home: Home.Info, id: string, decidedBy: DecidedBy = "user") {
   const candidate = await get(home, id)
   if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
   if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
   if (candidate.fact) return approveFact(home, candidate, candidate.fact, decidedBy)
+  const file = candidate.file
+  const ref = refOf(candidate)
+  const stale = guardFor(home, Home.refKey(ref), { baseHash: candidate.proposal.baseHash })!
   const entry = await Ledger.write(home, {
-    target: `skills/${candidate.name}/SKILL.md`,
-    content: candidate.proposal.content,
+    target: targetOf(candidate),
+    content: candidate.remove ? null : candidate.proposal.content,
     // The ledger names who wrote the text, not who approved it: the user's click is recorded on the candidate.
     actor: candidate.source === "review" ? "review" : "agent",
-    action: candidate.kind === "skill_create" ? "create" : "patch",
+    action: candidate.remove ? "delete" : candidate.kind === "skill_create" || (file !== undefined && candidate.proposal.baseHash === null) ? "create" : "patch",
     candidate: candidate.id,
-    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
-    guard: guardFor(home, candidate.name, { baseHash: candidate.proposal.baseHash }),
+    note: NOTES[decidedBy],
+    ...(decidedBy === "auto" ? { auto: true } : {}),
+    guard:
+      file === undefined
+        ? stale
+        : async (current) => {
+            const refusal = await stale(current)
+            if (refusal) return refusal
+            // The skill may have been archived, or its other files grown, since this was proposed.
+            if ((await Home.readText(Home.skillFile(home, ref))) === undefined)
+              return new Ledger.Refusal("missing", `There is no learned skill \`${candidate.name}\` any more.`)
+            const problem = candidate.remove ? undefined : await supportProblem(home, ref, file, candidate.proposal.content)
+            return problem ? new Ledger.Refusal("rejected", problem) : undefined
+          },
   })
   candidate.state = "applied"
   candidate.decided = entry.ts
@@ -313,7 +558,7 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
  * Adds an approved fact to its store. The store file is rebuilt under the lock from the file as it is now, so approving
  * two facts in a row works, and the routing, duplicate and budget checks run again against what is on disk.
  */
-async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo, decidedBy: "user" | "verified-request") {
+async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo, decidedBy: DecidedBy) {
   const place: Memory.Place = { store: fact.store, project: fact.project }
   const target = Memory.target(place)
   const exists = (await Home.readText(Home.absolute(home, target))) !== undefined
@@ -327,11 +572,101 @@ async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo
     actor: candidate.source === "review" ? "review" : "agent",
     action: exists ? "patch" : "create",
     candidate: candidate.id,
-    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
+    note: NOTES[decidedBy],
+    ...(decidedBy === "auto" ? { auto: true } : {}),
   })
   const saved: Candidate = { ...candidate, state: "applied", decided: entry.ts, decidedBy, ledgerEntry: entry.id }
   await save(home, saved)
   return { candidate: saved, entry }
+}
+
+/** The folder of a skill inside the learned root, with the slash. */
+const folderOf = (target: string) => {
+  const parsed = Home.parseSkillTarget(target)
+  return parsed ? target.slice(0, target.length - parsed.file.length) : undefined
+}
+
+/**
+ * Whether the user had a say about what a candidate would write, so it must wait for them. For a fact: the same fact was
+ * decided before. For a skill: the user undid, edited, deleted or rejected something of it (or the curator put it away).
+ * The wording of a second proposal is never the same, so a skill is judged by its history, not by its text.
+ */
+async function touched(home: Home.Info, candidate: Candidate) {
+  const others = (await list(home)).filter((other) => other.id !== candidate.id && other.state !== "staged")
+  if (candidate.fact) return others.some((other) => other.fact && Memory.sameFact(other.fact.text, candidate.fact!.text))
+  const ref = Home.refKey(refOf(candidate))
+  const refused = (other: Candidate) => other.state === "rejected" || other.state === "rolled_back" || other.edited !== undefined
+  if (others.some((other) => !other.fact && Home.refKey(refOf(other)) === ref && refused(other))) return true
+  const folder = folderOf(targetOf(candidate))!
+  return (await Ledger.read(home)).some(
+    (entry) => entry.target.startsWith(folder) && (entry.actor === "user" || entry.rollbackOf !== undefined || entry.move === "archive"),
+  )
+}
+
+/**
+ * In `apply: "auto"` mode a freshly staged candidate that raised no flag is applied at once, through the same checks,
+ * ledger and rollback as a click. It stays staged, for the user, when the mode is `ask`, when the scan or the lint
+ * flagged it, when the write is refused or fails (a locked skill, a full store, a file that changed, a busy lock), when
+ * it removes a file, when it was already waiting, when the user edited it, and when the user had a say about it before.
+ */
+export async function autoApply(home: Home.Info, staged: Extract<Staged, { ok: true }>) {
+  const candidate = staged.candidate
+  if (staged.duplicate || candidate.edited !== undefined || candidate.state !== "staged" || candidate.remove) return undefined
+  if (candidate.checks.scan.length > 0 || candidate.checks.lint.errors.length > 0) return undefined
+  // Whatever fails here, the proposal is already in the inbox: it waits there instead of turning into an error.
+  return Promise.resolve()
+    .then(async () => {
+      if ((await config(home)).apply !== "auto" || (await touched(home, candidate))) return undefined
+      return approve(home, candidate.id, "auto")
+    })
+    .catch(() => undefined)
+}
+
+/**
+ * Whether a later change of the same file exists, or, for the creation of a skill, of any of its files: rolling the
+ * entry back now would take that change with it.
+ */
+export function superseded(entries: readonly Ledger.Entry[], entry: Ledger.Entry) {
+  // The other files moved or removed in the same operation are part of the entry, not a later change.
+  const after = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1).filter((item) => !entry.group || item.group !== entry.group)
+  // A later change that was rolled back again, and that rollback, leave nothing behind. Newest first, so that a rollback
+  // of a rollback brings the change back.
+  const ids = new Set(after.map((item) => item.id))
+  const cancelled = new Set<string>()
+  const later = after.toReversed().filter((item) => {
+    if (cancelled.has(item.id)) return false
+    if (!item.rollbackOf || !ids.has(item.rollbackOf)) return true
+    cancelled.add(item.rollbackOf)
+    return false
+  })
+  const folder = entry.before === null && entry.target.endsWith("/SKILL.md") ? folderOf(entry.target) : undefined
+  return later.some((item) => item.target === entry.target || (folder !== undefined && item.target.startsWith(folder)))
+}
+
+/**
+ * `/learn rollback`: a ledger rollback, except for a fact that was saved automatically. A rollback would drop every line
+ * the store got after it, so only that fact is removed.
+ */
+export async function takeBack(home: Home.Info, entryID: string) {
+  const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
+  const candidate = entry?.auto && entry.candidate ? await get(home, entry.candidate) : undefined
+  if (!candidate?.fact) return rollback(home, entryID)
+  const place: Memory.Place = { store: candidate.fact.store, project: candidate.fact.project }
+  const removed = await removeFact(home, place, candidate.fact.text)
+  await save(home, { ...candidate, state: "rolled_back" })
+  return removed
+}
+
+/**
+ * The window's roll back, from a notice or from the history. An automatic change was never looked at, so a click on it
+ * must not take a later change of the same skill with it.
+ */
+export async function undo(home: Home.Info, entryID: string) {
+  const entries = await Ledger.read(home)
+  const entry = entries.find((item) => item.id === entryID)
+  if (entry?.auto && Home.parseSkillTarget(entry.target) && superseded(entries, entry))
+    throw new Ledger.Refusal("stale", "The skill changed again after this; undo the later change first, or use /learn rollback.")
+  return takeBack(home, entryID)
 }
 
 export function reject(home: Home.Info, id: string, reason?: string) {
@@ -358,27 +693,43 @@ export async function remember(home: Home.Info, input: Input, meta: { why: strin
   return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
 }
 
-/** Deletes a learned skill. The file survives in the ledger's blobs. `by` says who asked: the user's command or the agent. */
-export async function forget(home: Home.Info, name: string, by: "user" | "agent" = "user") {
-  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
-  const file = Home.skillFile(home, name)
-  if ((await Home.readText(file)) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
-  return Ledger.write(home, {
-    target: Home.relative(home, file),
-    content: null,
+/**
+ * A delete is a move to the archive: `unarchive` or a rollback brings the skill back. `absorbedInto` names the learned
+ * skill that now covers the same class of task, and is kept in the ledger.
+ */
+export async function forget(home: Home.Info, skill: string | Home.Ref, by: "user" | "agent" = "user", options: { absorbedInto?: string } = {}) {
+  const ref = Home.ref(skill)
+  assertRef(ref)
+  if ((await Home.readText(Home.skillFile(home, ref))) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${ref.name}\`.`)
+  const into = options.absorbedInto
+  if (into !== undefined) {
+    // A project skill may be absorbed by one of its project or by a global one; a global skill only by a global one.
+    const other = await resolveRef(home, into, ref.project)
+    if (Home.refKey(other) === Home.refKey(ref) || !Home.SKILL_NAME.test(into) || (await Home.readText(Home.skillFile(home, other))) === undefined)
+      throw new Ledger.Refusal("missing", `\`${into}\` is not another learned skill, so \`${ref.name}\` cannot be absorbed into it.`)
+  }
+  return archive(home, ref, {
     actor: by,
-    action: "delete",
+    absorbedInto: into,
     note: by === "agent" ? "forgotten at once on an explicit request verified against the user's message" : undefined,
-    guard: guardFor(home, name, { deleting: true }),
   })
 }
 
 export async function rollback(home: Home.Info, entryID: string) {
   if (!Home.ENTRY_ID.test(entryID)) throw new Ledger.Refusal("unknown-entry", `\`${entryID}\` is not a ledger entry ID.`)
   const entry = (await Ledger.read(home)).find((item) => item.id === entryID)
-  const name = entry ? skillOf(entry.target) : undefined
+  // Taking a skill's creation back takes its support files with it: a later skill of the same name must not find them.
+  const parsed = entry ? Home.parseSkillTarget(entry.target) : undefined
+  const removesSkill = parsed && !parsed.archived && !entry!.group && parsed.file === "SKILL.md" && entry!.before === null
   const done = await Ledger.rollback(home, entryID, {
-    guard: name ? guardFor(home, name, {}) : undefined,
+    also: removesSkill
+      ? async () =>
+          (await supportFiles(home, parsed.ref)).map((file) => ({ target: Home.skillTarget(parsed.ref, file), content: null, actor: "user" as const, action: "rollback" as const }))
+      : undefined,
+    guard: (target) => {
+      const parsed = Home.parseSkillTarget(target)
+      return parsed ? guardFor(home, Home.refKey(parsed.ref), {}) : undefined
+    },
   })
   if (entry?.candidate) {
     const candidate = await get(home, entry.candidate)
@@ -502,12 +853,12 @@ export function stageFact(
       return { ok: false, reason: `Rejected by the safety scan (${rules.join(", ")}).` }
     }
     const waiting = (await list(home, "staged")).find((item) => item.fact && Memory.sameFact(item.fact.text, text))
-    if (waiting) return { ok: true, candidate: waiting }
+    if (waiting) return { ok: true, candidate: waiting, duplicate: true }
 
     const built = Memory.add(place, text, await Memory.all(home))
     if (!built.ok) return { ok: false, reason: built.reason }
 
-    const covered = [...(await skills(home)).map((skill) => ({ name: skill.name, said: [skill.description, ...lines(skill.body)] })), ...(await list(home, "staged")).flatMap((item) => (item.fact ? [] : [{ name: item.name, said: lines(item.proposal.content) }]))].find((skill) =>
+    const covered = [...(await visible(home, input.project)).map((skill) => ({ name: skill.name, said: [skill.description, ...lines(skill.body)] })), ...(await list(home, "staged")).flatMap((item) => (item.fact ? [] : [{ name: item.name, said: lines(item.proposal.content) }]))].find((skill) =>
       skill.said.some((line) => Memory.overlaps(line, text)),
     )
     if (covered) return { ok: false, reason: `Skill \`${covered.name}\` already says this; a lesson about how to work is kept in one place, the skill.` }
@@ -536,6 +887,11 @@ export function stageFact(
 export async function rememberFact(home: Home.Info, input: StageFact, meta: { why: string; evidence: readonly Evidence[]; project?: string }) {
   const staged = await stageFact(home, input, { ...meta, source: "explicit-request" })
   if (!staged.ok) return staged
+  // The user asked for these words, not for those of a similar proposal that was still waiting.
+  if (staged.duplicate && staged.candidate.fact?.text !== input.text) {
+    await reject(home, staged.candidate.id)
+    return rememberFact(home, input, meta)
+  }
   return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
 }
 
@@ -610,6 +966,21 @@ export function editCandidate(home: Home.Info, id: string, content: string) {
       await save(home, saved)
       return saved
     }
+    if (candidate.file !== undefined) {
+      if (candidate.remove) throw new Ledger.Refusal("rejected", "A removal has no text to edit.")
+      const findings = Scan.scan(content)
+      if (findings.length > 0) throw new Ledger.Refusal("rejected", `Rejected by the safety scan (${findings.map((item) => `${item.kind}:${item.rule}`).join(", ")}).`)
+      const problem = await supportProblem(home, refOf(candidate), candidate.file, content)
+      if (problem) throw new Ledger.Refusal("rejected", problem)
+      const saved: Candidate = {
+        ...candidate,
+        proposal: { ...candidate.proposal, content },
+        checks: { lint: candidate.checks.lint, scan: supportFlags(candidate.file, content) },
+        edited: Date.now(),
+      }
+      await save(home, saved)
+      return saved
+    }
     const checked = checkSkillText(candidate.name, content.endsWith("\n") ? content : `${content}\n`)
     if (!checked.ok) throw new Ledger.Refusal("rejected", checked.reason)
     const text = content.endsWith("\n") ? content : `${content}\n`
@@ -625,13 +996,14 @@ export function editCandidate(home: Home.Info, id: string, content: string) {
 }
 
 /** The user's edit of a learned skill, through the ledger like every change; a locked skill refuses it. */
-export async function editSkill(home: Home.Info, name: string, content: string) {
-  if (!Home.SKILL_NAME.test(name) || name.length > Lint.NAME_MAX) throw new Ledger.Refusal("missing", `\`${name}\` is not a valid skill name.`)
+export async function editSkill(home: Home.Info, skill: string | Home.Ref, content: string) {
+  const ref = Home.ref(skill)
+  assertRef(ref)
   const text = content.endsWith("\n") ? content : `${content}\n`
-  const checked = checkSkillText(name, text)
+  const checked = checkSkillText(ref.name, text)
   if (!checked.ok) throw new Ledger.Refusal("rejected", checked.reason)
-  if ((await Home.readText(Home.skillFile(home, name))) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${name}\`.`)
-  return Ledger.write(home, { target: `skills/${name}/SKILL.md`, content: text, actor: "user", action: "patch", guard: guardFor(home, name, {}) })
+  if ((await Home.readText(Home.skillFile(home, ref))) === undefined) throw new Ledger.Refusal("missing", `There is no learned skill \`${ref.name}\`.`)
+  return Ledger.write(home, { target: Home.skillTarget(ref), content: text, actor: "user", action: "patch", guard: guardFor(home, Home.refKey(ref), {}) })
 }
 
 // --- usage and review state ----------------------------------------------------------------------------------------
@@ -642,7 +1014,8 @@ const usageFile = (home: Home.Info) => Home.state(home, "skill-usage.json")
 export const usage = (home: Home.Info) => Home.readJsonLoose<SkillUsage>(usageFile(home), {})
 
 /** Counts one load of a learned skill with the `skill` tool. A damaged file reads as empty: this is a statistic. */
-export function recordUse(home: Home.Info, name: string, now = Date.now()) {
+export function recordUse(home: Home.Info, skill: string | Home.Ref, now = Date.now()) {
+  const name = Home.refKey(skill)
   return Ledger.withLock(home, async () => {
     const all = await usage(home)
     await Home.writeAtomic(usageFile(home), JSON.stringify({ ...all, [name]: { uses: (all[name]?.uses ?? 0) + 1, last: now } }))
@@ -667,6 +1040,8 @@ export type Config = {
   enabled: boolean
   /** Automatic review in the background. The `/learn` command and the explicit tools work without it. */
   auto: boolean
+  /** What happens to a change that passed every check: applied at once, or staged for the user to approve. */
+  apply: "auto" | "ask"
   disabledDirectories: string[]
   /** `provider/model` of the review model; the environment variable wins over it. */
   reviewModel?: string
@@ -675,7 +1050,12 @@ export type Config = {
   /** User turns between reviews for facts, and tool iterations between reviews for skills. */
   factInterval: number
   skillInterval: number
+  /** The curator: the pass that archives learned skills nobody loads. */
+  curator: { enabled: boolean; staleDays: number; archiveDays: number }
+  curatorIntervalHours: number
 }
+
+export const CURATOR_DEFAULTS = { enabled: true, staleDays: 14, archiveDays: 30, intervalHours: 168 }
 
 const configFile = (home: Home.Info) => path.join(home.root, "config.json")
 
@@ -688,14 +1068,39 @@ export async function config(home: Home.Info): Promise<Config> {
   const stored = await Home.readJson<unknown>(file, {})
   const bad = (why: string) => new Error(`${file} ${why}; fix or delete it.`)
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) throw bad("must be a JSON object")
-  const { enabled = true, auto = true, disabledDirectories = [], reviewModel, dailyTokens, factInterval = DEFAULT_INTERVAL, skillInterval = DEFAULT_INTERVAL } = stored as Record<string, unknown>
+  const {
+    enabled = true,
+    auto = true,
+    apply = "auto",
+    disabledDirectories = [],
+    reviewModel,
+    dailyTokens,
+    factInterval = DEFAULT_INTERVAL,
+    skillInterval = DEFAULT_INTERVAL,
+    curator = {},
+    curatorIntervalHours = CURATOR_DEFAULTS.intervalHours,
+  } = stored as Record<string, unknown>
   if (typeof enabled !== "boolean") throw bad('has an "enabled" that is not true or false')
   if (typeof auto !== "boolean") throw bad('has an "auto" that is not true or false')
+  if (apply !== "auto" && apply !== "ask") throw bad('has an "apply" that is not "auto" or "ask"')
   if (!Array.isArray(disabledDirectories) || disabledDirectories.some((dir) => typeof dir !== "string"))
     throw bad('has a "disabledDirectories" that is not a list of paths')
   if (reviewModel !== undefined && typeof reviewModel !== "string") throw bad('has a "reviewModel" that is not text')
   if (dailyTokens !== undefined && !(Number.isInteger(dailyTokens) && (dailyTokens as number) >= 0)) throw bad('has a "dailyTokens" that is not a non-negative integer')
-  for (const [key, value] of [["factInterval", factInterval], ["skillInterval", skillInterval]] as const)
+  if (typeof curator !== "object" || curator === null || Array.isArray(curator)) throw bad('has a "curator" that is not an object')
+  const {
+    enabled: curate = CURATOR_DEFAULTS.enabled,
+    staleDays = CURATOR_DEFAULTS.staleDays,
+    archiveDays = CURATOR_DEFAULTS.archiveDays,
+  } = curator as Record<string, unknown>
+  if (typeof curate !== "boolean") throw bad('has a "curator.enabled" that is not true or false')
+  for (const [key, value] of [
+    ["factInterval", factInterval],
+    ["skillInterval", skillInterval],
+    ["curatorIntervalHours", curatorIntervalHours],
+    ["curator.staleDays", staleDays],
+    ["curator.archiveDays", archiveDays],
+  ] as const)
     if (!Number.isInteger(value) || (value as number) < 1) throw bad(`has a "${key}" that is not a positive integer`)
   const directories = (disabledDirectories as string[]).map((dir) => {
     const expanded = dir === "~" ? homedir() : dir.startsWith("~/") ? path.join(homedir(), dir.slice(2)) : dir
@@ -705,20 +1110,35 @@ export async function config(home: Home.Info): Promise<Config> {
   return {
     enabled,
     auto,
+    apply,
     disabledDirectories: directories,
     reviewModel: reviewModel as string | undefined,
     dailyTokens: dailyTokens as number | undefined,
     factInterval: factInterval as number,
     skillInterval: skillInterval as number,
+    curator: { enabled: curate, staleDays: staleDays as number, archiveDays: archiveDays as number },
+    curatorIntervalHours: curatorIntervalHours as number,
   }
 }
 
 /** Changes some settings, keeping the rest of the file as it is. The values are checked by reading the result back. */
-export function configure(home: Home.Info, patch: Partial<Omit<Config, "disabledDirectories">> & { disabledDirectories?: readonly string[] }) {
+export function configure(
+  home: Home.Info,
+  patch: Partial<Omit<Config, "disabledDirectories" | "curator">> & {
+    disabledDirectories?: readonly string[]
+    curator?: Partial<Config["curator"]>
+  },
+) {
   return Ledger.withLock(home, async () => {
     const file = configFile(home)
     const stored = await Home.readJson<Record<string, unknown>>(file, {})
-    const next = { ...stored, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) }
+    const given = (value: object) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined))
+    const next = {
+      ...stored,
+      ...given(patch),
+      // A patch of one curator setting must not drop the others.
+      ...(patch.curator ? { curator: { ...(stored.curator as object | undefined), ...given(patch.curator) } } : {}),
+    }
     await Home.writeAtomic(file, JSON.stringify(next, null, 2))
     try {
       return await config(home)

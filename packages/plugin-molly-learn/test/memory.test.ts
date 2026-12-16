@@ -187,6 +187,24 @@ describe("the always-on block", () => {
     expect(w.instructions.get("ses_1")!.get(Memory.KEY)).toBe("frozen at session start")
   })
 
+  test("the search-first line is there only when the session.search tool is, with or without facts", async () => {
+    const without = await boot({ hostTools: ["read"] })
+    await without.prompt("ses_1")
+    expect([...without.instructions.keys()]).toEqual([])
+
+    const searching = await boot({ hostTools: [Memory.SEARCH_TOOL] })
+    await searching.prompt("ses_1")
+    await searching.prompt("ses_1")
+    expect([...searching.instructions.get("ses_1")!.entries()]).toEqual([[Memory.RECALL_KEY, Memory.RECALL]])
+
+    const both = await boot({
+      hostTools: [Memory.SEARCH_TOOL],
+      seed: (home) => Ledger.write(home, { target: "memory/user.md", content: "- The user writes in Russian.\n", actor: "user", action: "create" }),
+    })
+    await both.prompt("ses_1")
+    expect([...both.instructions.get("ses_1")!.keys()]).toEqual([Memory.KEY, Memory.RECALL_KEY])
+  })
+
   test("subagent, automation and private-project sessions get no block", async () => {
     const w = await boot({
       config: { disabledDirectories: ["/work/private"] },

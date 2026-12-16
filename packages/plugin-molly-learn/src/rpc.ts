@@ -7,7 +7,12 @@ import { Rpc } from "@opencode/schema/rpc"
 export const Candidate = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  kind: Schema.Literals(["create", "patch", "fact"]),
+  kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a skill of one project: that project's key in the store layout. */
+  projectKey: Schema.optionalKey(Schema.String),
+  /** For a support file: its path in the skill, and whether the candidate removes it. */
+  file: Schema.optionalKey(Schema.String),
+  remove: Schema.optionalKey(Schema.Boolean),
   /** The skill's one-line description from the SKILL.md the candidate would write; for a fact, the fact. */
   summary: Schema.String,
   /** The whole SKILL.md the candidate would write: what the user is asked to accept. */
@@ -37,7 +42,22 @@ export const Learned = Schema.Struct({
 }).annotate({ identifier: "Learn.Learned" })
 export type Learned = typeof Learned.Type
 
+/** A change from this session that was applied without the user's approval. */
+export const Applied = Schema.Struct({
+  entry: Schema.String,
+  ts: Schema.Finite,
+  kind: Schema.Literals(["fact", "create", "patch", "file"]),
+  /** The fact's text, or the skill's name. */
+  name: Schema.String,
+  file: Schema.optionalKey(Schema.String),
+  undoable: Schema.Boolean,
+  undone: Schema.Boolean,
+}).annotate({ identifier: "Learn.Applied" })
+export type Applied = typeof Applied.Type
+
 export const State = Schema.Struct({
+  /** Automatic changes that came from this session, oldest first. */
+  applied: Schema.Array(Applied),
   /** Staged candidates that came from this session. */
   staged: Schema.Array(Candidate),
   /** Today's changes to the learned skills, newest first. */
@@ -65,7 +85,12 @@ export type Source = typeof Source.Type
 /** A staged candidate from any session: what "Waiting for you" on the Memory screen lists. */
 export const Pending = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literals(["create", "patch", "fact"]),
+  kind: Schema.Literals(["create", "patch", "file", "fact"]),
+  /** For a skill of one project: that project's key in the store layout. */
+  projectKey: Schema.optionalKey(Schema.String),
+  /** For a support file: its path in the skill, and whether the candidate removes it. */
+  file: Schema.optionalKey(Schema.String),
+  remove: Schema.optionalKey(Schema.Boolean),
   /** The skill's name, or the fact's text. */
   name: Schema.String,
   /** The skill's one-line description; for a fact, the fact. */
@@ -89,6 +114,8 @@ export const SkillRow = Schema.Struct({
   description: Schema.String,
   /** The project the session that taught it ran in, when known. */
   project: Schema.optionalKey(Schema.String),
+  /** Set for a skill of one project; what a change names it by, together with `name`. */
+  projectKey: Schema.optionalKey(Schema.String),
   /** How many times the `skill` tool loaded it since usage is counted. */
   uses: Schema.Finite,
   pinned: Schema.Boolean,
@@ -98,6 +125,10 @@ export const SkillRow = Schema.Struct({
   /** A rollback removed it; `restore` is the ledger entry whose rollback brings it back. */
   rolledBack: Schema.Boolean,
   restore: Schema.optionalKey(Schema.String),
+  /** The curator found it unused for a while. */
+  stale: Schema.optionalKey(Schema.Boolean),
+  /** It is in the archive; `unarchive` brings it back. */
+  archived: Schema.optionalKey(Schema.Boolean),
   sessions: Schema.Array(Source),
 }).annotate({ identifier: "Learn.SkillRow" })
 export type SkillRow = typeof SkillRow.Type
@@ -115,11 +146,13 @@ export type FactRow = typeof FactRow.Type
 export const HistoryRow = Schema.Struct({
   entry: Schema.String,
   ts: Schema.Finite,
-  action: Schema.Literals(["create", "patch", "delete", "rollback", "restore", "pin", "unpin", "lock", "unlock"]),
+  action: Schema.Literals(["create", "patch", "delete", "rollback", "restore", "archive", "unarchive", "pin", "unpin", "lock", "unlock"]),
   subject: Schema.Literals(["skill", "fact"]),
   /** The skill's name, or the store a fact went to (`user`, `environment` or the project's folder name). */
   name: Schema.String,
   actor: Schema.Literals(["user", "review", "agent", "system"]),
+  /** The change was applied without the user's approval. */
+  auto: Schema.optionalKey(Schema.Boolean),
   /** What the row offers: undo this entry, restore what it undid, or nothing. */
   mode: Schema.Literals(["roll-back", "restore", "none"]),
 }).annotate({ identifier: "Learn.HistoryRow" })
@@ -128,6 +161,7 @@ export type HistoryRow = typeof HistoryRow.Type
 export const Settings = Schema.Struct({
   enabled: Schema.Boolean,
   auto: Schema.Boolean,
+  apply: Schema.Literals(["auto", "ask"]),
   /** `provider/model`, or absent when the host's default model does the review. */
   model: Schema.optionalKey(Schema.String),
   dailyTokens: Schema.Finite,
@@ -135,6 +169,9 @@ export const Settings = Schema.Struct({
   folders: Schema.Finite,
   factInterval: Schema.Finite,
   skillInterval: Schema.Finite,
+  curator: Schema.optionalKey(
+    Schema.Struct({ enabled: Schema.Boolean, staleDays: Schema.Finite, archiveDays: Schema.Finite, intervalHours: Schema.Finite }),
+  ),
 }).annotate({ identifier: "Learn.Settings" })
 export type Settings = typeof Settings.Type
 
@@ -183,8 +220,13 @@ export const Definition = Rpc.define({
       output: Schema.toStandardSchemaV1(Overview),
       errors: { unavailable: Refused },
     },
+    preferences: {
+      input: Ok,
+      output: Schema.toStandardSchemaV1(Schema.Struct({ apply: Schema.Literals(["auto", "ask"]) })),
+      errors: { unavailable: Refused },
+    },
     skill: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ content: Schema.String })),
       errors: { refused: Refused },
     },
@@ -194,22 +236,27 @@ export const Definition = Rpc.define({
       errors: { refused: Refused },
     },
     saveSkill: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, content: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String), content: Schema.String })),
       output: Ok,
       errors: { refused: Refused },
     },
     flag: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, flag: Schema.Literals(["pinned", "locked"]), value: Schema.Boolean })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String), flag: Schema.Literals(["pinned", "locked"]), value: Schema.Boolean })),
       output: Ok,
       errors: { refused: Refused },
     },
     forget: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
+    unarchive: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Ok,
       errors: { refused: Refused },
     },
     dismiss: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String, projectKey: Schema.optionalKey(Schema.String) })),
       output: Ok,
       errors: { refused: Refused },
     },
@@ -233,9 +280,18 @@ export const Definition = Rpc.define({
         Schema.Struct({
           enabled: Schema.optionalKey(Schema.Boolean),
           auto: Schema.optionalKey(Schema.Boolean),
+          apply: Schema.optionalKey(Schema.Literals(["auto", "ask"])),
           reviewModel: Schema.optionalKey(Schema.String),
           dailyTokens: Schema.optionalKey(Schema.Finite),
           disabledDirectories: Schema.optionalKey(Schema.Array(Schema.String)),
+          curator: Schema.optionalKey(
+            Schema.Struct({
+              enabled: Schema.optionalKey(Schema.Boolean),
+              staleDays: Schema.optionalKey(Schema.Finite),
+              archiveDays: Schema.optionalKey(Schema.Finite),
+            }),
+          ),
+          curatorIntervalHours: Schema.optionalKey(Schema.Finite),
         }),
       ),
       output: Ok,

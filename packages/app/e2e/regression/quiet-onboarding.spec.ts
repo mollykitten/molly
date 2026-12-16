@@ -50,7 +50,7 @@ test("a fresh Molly opens the setup, and a server that says it is done does not"
   await expect(overlay(page)).toHaveCount(0)
 })
 
-test("the setup goes through six steps, every one can be skipped or gone back from, and Skip setup ends it", async ({ page }) => {
+test("the setup goes through seven steps, every one can be skipped or gone back from, and Skip setup ends it", async ({ page }) => {
   const fixture = claudeFixture()
   const { imports } = await open(page, fixture)
 
@@ -59,7 +59,7 @@ test("the setup goes through six steps, every one can be skipped or gone back fr
   await expect(step(page, "welcome")).toContainText("kitten.software")
   const progress = page.locator('[data-quiet="onboardingProgress"]')
   await expect(progress).toHaveAttribute("data-position", "1")
-  await expect(progress).toHaveAttribute("data-total", "6")
+  await expect(progress).toHaveAttribute("data-total", "7")
 
   await next(page).click()
   await expect(step(page, "models")).toBeVisible()
@@ -129,7 +129,7 @@ test("no step draws a horizontal scrollbar, and each step has one scroll area, a
   await open(page, claudeFixture(), { integrations: [openai, openrouter] })
   await expect(overlay(page)).toBeVisible()
 
-  const names = ["welcome", "models", "folders", "permissions", "theme", "import"]
+  const names = ["welcome", "models", "folders", "permissions", "learning", "theme", "import"]
 
   for (const [width, height] of [
     [1440, 900],
@@ -137,7 +137,7 @@ test("no step draws a horizontal scrollbar, and each step has one scroll area, a
   ] as const) {
     await page.setViewportSize({ width, height })
 
-    // back to the first step, then through all six
+    // back to the first step, then through all seven
     while (await page.locator('[data-quiet="onboardingBack"]').count()) await page.locator('[data-quiet="onboardingBack"]').click()
 
     for (const [index, name] of names.entries()) {
@@ -206,7 +206,7 @@ test("the import step brings two agents, a skill and a server over; they are in 
   const fixture = claudeFixture()
   const { imports, extensions } = await open(page, fixture)
 
-  for (let n = 0; n < 5; n++) await next(page).click()
+  for (let n = 0; n < 6; n++) await next(page).click()
   await expect(step(page, "import")).toBeVisible()
   const panel = step(page, "import").locator('[data-quiet="claudeImport"]')
   await expect(panel).toBeVisible()
