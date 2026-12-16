@@ -143,6 +143,9 @@ export async function world(
     prompt: (sessionID = "ses_1", metadata?: Record<string, unknown>) => Effect.runPromise(hooks.prompt!({ sessionID, metadata })),
     /** The session finishes model work and goes idle: the hook that may enqueue a review. */
     idle: (sessionID = "ses_1") => Effect.runPromise(hooks["experimental.idle"]!({ sessionID, background: [] })),
+    /** The session read a skill with the `skill` tool, which a patch of it requires. */
+    loadSkill: (name: string, sessionID = "ses_1") =>
+      Promise.all(toolHooks.map((hook) => Effect.runPromise(hook({ tool: "skill", status: "completed", sessionID, input: { id: name } })))),
     toolDone: (sessionID: string, tool = "read") => Promise.all(toolHooks.map((hook) => Effect.runPromise(hook({ tool, status: "completed", sessionID, input: {} })))),
     call: (name: string, input: unknown, sessionID?: string) => Effect.runPromise(tools.get(name)!.execute(input, context(sessionID))),
     window: (method: string, input: unknown): Promise<{ ok: boolean; value?: any; error?: { name: string; message: string } }> =>

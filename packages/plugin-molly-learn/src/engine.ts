@@ -595,7 +595,8 @@ async function touched(home: Home.Info, candidate: Candidate) {
   const others = (await list(home)).filter((other) => other.id !== candidate.id && other.state !== "staged")
   if (candidate.fact) return others.some((other) => other.fact && Memory.sameFact(other.fact.text, candidate.fact!.text))
   const ref = Home.refKey(refOf(candidate))
-  if (others.some((other) => !other.fact && Home.refKey(refOf(other)) === ref && (other.state === "rejected" || other.state === "rolled_back"))) return true
+  const refused = (other: Candidate) => other.state === "rejected" || other.state === "rolled_back" || other.edited !== undefined
+  if (others.some((other) => !other.fact && Home.refKey(refOf(other)) === ref && refused(other))) return true
   const folder = folderOf(targetOf(candidate))!
   return (await Ledger.read(home)).some(
     (entry) => entry.target.startsWith(folder) && (entry.actor === "user" || entry.rollbackOf !== undefined || entry.move === "archive"),
@@ -626,7 +627,8 @@ export async function autoApply(home: Home.Info, staged: Extract<Staged, { ok: t
  * entry back now would take that change with it.
  */
 export function superseded(entries: readonly Ledger.Entry[], entry: Ledger.Entry) {
-  const later = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1)
+  // The other files moved or removed in the same operation are part of the entry, not a later change.
+  const later = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1).filter((item) => !entry.group || item.group !== entry.group)
   const folder = entry.before === null && entry.target.endsWith("/SKILL.md") ? folderOf(entry.target) : undefined
   return later.some((item) => item.target === entry.target || (folder !== undefined && item.target.startsWith(folder)))
 }
@@ -645,11 +647,14 @@ export async function takeBack(home: Home.Info, entryID: string) {
   return removed
 }
 
-/** The Undo button: like `takeBack`, but it never drops a later change of a skill on a click. */
+/**
+ * The window's roll back, from a notice or from the history. An automatic change was never looked at, so a click on it
+ * must not take a later change of the same skill with it.
+ */
 export async function undo(home: Home.Info, entryID: string) {
   const entries = await Ledger.read(home)
   const entry = entries.find((item) => item.id === entryID)
-  if (entry && Home.parseSkillTarget(entry.target) && superseded(entries, entry))
+  if (entry?.auto && Home.parseSkillTarget(entry.target) && superseded(entries, entry))
     throw new Ledger.Refusal("stale", "The skill changed again after this; undo the later change first, or use /learn rollback.")
   return takeBack(home, entryID)
 }

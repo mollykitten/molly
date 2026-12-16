@@ -188,4 +188,33 @@ describe("what automatic mode must leave to the user", () => {
     expect((await w.window("undo", { entry: created })).ok).toBe(false)
     expect(await Home.readText(Home.skillFile(w.home, { name: "release-notes" }))).toContain("newest first")
   })
+
+  const patch = (find: string, replace: string) => ({ kind: "patch", name: "release-notes", find, replace, why: "Another correction." })
+  const skillText = async (home: Home.Info) => Home.readText(Home.skillFile(home, { name: "release-notes" }))
+
+  test("a skill the user approved by click is still patched automatically", async () => {
+    const w = await boot({ config: { apply: "ask" } })
+    await w.call("propose", SKILL)
+    await w.window("decide", { id: (await Engine.list(w.home, "staged"))[0]!.id, decision: "approve" })
+    await w.window("configure", { apply: "auto" })
+    await w.loadSkill("release-notes")
+    await w.call("propose", patch("newest first", "oldest first"))
+    expect(await skillText(w.home)).toContain("oldest first")
+  })
+
+  test("a skill the user archived is not brought back in other words", async () => {
+    const w = await boot()
+    await w.call("propose", SKILL)
+    await w.window("forget", { name: "release-notes" })
+    expect((await w.call("propose", { ...SKILL, body: BODY.replace("per change", "for each change") })).content).toContain("Staged candidate")
+  })
+
+  test("a line the user rewrote is not patched back", async () => {
+    const w = await boot()
+    await w.call("propose", SKILL)
+    await w.window("saveSkill", { name: "release-notes", content: (await skillText(w.home))!.replace("newest first", "oldest first") })
+    await w.loadSkill("release-notes")
+    await w.call("propose", patch("oldest first", "newest first"))
+    expect(await skillText(w.home)).toContain("oldest first")
+  })
 })
