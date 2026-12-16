@@ -59,7 +59,7 @@ test("the setup goes through seven steps, every one can be skipped or gone back 
   await expect(step(page, "welcome")).toContainText("kitten.software")
   const progress = page.locator('[data-quiet="onboardingProgress"]')
   await expect(progress).toHaveAttribute("data-position", "1")
-  await expect(progress).toHaveAttribute("data-total", "6")
+  await expect(progress).toHaveAttribute("data-total", "7")
 
   await next(page).click()
   await expect(step(page, "models")).toBeVisible()
@@ -206,7 +206,7 @@ test("the import step brings two agents, a skill and a server over; they are in 
   const fixture = claudeFixture()
   const { imports, extensions } = await open(page, fixture)
 
-  for (let n = 0; n < 5; n++) await next(page).click()
+  for (let n = 0; n < 6; n++) await next(page).click()
   await expect(step(page, "import")).toBeVisible()
   const panel = step(page, "import").locator('[data-quiet="claudeImport"]')
   await expect(panel).toBeVisible()
