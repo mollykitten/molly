@@ -44,7 +44,10 @@ type Failure = { message?: string } | undefined
 
 const reason = (error: Failure, fallback: string) => error?.message || fallback
 
-const unit = (suffix: string) => (suffix === "k" ? 1_000 : suffix === "m" ? 1_000_000 : 1)
+const UNITS = new Map([
+  ["k", 1_000],
+  ["m", 1_000_000],
+])
 
 /** "200000", "200k" or "1.5m" as a token count; undefined when it is none. */
 export function parseTokens(value: string) {
@@ -52,7 +55,7 @@ export function parseTokens(value: string) {
 
   if (!match) return undefined
 
-  const count = Math.round(Number(match[1]) * unit((match[2] ?? "").toLowerCase()))
+  const count = Math.round(Number(match[1]) * (UNITS.get((match[2] ?? "").toLowerCase()) ?? 1))
 
   return count > 0 ? count : undefined
 }

@@ -60,6 +60,8 @@ export default {
   "learned.undo": "Undo",
   "learned.from.review": "the review of this session",
   "learned.from.assistant": "a proposal from the assistant",
+  "learned.file.write": "Adds or changes {{file}}",
+  "learned.file.remove": "Removes {{file}}",
   "context.line": "{{used}} of {{limit}} · cache {{cache}}%",
   "status.sandbox.on": "Sandbox on",
   "status.sandbox.off": "Sandbox off",

@@ -11,6 +11,16 @@ const state: Learn.State = {
 }
 
 describe("learnChrome", () => {
+  test("a support file's card names the file and says when it is a removal", () => {
+    const base = { ...state.staged[1]!, kind: "file" as const, file: "scripts/list.sh", why: "Out of date." }
+    const chrome = learnChrome({ staged: [base, { ...base, id: "c_3", remove: true }], today: [] }, (key, params) => `${key} ${params?.file ?? ""}`)
+
+    expect(chrome.waiting).toMatchObject([
+      { summary: "learned.file.write scripts/list.sh. Out of date." },
+      { summary: "learned.file.remove scripts/list.sh. Out of date." },
+    ])
+  })
+
   test("staged candidates become learn cards with their flags, in order, and the ids follow", () => {
     const chrome = learnChrome(state, (key) => key)
 

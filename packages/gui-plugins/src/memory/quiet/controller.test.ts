@@ -141,6 +141,21 @@ describe("the Memory controller", () => {
     memory.dispose()
   })
 
+  test("a project skill's key reaches the learner as its name and project", async () => {
+    const learner = fakeLearner()
+
+    const memory = mount(learner)
+    await settle()
+
+    memory.actions.unarchive("acme-kit-1a2b3c/release-notes")
+    await settle()
+
+    expect(learner.calls.filter(([name]) => name !== "overview")).toEqual([
+      ["unarchive", { projectKey: "acme-kit-1a2b3c", name: "release-notes" }],
+    ])
+    memory.dispose()
+  })
+
   test("Restore, Roll back, Delete and a snapshot call undo, dismiss and restore", async () => {
     const learner = fakeLearner()
     const memory = mount(learner)
