@@ -350,7 +350,7 @@ export const KEEP_DECIDED_DAYS = 90
 export async function prune(home: Home.Info, now = Date.now()) {
   // What the user refused, and every decided fact, stays: automatic mode must not bring it back later.
   const old = (await list(home)).filter(
-    (item) => !item.fact && item.state !== "staged" && item.state !== "rejected" && item.state !== "rolled_back" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000,
+    (item) => !item.fact && item.edited === undefined && item.state !== "staged" && item.state !== "rejected" && item.state !== "rolled_back" && now - (item.decided ?? item.created) > KEEP_DECIDED_DAYS * 86_400_000,
   )
   await Promise.all(old.map((item) => rm(candidateFile(home, item.id), { force: true })))
   return old.length
@@ -628,7 +628,17 @@ export async function autoApply(home: Home.Info, staged: Extract<Staged, { ok: t
  */
 export function superseded(entries: readonly Ledger.Entry[], entry: Ledger.Entry) {
   // The other files moved or removed in the same operation are part of the entry, not a later change.
-  const later = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1).filter((item) => !entry.group || item.group !== entry.group)
+  const after = entries.slice(entries.findIndex((item) => item.id === entry.id) + 1).filter((item) => !entry.group || item.group !== entry.group)
+  // A later change that was rolled back again, and that rollback, leave nothing behind. Newest first, so that a rollback
+  // of a rollback brings the change back.
+  const ids = new Set(after.map((item) => item.id))
+  const cancelled = new Set<string>()
+  const later = after.toReversed().filter((item) => {
+    if (cancelled.has(item.id)) return false
+    if (!item.rollbackOf || !ids.has(item.rollbackOf)) return true
+    cancelled.add(item.rollbackOf)
+    return false
+  })
   const folder = entry.before === null && entry.target.endsWith("/SKILL.md") ? folderOf(entry.target) : undefined
   return later.some((item) => item.target === entry.target || (folder !== undefined && item.target.startsWith(folder)))
 }
@@ -877,6 +887,11 @@ export function stageFact(
 export async function rememberFact(home: Home.Info, input: StageFact, meta: { why: string; evidence: readonly Evidence[]; project?: string }) {
   const staged = await stageFact(home, input, { ...meta, source: "explicit-request" })
   if (!staged.ok) return staged
+  // The user asked for these words, not for those of a similar proposal that was still waiting.
+  if (staged.duplicate && staged.candidate.fact?.text !== input.text) {
+    await reject(home, staged.candidate.id)
+    return rememberFact(home, input, meta)
+  }
   return { ok: true as const, ...(await approve(home, staged.candidate.id, "verified-request")) }
 }
 

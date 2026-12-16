@@ -217,4 +217,31 @@ describe("what automatic mode must leave to the user", () => {
     await w.call("propose", patch("oldest first", "newest first"))
     expect(await skillText(w.home)).toContain("oldest first")
   })
+
+  test("history offers to roll back a creation only while nothing of the skill stands on top of it", async () => {
+    const w = await boot()
+    await w.call("propose", SKILL)
+    const created = (await notices(w.home))[0]!.entry
+    const added = await Engine.stage(
+      w.home,
+      { kind: "skill_file", name: "release-notes", file: "references/style.md", content: "Short bullets." },
+      { why: "A reference.", evidence: [], source: "propose-tool" },
+    )
+    if (!added.ok) throw new Error(added.reason)
+    const file = await Engine.approve(w.home, added.candidate.id)
+    const mode = async () => (await View.overview(w.home, { env: {}, titles: async () => ({}) })).history.find((row) => row.entry === created)!.mode
+
+    expect(await mode()).toBe("none")
+    await w.window("undo", { entry: file.entry.id })
+    expect(await mode()).toBe("roll-back")
+    expect((await w.window("undo", { entry: created })).ok).toBe(true)
+  })
+
+  test("an explicit remember saves the user's words, not a waiting proposal's", async () => {
+    const w = await boot({ config: { apply: "ask" } })
+    const meta = { why: "w", evidence: [] }
+    await Engine.stageFact(w.home, { store: "user", text: "The user does not want tests written for UI code.", quote: "The user does not want tests written for UI code." }, { ...meta, source: "review" })
+    await Engine.rememberFact(w.home, { store: "user", text: "The user does want tests written for UI code.", quote: "The user does want tests written for UI code." }, meta)
+    expect(await facts(w.home)).toEqual(["The user does want tests written for UI code."])
+  })
 })

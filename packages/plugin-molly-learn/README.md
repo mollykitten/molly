@@ -76,7 +76,7 @@ In `auto` mode a candidate from the review, `/learn`, `propose` or `learn` is ap
 - the scan or the lint flagged it (a URL, a shell command, an encoded payload, a credential path, any script);
 - the write is refused (a locked skill, a full memory store, a file that changed meanwhile);
 - it removes a support file;
-- the user had a say about it before: a skill they ever undid, edited, deleted or rejected something of (or one the curator archived), and a fact that was decided once already. Decided facts and refused candidates are kept past the 90-day clean-up for this;
+- the user had a say about it before: a skill they ever undid, edited, deleted or rejected something of (or one the curator archived), and a fact that was decided once already (facts are compared by their words, so one rephrased enough counts as new). Decided facts and refused candidates are kept past the 90-day clean-up for this;
 - it was already waiting in the inbox, or the user edited it there;
 - for a fact from `learn`: the quote is not in words the user typed.
 

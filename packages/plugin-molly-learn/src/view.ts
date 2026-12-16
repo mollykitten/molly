@@ -88,7 +88,7 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
         ? facts.some((store) => store.target === Memory.target({ store: fact.store, project: fact.project }) && store.facts.includes(fact.text))
         : true
       // A fact edited or removed in Memory is not an Undo; it only has nothing left to take back.
-      const gone = candidate.state === "rolled_back" || undone.has(candidate.ledgerEntry ?? "")
+      const gone = !(fact && kept) && (candidate.state === "rolled_back" || undone.has(candidate.ledgerEntry ?? ""))
       return {
         entry: candidate.ledgerEntry ?? "",
         ts: candidate.decided ?? candidate.created,
@@ -293,7 +293,9 @@ export async function overview(
         entry.auto === true &&
         place !== undefined &&
         applied.some((candidate) => candidate.ledgerEntry === entry.id && facts.some((store) => store.facts.includes(candidate.fact?.text ?? "")))
-      const open = !flag && !undone.has(entry.id) && (isNewest(entry) || removable)
+      // The same refusal as `Engine.undo`: an automatic change of a skill is not offered once the skill changed again.
+      const covered = entry.auto === true && Home.parseSkillTarget(entry.target) !== undefined && Engine.superseded(entries, entry)
+      const open = !flag && !undone.has(entry.id) && !covered && (isNewest(entry) || removable)
       return [
         {
           entry: entry.id,
