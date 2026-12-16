@@ -45,6 +45,8 @@ export type Entry = {
   readonly move?: "archive" | "unarchive"
   /** An archived skill whose content another skill now covers. */
   readonly absorbedInto?: string
+  /** The change was applied without the user's approval (`apply: "auto"`). */
+  readonly auto?: boolean
 }
 
 /** A refusal with a stable code, so callers can tell a locked skill from a stale candidate. */
@@ -189,6 +191,7 @@ export type Change = {
   readonly group?: string
   readonly move?: Entry["move"]
   readonly absorbedInto?: string
+  readonly auto?: boolean
   /** Called under the lock with the file's current text; a returned Refusal blocks the change. */
   readonly guard?: (current: string | null) => Refusal | undefined | Promise<Refusal | undefined>
 }
@@ -231,6 +234,7 @@ async function recordWith(home: Home.Info, change: Change): Promise<{ entry: Ent
     group: change.group,
     move: change.move,
     absorbedInto: change.absorbedInto,
+    auto: change.auto,
   })
   return { entry, content }
 }

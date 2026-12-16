@@ -74,7 +74,30 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
   const isNewest = stillNewest(entries)
   const since = startOfDay(now)
 
+  const facts = await Memory.all(home)
+  const automatic = applied
+    .concat(rolledBack)
+    .filter((candidate) => candidate.decidedBy === "auto" && candidate.evidence.some((item) => item.sessionID === sessionID))
+    .toSorted((a, b) => (a.decided ?? 0) - (b.decided ?? 0))
+
   return {
+    applied: automatic.map((candidate) => {
+      const entry = entries.find((item) => item.id === candidate.ledgerEntry)
+      const fact = candidate.fact
+      const kept = fact
+        ? facts.some((store) => store.target === Memory.target({ store: fact.store, project: fact.project }) && store.facts.includes(fact.text))
+        : true
+      const gone = !kept || undone.has(candidate.ledgerEntry ?? "")
+      return {
+        entry: candidate.ledgerEntry ?? "",
+        ts: candidate.decided ?? candidate.created,
+        kind: kindOf(candidate),
+        name: fact ? fact.text : candidate.name,
+        ...(candidate.file ? { file: candidate.file } : {}),
+        undoable: !gone && entry !== undefined && (fact !== undefined || isNewest(entry)),
+        undone: gone,
+      }
+    }),
     staged: mine.map((candidate) => ({
       id: candidate.id,
       name: candidate.name,
@@ -273,6 +296,7 @@ export async function overview(
           subject,
           name,
           actor: entry.actor,
+          ...(entry.auto ? { auto: true } : {}),
           mode: open ? (entry.action === "rollback" ? "restore" : "roll-back") : "none",
         },
       ]
@@ -307,6 +331,7 @@ export async function overview(
     settings: {
       enabled: config.enabled,
       auto: config.auto,
+      apply: config.apply,
       ...(model ? { model } : {}),
       dailyTokens: Engine.dailyLimit(rawLimit),
       usedTokens: used,

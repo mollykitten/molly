@@ -57,7 +57,7 @@ export type Candidate = {
   readonly checks: { readonly lint: Lint.Result; readonly scan: readonly string[] }
   readonly created: number
   decided?: number
-  decidedBy?: "user" | "verified-request"
+  decidedBy?: "user" | "verified-request" | "auto"
   ledgerEntry?: string
   reason?: string
 }
@@ -504,8 +504,15 @@ export async function diff(home: Home.Info, candidate: Candidate) {
   return Diff.unified(current ?? null, candidate.proposal.content, target)
 }
 
+type DecidedBy = NonNullable<Candidate["decidedBy"]>
+
+const NOTES: Partial<Record<DecidedBy, string>> = {
+  "verified-request": "applied at once on an explicit request verified against the user's message",
+  auto: "applied automatically",
+}
+
 /** Writes an approved candidate: guard, ledger entry, then the file, all under the tree lock. */
-export async function approve(home: Home.Info, id: string, decidedBy: "user" | "verified-request" = "user") {
+export async function approve(home: Home.Info, id: string, decidedBy: DecidedBy = "user") {
   const candidate = await get(home, id)
   if (!candidate) throw new Ledger.Refusal("missing", `No candidate ${id}.`)
   if (candidate.state !== "staged") throw new Ledger.Refusal("stale", `Candidate ${id} is already ${candidate.state}.`)
@@ -520,7 +527,8 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
     actor: candidate.source === "review" ? "review" : "agent",
     action: candidate.remove ? "delete" : candidate.kind === "skill_create" || (file !== undefined && candidate.proposal.baseHash === null) ? "create" : "patch",
     candidate: candidate.id,
-    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
+    note: NOTES[decidedBy],
+    ...(decidedBy === "auto" ? { auto: true } : {}),
     guard:
       file === undefined
         ? stale
@@ -546,7 +554,7 @@ export async function approve(home: Home.Info, id: string, decidedBy: "user" | "
  * Adds an approved fact to its store. The store file is rebuilt under the lock from the file as it is now, so approving
  * two facts in a row works, and the routing, duplicate and budget checks run again against what is on disk.
  */
-async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo, decidedBy: "user" | "verified-request") {
+async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo, decidedBy: DecidedBy) {
   const place: Memory.Place = { store: fact.store, project: fact.project }
   const target = Memory.target(place)
   const exists = (await Home.readText(Home.absolute(home, target))) !== undefined
@@ -560,11 +568,53 @@ async function approveFact(home: Home.Info, candidate: Candidate, fact: FactInfo
     actor: candidate.source === "review" ? "review" : "agent",
     action: exists ? "patch" : "create",
     candidate: candidate.id,
-    note: decidedBy === "verified-request" ? "applied at once on an explicit request verified against the user's message" : undefined,
+    note: NOTES[decidedBy],
+    ...(decidedBy === "auto" ? { auto: true } : {}),
   })
   const saved: Candidate = { ...candidate, state: "applied", decided: entry.ts, decidedBy, ledgerEntry: entry.id }
   await save(home, saved)
   return { candidate: saved, entry }
+}
+
+/** Whether two candidates would put the same thing in the same place. */
+const sameChange = (a: Candidate, b: Candidate) =>
+  a.fact && b.fact
+    ? Memory.sameFact(a.fact.text, b.fact.text)
+    : !a.fact && !b.fact && targetOf(a) === targetOf(b) && a.proposal.content === b.proposal.content
+
+/**
+ * In `apply: "auto"` mode a staged candidate that raised no flag is applied at once, through the same checks, ledger and
+ * rollback as a click. It stays staged, for the user, when the mode is `ask`, when the scan or the lint flagged it, when
+ * the write is refused (a locked skill, a full store, a file that changed), when it removes a file, and when the same
+ * change was decided before: what the user undid, rejected or deleted is never put back without them.
+ */
+export async function autoApply(home: Home.Info, candidate: Candidate) {
+  if (candidate.state !== "staged" || candidate.remove) return undefined
+  if (candidate.checks.scan.length > 0 || candidate.checks.lint.errors.length > 0) return undefined
+  if ((await config(home)).apply !== "auto") return undefined
+  if ((await list(home)).some((other) => other.id !== candidate.id && other.state !== "staged" && sameChange(other, candidate)))
+    return undefined
+  return approve(home, candidate.id, "auto").catch((error: unknown) => {
+    if (error instanceof Ledger.Refusal) return undefined
+    throw error
+  })
+}
+
+/**
+ * The Undo of an automatic change. A fact can be taken out of its store at any time; anything else is a rollback of its
+ * ledger entry, with the rollback's own refusals.
+ */
+export async function undo(home: Home.Info, entryID: string) {
+  const candidate = (await list(home, "applied")).find((item) => item.ledgerEntry === entryID)
+  if (!candidate?.fact) return rollback(home, entryID)
+  const entries = await Ledger.read(home)
+  const target = Memory.target({ store: candidate.fact.store, project: candidate.fact.project })
+  // Rolling an older entry back would drop the facts saved after it.
+  const last = entries.findLast((entry) => entry.target === target)
+  if (last?.id === entryID) return rollback(home, entryID)
+  const removed = await removeFact(home, { store: candidate.fact.store, project: candidate.fact.project }, candidate.fact.text)
+  await save(home, { ...candidate, state: "rolled_back" })
+  return removed
 }
 
 export function reject(home: Home.Info, id: string, reason?: string) {
@@ -933,6 +983,8 @@ export type Config = {
   enabled: boolean
   /** Automatic review in the background. The `/learn` command and the explicit tools work without it. */
   auto: boolean
+  /** What happens to a change that passed every check: applied at once, or staged for the user to approve. */
+  apply: "auto" | "ask"
   disabledDirectories: string[]
   /** `provider/model` of the review model; the environment variable wins over it. */
   reviewModel?: string
@@ -962,6 +1014,7 @@ export async function config(home: Home.Info): Promise<Config> {
   const {
     enabled = true,
     auto = true,
+    apply = "auto",
     disabledDirectories = [],
     reviewModel,
     dailyTokens,
@@ -972,6 +1025,7 @@ export async function config(home: Home.Info): Promise<Config> {
   } = stored as Record<string, unknown>
   if (typeof enabled !== "boolean") throw bad('has an "enabled" that is not true or false')
   if (typeof auto !== "boolean") throw bad('has an "auto" that is not true or false')
+  if (apply !== "auto" && apply !== "ask") throw bad('has an "apply" that is not "auto" or "ask"')
   if (!Array.isArray(disabledDirectories) || disabledDirectories.some((dir) => typeof dir !== "string"))
     throw bad('has a "disabledDirectories" that is not a list of paths')
   if (reviewModel !== undefined && typeof reviewModel !== "string") throw bad('has a "reviewModel" that is not text')
@@ -999,6 +1053,7 @@ export async function config(home: Home.Info): Promise<Config> {
   return {
     enabled,
     auto,
+    apply,
     disabledDirectories: directories,
     reviewModel: reviewModel as string | undefined,
     dailyTokens: dailyTokens as number | undefined,

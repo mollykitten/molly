@@ -42,7 +42,22 @@ export const Learned = Schema.Struct({
 }).annotate({ identifier: "Learn.Learned" })
 export type Learned = typeof Learned.Type
 
+/** A change from this session that was applied without the user's approval. */
+export const Applied = Schema.Struct({
+  entry: Schema.String,
+  ts: Schema.Finite,
+  kind: Schema.Literals(["fact", "create", "patch", "file"]),
+  /** The fact's text, or the skill's name. */
+  name: Schema.String,
+  file: Schema.optionalKey(Schema.String),
+  undoable: Schema.Boolean,
+  undone: Schema.Boolean,
+}).annotate({ identifier: "Learn.Applied" })
+export type Applied = typeof Applied.Type
+
 export const State = Schema.Struct({
+  /** Automatic changes that came from this session, oldest first. */
+  applied: Schema.Array(Applied),
   /** Staged candidates that came from this session. */
   staged: Schema.Array(Candidate),
   /** Today's changes to the learned skills, newest first. */
@@ -136,6 +151,8 @@ export const HistoryRow = Schema.Struct({
   /** The skill's name, or the store a fact went to (`user`, `environment` or the project's folder name). */
   name: Schema.String,
   actor: Schema.Literals(["user", "review", "agent", "system"]),
+  /** The change was applied without the user's approval. */
+  auto: Schema.optionalKey(Schema.Boolean),
   /** What the row offers: undo this entry, restore what it undid, or nothing. */
   mode: Schema.Literals(["roll-back", "restore", "none"]),
 }).annotate({ identifier: "Learn.HistoryRow" })
@@ -144,6 +161,7 @@ export type HistoryRow = typeof HistoryRow.Type
 export const Settings = Schema.Struct({
   enabled: Schema.Boolean,
   auto: Schema.Boolean,
+  apply: Schema.Literals(["auto", "ask"]),
   /** `provider/model`, or absent when the host's default model does the review. */
   model: Schema.optionalKey(Schema.String),
   dailyTokens: Schema.Finite,
@@ -257,6 +275,7 @@ export const Definition = Rpc.define({
         Schema.Struct({
           enabled: Schema.optionalKey(Schema.Boolean),
           auto: Schema.optionalKey(Schema.Boolean),
+          apply: Schema.optionalKey(Schema.Literals(["auto", "ask"])),
           reviewModel: Schema.optionalKey(Schema.String),
           dailyTokens: Schema.optionalKey(Schema.Finite),
           disabledDirectories: Schema.optionalKey(Schema.Array(Schema.String)),

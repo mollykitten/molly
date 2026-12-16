@@ -17,9 +17,11 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
 })
 
-async function boot(options: { noHome?: boolean; generateFails?: boolean; messages?: Message[]; parentID?: string; parents?: Record<string, string>; answer?: string; directory?: string; env?: Record<string, string>; now?: () => number; seed?: (home: Home.Info) => Promise<unknown> } = {}) {
+async function boot(options: { noHome?: boolean; generateFails?: boolean; messages?: Message[]; parentID?: string; parents?: Record<string, string>; answer?: string; directory?: string; env?: Record<string, string>; now?: () => number; seed?: (home: Home.Info) => Promise<unknown>; apply?: "auto" | "ask" } = {}) {
   const t = await temp()
   cleanups.push(t.cleanup)
+  // Most tests are about the inbox, so the plugin asks before applying unless a test says otherwise.
+  await Bun.write(`${t.home.root}/config.json`, JSON.stringify({ apply: options.apply ?? "ask" }))
   await options.seed?.(t.home)
   const tools = new Map<string, ToolDef>()
   const commands = new Map<string, (input: any) => Effect.Effect<void, unknown>>()

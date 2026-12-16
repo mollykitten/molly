@@ -37,7 +37,8 @@ export async function world(
 ) {
   const dir = await mkdtemp(path.join(tmpdir(), "molly-world-"))
   const home = Home.resolve({ MOLLY_HOME: dir })
-  if (options.config) await Bun.write(`${home.root}/config.json`, JSON.stringify(options.config))
+  // Most tests are about the inbox, so the world asks before applying; a test of the automatic mode says `apply: "auto"`.
+  await Bun.write(`${home.root}/config.json`, JSON.stringify({ apply: "ask", ...options.config }))
   await options.seed?.(home)
 
   const sessions: Record<string, SessionSpec> = { ses_1: { directory: "/work/app", messages: [] }, ...options.sessions }

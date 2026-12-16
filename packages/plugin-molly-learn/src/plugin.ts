@@ -88,7 +88,7 @@ const ReadFileInput = Schema.Struct({
 })
 
 const PROPOSE_DESCRIPTION = [
-  "Propose a lesson to keep as a reusable skill for this user. This never changes anything by itself: the proposal waits in an inbox until the user approves it with /learn.",
+  "Propose a lesson to keep as a reusable skill for this user. The user's settings decide whether it is applied at once (they see it and can undo it) or waits in an inbox until they approve it; a proposal the checks flag always waits. The result says which happened.",
   "Use it when the user corrected your style, format or workflow in a way that applies to future tasks of the same kind, or a non-trivial technique was worked out.",
   "In order of preference: patch a learned skill you loaded in this session; patch a learned skill that already covers this class of task; add a support file to it; only then create a new class-level skill. Load a skill with the skill tool before changing it or its files.",
   "Write a lesson, not a log: one general rule plus why, no dates, ticket numbers or quoted chat. Do not propose environment failures, claims that a tool is broken, one-off narratives, or anything about the user's character.",
@@ -409,6 +409,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 }),
               ).pipe(Effect.mapError((error) => fail(error.message)))
               if (!staged.ok) return yield* fail(staged.reason)
+              const done = yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((error) => fail(error.message)))
+              if (done) return { content: applied(done.entry.id) }
               return {
                 content: `Staged candidate ${staged.candidate.id} for the user to review with /learn. Nothing was changed.${warnings(staged.candidate)}`,
               }
@@ -476,6 +478,11 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 const why = !verdict.ok ? `The assistant reports an explicit request that could not be verified (${verdict.reason}).` : !grounded.ok ? `The assistant reports an explicit request; ${grounded.reason}` : `The assistant reports an explicit request; the content looks risky (${risk.join(", ")}), so it was not applied at once.`
                 const staged = yield* run("stage", () => Engine.stageFact(home, fact, { ...meta, why, source: "propose-tool" })).pipe(Effect.mapError((e) => fail(e.message)))
                 if (!staged.ok) return yield* fail(staged.reason)
+                // A fact still has to be grounded in words the user typed before it is applied without them.
+                const done = grounded.ok
+                  ? yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((e) => fail(e.message)))
+                  : undefined
+                if (done) return { content: applied(done.entry.id) }
                 return {
                   content: `NOT applied. Staged candidate ${staged.candidate.id} instead (${!verdict.ok ? verdict.reason : !grounded.ok ? grounded.reason : "risky content"}). Tell the user to read it with /learn show ${staged.candidate.id} and approve it with /learn approve ${staged.candidate.id}.`,
                 }
@@ -538,6 +545,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
                 Effect.mapError((e) => fail(e.message)),
               )
               if (!staged.ok) return yield* fail(staged.reason)
+              const done = yield* run("apply", () => Engine.autoApply(home, staged.candidate)).pipe(Effect.mapError((e) => fail(e.message)))
+              if (done) return { content: `${applied(done.entry.id)}${warnings(done.candidate)}` }
               return {
                 content: `NOT applied. Staged candidate ${staged.candidate.id} instead (${verdict.ok ? "risky content" : verdict.reason}). Tell the user to read it with /learn show ${staged.candidate.id} and approve it with /learn approve ${staged.candidate.id}.${warnings(staged.candidate)}`,
               }
@@ -649,7 +658,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             if (!result.ok) lines.push(`- dropped ${label}: ${result.reason}`)
             else {
               staged++
-              lines.push(`- ${result.candidate.id}  ${kindLabel(result.candidate)} \`${result.candidate.name}\`: ${proposal.why}${warnings(result.candidate)}`)
+              const done = yield* run("apply", () => Engine.autoApply(home, result.candidate))
+              lines.push(`- ${result.candidate.id}  ${kindLabel(result.candidate)} \`${result.candidate.name}\`: ${proposal.why}${warnings(result.candidate)}${done ? ` (applied, undo: /learn rollback ${done.entry.id})` : ""}`)
             }
             continue
           }
@@ -669,7 +679,8 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           if (!result.ok) lines.push(`- dropped fact: ${result.reason}`)
           else {
             staged++
-            lines.push(`- ${result.candidate.id}  fact (${fact.store}): ${result.candidate.name}`)
+            const done = yield* run("apply", () => Engine.autoApply(home, result.candidate))
+            lines.push(`- ${result.candidate.id}  fact (${fact.store}): ${result.candidate.name}${done ? ` (applied, undo: /learn rollback ${done.entry.id})` : ""}`)
           }
         }
         yield* run("mark", () => Engine.markReview(home, { last: Date.now(), candidates: staged })).pipe(Effect.ignore)
@@ -869,7 +880,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             ),
           decide: (input, call) =>
             decide("decide", () => (input.decision === "approve" ? Engine.approve(home, input.id) : Engine.reject(home, input.id)), call),
-          undo: (input, call) => decide("undo", () => Engine.rollback(home, input.entry), call),
+          undo: (input, call) => decide("undo", () => Engine.undo(home, input.entry), call),
           skill: (input, call) =>
             run("skill", async () => {
               const ref = skillRef(input)
@@ -917,6 +928,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
     }),
   })
 }
+
+const applied = (entry: string) =>
+  `Applied: the user has automatic changes on. It starts working with the next session, they see a notice with Undo, and \`/learn rollback ${entry}\` takes it back.`
 
 /** The body a load gives, followed by the skill's support files and how to read one. */
 const withSupport = (name: string, body: string, files: readonly string[]) =>
