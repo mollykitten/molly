@@ -140,6 +140,38 @@ for (const theme of ["light", "dark"]) {
   expect(groups.row !== undefined && groups.steps.length > 2, `${theme} sidebar groups: a stack of folded headings (${groups.steps.length + 1}), the rows to compare with (${groups.row})`)
   expect(groups.steps.every((y, index) => index === 0 || near(y, groups.row)), `${theme} sidebar groups: folded headings step like rows (${groups.steps.map((y) => y.toFixed(0)).join(", ")}; rows ${groups.row})`)
 
+  // The column at the list's end: what a group shows there (its count, the dots that replace it) ends at one x, the one of a
+  // session row's mark and dots. Measured on the ink (the digits, the three circles), not on the boxes around them.
+  const column = () =>
+    page.evaluate(() => {
+      const text = (el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect().right
+      }
+      const ink = (el) => Math.max(...[...el.querySelectorAll("svg circle")].map((circle) => circle.getBoundingClientRect().right))
+      const all = (selector, measure) => [...document.querySelectorAll(selector)].map(measure)
+
+      return {
+        counts: all(".qk-nav-section-count", text),
+        groupDots: all(".qk-nav-section-actions", ink),
+        sessionDots: all(".qk-session-actions", ink),
+        marks: all(".qk-session .qk-nav-trailing > *", (el) => el.getBoundingClientRect().right),
+      }
+    })
+  const ends = (name, xs, x) =>
+    expect(xs.length > 0 && xs.every((value) => near(value, x)), `${theme} sidebar column: ${name} end at the dots' x (${[...new Set(xs.map((value) => value.toFixed(1)))].join(", ")}; dots ${x?.toFixed(1)})`)
+
+  const folded = await column()
+  ends("folded groups' counts", folded.counts, folded.groupDots[0])
+
+  await open("quiet-sidebar--many")
+  const many = await column()
+  ends("the counts", many.counts, many.groupDots[0])
+  ends("the groups' dots", many.groupDots, many.sessionDots[0])
+  ends("the session rows' marks", many.marks, many.groupDots[0])
+  await open("quiet-sidebar--folded")
+
   const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
   const state = (name) =>
     page.evaluate((name) => {

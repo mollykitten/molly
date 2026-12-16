@@ -194,9 +194,11 @@
   white-space: nowrap;
 }
 
+/* The digits end at the list's end column (the head's padding), where a session's mark and the dots that replace them end. The
+   step is on the start side: it keeps the name off the number. */
 .q-root .qk-nav-section-count {
   margin-inline-start: auto;
-  padding-inline-end: var(--qk-s-1);
+  padding-inline-start: var(--qk-s-1);
   font-family: var(--qk-font-mono);
   font-size: var(--qk-text-mono);
   font-variant-numeric: tabular-nums;
