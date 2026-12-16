@@ -2,6 +2,16 @@
 
 What changed in each Molly release. Download a release from [GitHub Releases](https://github.com/mollykitten/molly/releases) and install it as [Install](getting-started/install.md) shows.
 
+## 0.6.0
+
+Molly learns from your sessions and applies what she learns on her own, with a line in the session for every change and an Undo.
+
+- **Molly improves on her own.** Skills and facts she learns from your sessions apply at once when they pass the checks. Each change shows a line under the reply (**Memory updated**, **New skill**, **Skill improved**) with **Undo** and a link to **Memory**. A change waits for your approval anyway when you already undid, edited or rejected something of that skill or fact. Turn **Let Molly improve on its own** off in **Settings → Safety → Self-improvement** to approve every change yourself; a new install asks during onboarding.
+- **Skills keep their own files.** A skill can carry up to ten reference files next to its main text, and Molly adds or updates them instead of creating a new skill.
+- **Project skills.** A skill learned in a project is used only in that project, and wins over a global skill with the same name.
+- **Unused skills are archived, never deleted.** The curator marks a skill unused after 14 days and archives it after 30. **Memory** shows archived skills with **Restore**. Pinned and locked skills are left alone, and `/learn curator dry-run` lists skills that overlap.
+- **A sidebar group's dots no longer cover its count.**
+
 ## 0.5.0
 
 Molly can work on servers over SSH, and long sessions are easier to search and cheaper to resume.
