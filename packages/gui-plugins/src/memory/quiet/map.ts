@@ -35,6 +35,8 @@ export type MemoryActions = {
   /** Rolls back a ledger entry, or restores what a rollback removed. `place` is where a refusal is shown. */
   undo: (entry: string, place: string) => void
   dismiss: (name: string) => void
+  /** Brings an archived skill back. */
+  unarchive: (name: string) => void
   openFact: (key: string, text: string) => void
   inputFact: (value: string) => void
   saveFact: (fact: Learn.FactRow) => void
@@ -175,11 +177,15 @@ function flagLink(skill: Learn.SkillRow, flag: "pinned" | "locked", input: Memor
 function skillBadge(skill: Learn.SkillRow, text: MemoryText): Badge | undefined {
   if (skill.rolledBack) return { kind: "rolled-back", label: text.t("quiet.memory.badge.rolledBack") }
 
+  if (skill.archived) return { kind: "archived", label: text.t("quiet.memory.badge.archived") }
+
   if (skill.locked) return { kind: "locked", label: text.t("quiet.memory.badge.locked") }
 
   if (skill.pinned) return { kind: "pinned", label: text.t("quiet.memory.badge.pinned") }
 
   if (skill.isNew) return { kind: "new", label: text.t("quiet.memory.badge.new") }
+
+  if (skill.stale) return { kind: "stale", label: text.t("quiet.memory.badge.stale") }
 
   return undefined
 }
@@ -198,6 +204,10 @@ function skillLinks(skill: Learn.SkillRow, input: MemoryInput): readonly Link[] 
     links.push({ label: text.t("quiet.memory.action.delete"), muted: true, onSelect: () => actions.dismiss(skill.name) })
 
     return links
+  }
+
+  if (skill.archived) {
+    return [{ label: text.t("quiet.memory.action.restore"), onSelect: () => actions.unarchive(skill.name) }]
   }
 
   if (skill.locked) {
@@ -245,7 +255,7 @@ function skillRow(skill: Learn.SkillRow, input: MemoryInput): SkillModel {
     name: skill.name,
     badge: skillBadge(skill, text),
     description: skill.description,
-    dim: skill.rolledBack,
+    dim: skill.rolledBack || skill.archived,
     usage: usageLine(skill, text),
     actions: skillLinks(skill, input),
     panel: skillPanel(skill, input),
@@ -287,6 +297,8 @@ const SKILL_HISTORY: Record<Learn.HistoryRow["action"], MemoryPlainKey> = {
   delete: "quiet.memory.history.skill.delete",
   rollback: "quiet.memory.history.skill.rollback",
   restore: "quiet.memory.history.skill.restore",
+  archive: "quiet.memory.history.skill.archive",
+  unarchive: "quiet.memory.history.skill.unarchive",
   pin: "quiet.memory.history.skill.pin",
   unpin: "quiet.memory.history.skill.unpin",
   lock: "quiet.memory.history.skill.lock",
@@ -328,7 +340,7 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
 function summary(overview: Learn.Overview | undefined, text: MemoryText): MemoryModel["summary"] {
   if (!overview) return { text: "" }
 
-  const live = overview.skills.filter((skill) => !skill.rolledBack)
+  const live = overview.skills.filter((skill) => !skill.rolledBack && !skill.archived)
   const fresh = live.filter((skill) => skill.isNew).length
   const parts = [text.plural("quiet.memory.summary.skills", live.length)]
 

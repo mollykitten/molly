@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import type { Tool } from "@opencode/schema/tool"
 import { Effect, Exit, Scope } from "effect"
+import { Curator } from "../src/curator.js"
 import { Engine } from "../src/engine.js"
 import { Home } from "../src/home.js"
 import { MollyLearn } from "../src/plugin.js"
@@ -15,7 +16,7 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
 })
 
-async function boot(options: { noHome?: boolean; generateFails?: boolean; messages?: Message[]; parentID?: string; parents?: Record<string, string>; answer?: string; directory?: string; env?: Record<string, string>; seed?: (home: Home.Info) => Promise<unknown> } = {}) {
+async function boot(options: { noHome?: boolean; generateFails?: boolean; messages?: Message[]; parentID?: string; parents?: Record<string, string>; answer?: string; directory?: string; env?: Record<string, string>; now?: () => number; seed?: (home: Home.Info) => Promise<unknown> } = {}) {
   const t = await temp()
   cleanups.push(t.cleanup)
   await options.seed?.(t.home)
@@ -72,7 +73,7 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
   }
 
   const scope = Scope.makeUnsafe()
-  const plugin = MollyLearn.make({ ...(options.noHome ? {} : { home: t.home }), env: options.env ?? {} })
+  const plugin = MollyLearn.make({ ...(options.noHome ? {} : { home: t.home }), env: options.env ?? {}, ...(options.now ? { now: options.now } : {}) })
   await Effect.runPromise(plugin.effect(ctx as never).pipe(Scope.provide(scope)))
   cleanups.push(() => Effect.runPromise(Scope.close(scope, Exit.void)))
 
@@ -99,7 +100,9 @@ async function boot(options: { noHome?: boolean; generateFails?: boolean; messag
       ),
     )
 
-  return { ...t, tools, commands, said, prompts, state, call, callFromScript, fails, slash, catalog, viewSkill, newSession, window, emitted }
+  const idleNow = (sessionID = "ses_1") => Effect.runPromise(hooks["experimental.idle"]!({ sessionID }))
+
+  return { ...t, tools, commands, said, prompts, state, call, callFromScript, fails, slash, catalog, viewSkill, newSession, window, emitted, idleNow }
 }
 
 const user = (id: string, text: string): Message => ({ id, type: "user", text })
@@ -687,3 +690,34 @@ describe("candidate text and the command output", () => {
   })
 })
 
+
+describe("the curator in the plugin", () => {
+  const until = async (done: () => Promise<boolean>) => {
+    for (let i = 0; i < 200 && !(await done()); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  test("an idle server starts a pass when one is due, and /learn curator and restore drive it by hand", async () => {
+    let clock = Date.now()
+    const t = await boot({ now: () => clock, seed: (home) => Engine.remember(home, create(), meta) })
+    await t.idleNow()
+    await until(async () => (await Curator.state(t.home)).since !== undefined)
+
+    clock += 31 * 86_400_000
+    await t.idleNow()
+    await until(async () => (await Home.readText(Home.skillFile(t.home, "release-notes"))) === undefined)
+    expect(await Home.readText(Home.skillFile(t.home, "release-notes"))).toBeUndefined()
+    await until(async () => t.catalog().length === 0)
+    expect(t.catalog()).toEqual([])
+
+    await t.slash("restore release-notes")
+    expect(t.said.at(-1)!.text).toContain("Restored skill `release-notes` from the archive")
+    await t.slash("curator")
+    expect(t.said.at(-1)!.text).toContain("Curator on: every 168 hours")
+    await t.slash("curator dry-run")
+    expect(t.said.at(-1)!.text).toContain("Dry run: nothing changed")
+    await t.slash("curator run")
+    expect(t.said.at(-1)!.text).toContain("Snapshot")
+    await t.slash("skills")
+    expect(t.said.at(-1)!.text).toContain("release-notes [archived]")
+  })
+})

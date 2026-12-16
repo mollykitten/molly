@@ -28,6 +28,7 @@ function recorder() {
     flag: record("flag"),
     undo: record("undo"),
     dismiss: record("dismiss"),
+    unarchive: record("unarchive"),
     openFact: record("openFact"),
     inputFact: record("inputFact"),
     saveFact: record("saveFact"),

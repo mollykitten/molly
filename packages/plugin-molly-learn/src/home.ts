@@ -38,7 +38,34 @@ export function resolve(env: Readonly<Record<string, string | undefined>> = proc
 }
 
 export const skills = (home: Info) => path.join(home.root, "skills")
-export const skillFile = (home: Info, name: string) => path.join(skills(home), name, "SKILL.md")
+
+/** A learned skill: its name and, for a project skill, the slug of the project it belongs to. */
+export type Ref = { readonly name: string; readonly project?: string }
+export const ref = (value: string | Ref): Ref => (typeof value === "string" ? { name: value } : value)
+/** The key of a skill in the state files. A global skill's key is its bare name. */
+export const refKey = (value: string | Ref) => {
+  const { name, project } = ref(value)
+  return project ? `${project}/${name}` : name
+}
+
+/** The skill's directory relative to the learned root; an archived skill keeps the same path under `archive/`. */
+export function skillDir(value: string | Ref, archived = false) {
+  const { name, project } = ref(value)
+  const dir = project ? `projects/${project}/skills/${name}` : `skills/${name}`
+  return archived ? `archive/${dir}` : dir
+}
+export const skillTarget = (value: string | Ref, file = "SKILL.md") => `${skillDir(value)}/${file}`
+export const skillFile = (home: Info, value: string | Ref) => path.join(home.root, ...skillTarget(value).split("/"))
+
+const SKILL_TARGET = /^(archive\/)?(?:projects\/([a-z0-9-]+)\/)?skills\/([a-z0-9-]+)\/(.+)$/
+
+/** Which skill and file a ledger target is, or undefined for anything else (a fact file). */
+export function parseSkillTarget(target: string): { ref: Ref; file: string; archived: boolean } | undefined {
+  const match = SKILL_TARGET.exec(target)
+  if (!match) return undefined
+  const [, archived, project, name, file] = match
+  return { ref: project ? { name: name!, project } : { name: name! }, file: file!, archived: archived !== undefined }
+}
 export const inbox = (home: Info) => path.join(home.root, "inbox")
 export const ledger = (home: Info) => path.join(home.root, "ledger.jsonl")
 export const blobs = (home: Info) => path.join(home.root, "blobs")
@@ -114,6 +141,12 @@ export async function append(file: string, text: string) {
 
 export async function removeFile(file: string) {
   await rm(file, { force: true })
-  // Drop the skill directory once its last file is gone; rmdir refuses a non-empty one.
-  await rmdir(path.dirname(file)).catch(() => undefined)
+  // Drop the folders a skill leaves empty (`references/`, then the skill's own); rmdir refuses a non-empty one.
+  const parent = path.dirname(file)
+  const removed = await rmdir(parent).then(
+    () => true,
+    () => false,
+  )
+  if (removed && /^(references|templates|scripts)$/.test(path.basename(parent)))
+    await rmdir(path.dirname(parent)).catch(() => undefined)
 }

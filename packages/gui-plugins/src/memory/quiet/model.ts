@@ -45,7 +45,7 @@ export type CardModel = {
   warning?: string
 }
 
-export type Badge = { kind: "pinned" | "locked" | "new" | "rolled-back"; label: string }
+export type Badge = { kind: "pinned" | "locked" | "new" | "rolled-back" | "archived" | "stale"; label: string }
 
 export type SkillModel = {
   key: string

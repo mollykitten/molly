@@ -23,6 +23,7 @@ export type MemoryRpc = {
   saveSkill: (input: { name: string; content: string }, options?: CallOptions) => Promise<object>
   flag: (input: { name: string; flag: "pinned" | "locked"; value: boolean }, options?: CallOptions) => Promise<object>
   dismiss: (input: { name: string }, options?: CallOptions) => Promise<object>
+  unarchive: (input: { name: string }, options?: CallOptions) => Promise<object>
   saveFact: (
     input: { store: Learn.Store; projectKey?: string; old: string; text: string },
     options?: CallOptions,
@@ -215,6 +216,7 @@ export function createMemoryController(input: {
     flag: (name, flag, value) => run(`skill:${name}`, () => rpc().flag({ name, flag, value }, call)),
     undo: (entry, place) => run(place, () => rpc().undo({ entry }, call)),
     dismiss: (name) => run(`skill:${name}`, () => rpc().dismiss({ name }, call)),
+    unarchive: (name) => run(`skill:${name}`, () => rpc().unarchive({ name }, call)),
     openFact: (key, text) => {
       setError(`fact:${key}`, undefined)
       setUi("fact", { key, value: text })

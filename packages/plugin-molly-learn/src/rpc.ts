@@ -98,6 +98,10 @@ export const SkillRow = Schema.Struct({
   /** A rollback removed it; `restore` is the ledger entry whose rollback brings it back. */
   rolledBack: Schema.Boolean,
   restore: Schema.optionalKey(Schema.String),
+  /** The curator found it unused for a while. */
+  stale: Schema.optionalKey(Schema.Boolean),
+  /** It is in the archive; `unarchive` brings it back. */
+  archived: Schema.optionalKey(Schema.Boolean),
   sessions: Schema.Array(Source),
 }).annotate({ identifier: "Learn.SkillRow" })
 export type SkillRow = typeof SkillRow.Type
@@ -115,7 +119,7 @@ export type FactRow = typeof FactRow.Type
 export const HistoryRow = Schema.Struct({
   entry: Schema.String,
   ts: Schema.Finite,
-  action: Schema.Literals(["create", "patch", "delete", "rollback", "restore", "pin", "unpin", "lock", "unlock"]),
+  action: Schema.Literals(["create", "patch", "delete", "rollback", "restore", "archive", "unarchive", "pin", "unpin", "lock", "unlock"]),
   subject: Schema.Literals(["skill", "fact"]),
   /** The skill's name, or the store a fact went to (`user`, `environment` or the project's folder name). */
   name: Schema.String,
@@ -135,6 +139,9 @@ export const Settings = Schema.Struct({
   folders: Schema.Finite,
   factInterval: Schema.Finite,
   skillInterval: Schema.Finite,
+  curator: Schema.optionalKey(
+    Schema.Struct({ enabled: Schema.Boolean, staleDays: Schema.Finite, archiveDays: Schema.Finite, intervalHours: Schema.Finite }),
+  ),
 }).annotate({ identifier: "Learn.Settings" })
 export type Settings = typeof Settings.Type
 
@@ -208,6 +215,11 @@ export const Definition = Rpc.define({
       output: Ok,
       errors: { refused: Refused },
     },
+    unarchive: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
+      output: Ok,
+      errors: { refused: Refused },
+    },
     dismiss: {
       input: Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String })),
       output: Ok,
@@ -236,6 +248,14 @@ export const Definition = Rpc.define({
           reviewModel: Schema.optionalKey(Schema.String),
           dailyTokens: Schema.optionalKey(Schema.Finite),
           disabledDirectories: Schema.optionalKey(Schema.Array(Schema.String)),
+          curator: Schema.optionalKey(
+            Schema.Struct({
+              enabled: Schema.optionalKey(Schema.Boolean),
+              staleDays: Schema.optionalKey(Schema.Finite),
+              archiveDays: Schema.optionalKey(Schema.Finite),
+            }),
+          ),
+          curatorIntervalHours: Schema.optionalKey(Schema.Finite),
         }),
       ),
       output: Ok,

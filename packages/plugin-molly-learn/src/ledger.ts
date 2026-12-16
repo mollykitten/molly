@@ -20,6 +20,8 @@ export type Action =
   | "unpin"
   | "lock"
   | "unlock"
+  // The curator marked a skill unused; no file changed, the skill's name is in `note`.
+  | "stale"
 export type Actor = "user" | "review" | "agent" | "system"
 
 export type Entry = {
@@ -37,6 +39,12 @@ export type Entry = {
   readonly rollbackOf?: string
   readonly note?: string
   readonly rules?: readonly string[]
+  /** Entries written as one operation (moving a skill's files); they are rolled back together. */
+  readonly group?: string
+  /** The entry is half of a move of a skill into or out of the archive. */
+  readonly move?: "archive" | "unarchive"
+  /** An archived skill whose content another skill now covers. */
+  readonly absorbedInto?: string
 }
 
 /** A refusal with a stable code, so callers can tell a locked skill from a stale candidate. */
@@ -178,6 +186,9 @@ export type Change = {
   readonly candidate?: string
   readonly rollbackOf?: string
   readonly note?: string
+  readonly group?: string
+  readonly move?: Entry["move"]
+  readonly absorbedInto?: string
   /** Called under the lock with the file's current text; a returned Refusal blocks the change. */
   readonly guard?: (current: string | null) => Refusal | undefined | Promise<Refusal | undefined>
 }
@@ -217,6 +228,9 @@ async function recordWith(home: Home.Info, change: Change): Promise<{ entry: Ent
     candidate: change.candidate,
     rollbackOf: change.rollbackOf,
     note: change.note,
+    group: change.group,
+    move: change.move,
+    absorbedInto: change.absorbedInto,
   })
   return { entry, content }
 }
@@ -226,12 +240,28 @@ async function recordWith(home: Home.Info, change: Change): Promise<{ entry: Ent
  * written, so there is never a change without a record of it.
  */
 export function write(home: Home.Info, change: Change): Promise<Entry> {
+  return withLock(home, () => writeLocked(home, change))
+}
+
+async function writeLocked(home: Home.Info, change: Change) {
+  const { entry, content } = await recordWith(home, change)
+  await materialize(home, change.target, content)
+  // The file is in place: from here on a mismatch is someone's edit, not a write that crashed half way.
+  await append(home, { actor: "system", action: "applied", target: "", before: null, after: null, note: entry.id })
+  return entry
+}
+
+/**
+ * Several file changes as one operation, under one lock, sharing a `group`. `build` runs under the lock and does every
+ * check before the first write, so a refusal writes nothing. A crash part way leaves the earlier changes recorded, which
+ * is why a move writes the copies before it removes the originals.
+ */
+export function writeGroup(home: Home.Info, build: () => Promise<readonly Change[]>): Promise<Entry[]> {
   return withLock(home, async () => {
-    const { entry, content } = await recordWith(home, change)
-    await materialize(home, change.target, content)
-    // The file is in place: from here on a mismatch is someone's edit, not a write that crashed half way.
-    await append(home, { actor: "system", action: "applied", target: "", before: null, after: null, note: entry.id })
-    return entry
+    const group = id("g")
+    const done: Entry[] = []
+    for (const change of await build()) done.push(await writeLocked(home, { ...change, group }))
+    return done
   })
 }
 
@@ -299,27 +329,40 @@ export async function recover(home: Home.Info): Promise<Recovery> {
 
 /**
  * Restores the file to how it was before `entryID`. Later edits to the same file are discarded with it, and the
- * rollback is itself an entry, so it can be rolled back in turn.
+ * rollback is itself an entry, so it can be rolled back in turn. An entry of a group (a moved skill) takes the whole
+ * group back.
  */
 export async function rollback(
   home: Home.Info,
   entryID: string,
-  options: { actor?: Actor; guard?: Change["guard"] } = {},
+  options: { actor?: Actor; guard?: (target: string) => Change["guard"] } = {},
 ): Promise<Entry> {
-  const entry = (await read(home)).find((item) => item.id === entryID)
+  const entries = await read(home)
+  const entry = entries.find((item) => item.id === entryID)
   if (!entry || !FILE_ACTIONS.has(entry.action) || !entry.target)
     throw new Refusal("unknown-entry", `No file-changing ledger entry ${entryID}.`)
-  const content = entry.before === null ? null : await getBlob(home, entry.before)
-  if (content === undefined) throw new Refusal("missing", `The blob for the state before ${entryID} is gone.`)
-  return write(home, {
-    target: entry.target,
-    content,
-    actor: options.actor ?? "user",
-    action: "rollback",
-    rollbackOf: entry.id,
-    candidate: entry.candidate,
-    guard: options.guard,
+  const members = entry.group ? entries.filter((item) => item.group === entry.group && item.target) : [entry]
+  const done = await writeGroup(home, async () => {
+    const changes: Change[] = []
+    for (const member of members.toReversed()) {
+      const content = member.before === null ? null : await getBlob(home, member.before)
+      if (content === undefined) throw new Refusal("missing", `The blob for the state before ${member.id} is gone.`)
+      const guard = options.guard?.(member.target)
+      const refusal = await guard?.((await fileHash(home, member.target)).text ?? null)
+      if (refusal) throw refusal
+      changes.push({
+        target: member.target,
+        content,
+        actor: options.actor ?? "user",
+        action: "rollback",
+        rollbackOf: member.id,
+        candidate: member.candidate,
+        move: member.move,
+      })
+    }
+    return changes
   })
+  return done.find((item) => item.rollbackOf === entry.id)!
 }
 
 // --- snapshots -----------------------------------------------------------------------------------------------------
@@ -329,9 +372,16 @@ export type Snapshot = {
   readonly ts: number
   readonly label: string
   readonly files: Readonly<Record<string, string>>
+  /** The top folders the snapshot covers; a snapshot without it saw only `skills/`. */
+  readonly roots?: readonly string[]
 }
 
-async function listFiles(directory: string): Promise<string[]> {
+const SKILL_ROOTS = ["skills", "projects", "archive"]
+
+const skillFiles = async (home: Home.Info, roots: readonly string[]) =>
+  (await Promise.all(roots.map((root) => listFiles(path.join(home.root, root))))).flat()
+
+export async function listFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
   const nested = await Promise.all(
     entries.map((entry) =>
@@ -346,13 +396,13 @@ export function snapshot(home: Home.Info, label: string): Promise<Snapshot> {
   return withLock(home, async () => {
     const files = Object.fromEntries(
       await Promise.all(
-        (await listFiles(Home.skills(home))).map(async (file) => [
+        (await skillFiles(home, SKILL_ROOTS)).map(async (file) => [
           Home.relative(home, file),
           await putBlob(home, (await Home.readText(file)) ?? ""),
         ]),
       ),
     )
-    const saved: Snapshot = { id: id("s"), ts: Date.now(), label, files }
+    const saved: Snapshot = { id: id("s"), ts: Date.now(), label, files, roots: SKILL_ROOTS }
     await Home.writeAtomic(path.join(Home.snapshots(home), `${saved.id}.json`), JSON.stringify(saved))
     await append(home, { actor: "system", action: "snapshot", target: "", before: null, after: null, note: `${saved.id} ${label}` })
     const all = (await readdir(Home.snapshots(home))).filter((name) => name.endsWith(".json")).sort()
@@ -372,15 +422,17 @@ export async function restore(home: Home.Info, snapshotID: string, options: { gu
   const wanted = (await snapshots(home)).find((item) => item.id === snapshotID)
   if (!wanted) throw new Refusal("unknown-snapshot", `No snapshot ${snapshotID}.`)
   await snapshot(home, `before restoring ${snapshotID}`)
-  const current = (await listFiles(Home.skills(home))).map((file) => Home.relative(home, file))
-  const entries: Entry[] = []
-  for (const target of new Set([...current, ...Object.keys(wanted.files)])) {
-    const hash = wanted.files[target]
-    const content = hash === undefined ? null : await getBlob(home, hash)
-    if (content === undefined) throw new Refusal("missing", `A blob of snapshot ${snapshotID} is gone.`)
-    const existing = await fileHash(home, target)
-    if (existing.text === content || (existing.text === undefined && content === null)) continue
-    entries.push(await write(home, { target, content, actor: "user", action: "restore", note: snapshotID, guard: options.guard }))
-  }
-  return entries
+  return writeGroup(home, async () => {
+    const current = (await skillFiles(home, wanted.roots ?? ["skills"])).map((file) => Home.relative(home, file))
+    const changes: Change[] = []
+    for (const target of new Set([...current, ...Object.keys(wanted.files)])) {
+      const hash = wanted.files[target]
+      const content = hash === undefined ? null : await getBlob(home, hash)
+      if (content === undefined) throw new Refusal("missing", `A blob of snapshot ${snapshotID} is gone.`)
+      const existing = await fileHash(home, target)
+      if (existing.text === content || (existing.text === undefined && content === null)) continue
+      changes.push({ target, content, actor: "user", action: "restore", note: snapshotID, guard: options.guard })
+    }
+    return changes
+  })
 }

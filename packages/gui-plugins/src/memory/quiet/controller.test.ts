@@ -37,6 +37,7 @@ function fakeLearner(options: { refuse?: Record<string, string>; unavailable?: b
     saveSkill: answer("saveSkill"),
     flag: answer("flag"),
     dismiss: answer("dismiss"),
+    unarchive: answer("unarchive"),
     saveFact: answer("saveFact"),
     removeFact: answer("removeFact"),
     restore: answer("restore"),

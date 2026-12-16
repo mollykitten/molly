@@ -1,7 +1,8 @@
 export * as View from "./view.js"
 
+import { Curator } from "./curator.js"
 import { Engine } from "./engine.js"
-import type { Home } from "./home.js"
+import { Home } from "./home.js"
 import { Ledger } from "./ledger.js"
 import { Lint } from "./lint.js"
 import { Memory } from "./memory.js"
@@ -30,6 +31,21 @@ function rolledBackEntries(entries: readonly Ledger.Entry[]) {
   return undone
 }
 
+/** The live `SKILL.md` a ledger entry changed, or undefined: an archive copy and a moved support file are not their own row. */
+const skillEntry = (entry: Ledger.Entry) => {
+  const parsed = Home.parseSkillTarget(entry.target)
+  return parsed && !parsed.archived && parsed.file === "SKILL.md" ? parsed.ref : undefined
+}
+
+/** Whether every file an entry's operation wrote is still as it left it, so undoing it loses nothing. */
+function stillNewest(entries: readonly Ledger.Entry[]) {
+  const newest = new Map(entries.filter((entry) => entry.target !== "").map((entry) => [entry.target, entry]))
+  return (entry: Ledger.Entry) =>
+    (entry.group ? entries.filter((item) => item.group === entry.group && item.target !== "") : [entry]).every(
+      (item) => newest.get(item.target)?.id === item.id,
+    )
+}
+
 /** What the window shows about learning in one session: its pending candidates, and today's changes to the skills. */
 export async function state(home: Home.Info, sessionID: string, now = Date.now()): Promise<Learn.State> {
   const [staged, entries, applied, rolledBack] = await Promise.all([
@@ -44,7 +60,7 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
   const undone = rolledBackEntries(entries)
   // A rollback restores the file as it was before the entry and drops every later change, so only the newest entry of a
   // file can be undone from here; older ones are reached with `/learn rollback`.
-  const newest = new Map(entries.filter((entry) => entry.target !== "").map((entry) => [entry.target, entry.id]))
+  const isNewest = stillNewest(entries)
   const since = startOfDay(now)
 
   return {
@@ -64,16 +80,19 @@ export async function state(home: Home.Info, sessionID: string, now = Date.now()
       .flatMap((entry) => {
         if (entry.action !== "create" && entry.action !== "patch" && entry.action !== "delete") return []
         // Today's list is of skills; facts show on the Memory screen.
-        if (!Engine.skillOf(entry.target)) return []
+        const skill = skillEntry(entry)
+        if (!skill) return []
+        // Archiving reads as a removal, bringing back as a new skill.
+        const action = entry.move === "archive" ? "delete" : entry.move === "unarchive" ? "create" : entry.action
 
         return [
           {
             entry: entry.id,
-            name: Engine.skillOf(entry.target) ?? entry.target,
-            action: entry.action,
+            name: skill.name,
+            action,
             summary: summaries.get(entry.id) ?? "",
             ts: entry.ts,
-            undoable: !undone.has(entry.id) && newest.get(entry.target) === entry.id,
+            undoable: !undone.has(entry.id) && isNewest(entry),
             undone: undone.has(entry.id),
           },
         ]
@@ -106,14 +125,16 @@ export async function overview(
   options: { env: Readonly<Record<string, string | undefined>>; titles: Titles; now?: number },
 ): Promise<Learn.Overview> {
   const now = options.now ?? Date.now()
-  const [staged, applied, rolledBack, entries, skills, flags, usage, facts, snapshots, config, used, review] = await Promise.all([
+  const [staged, applied, rolledBack, entries, skills, archived, flags, usage, stale, facts, snapshots, config, used, review] = await Promise.all([
     Engine.list(home, "staged"),
     Engine.list(home, "applied"),
     Engine.list(home, "rolled_back"),
     Ledger.read(home),
     Engine.skills(home),
+    Engine.allSkills(home, true),
     Engine.flags(home),
     Engine.usage(home),
+    Curator.staleKeys(home),
     Memory.all(home),
     Ledger.snapshots(home),
     Engine.config(home),
@@ -122,6 +143,7 @@ export async function overview(
   ])
   const titles = await options.titles(sessionIDs([...staged, ...applied, ...rolledBack]))
   const undone = rolledBackEntries(entries)
+  const isNewest = stillNewest(entries)
   const newest = new Map(entries.filter((entry) => entry.target !== "").map((entry) => [entry.target, entry]))
   const fileEntries = entries.filter((entry) => entry.target !== "" && ["create", "patch", "delete", "rollback", "restore"].includes(entry.action))
   const firstSeen = (target: string) => fileEntries.find((entry) => entry.target === target && entry.before === null)?.ts
@@ -142,6 +164,7 @@ export async function overview(
       locked: Boolean(flags[skill.name]?.locked),
       isNew: (firstSeen(target) ?? 0) >= now - WEEK,
       rolledBack: false,
+      ...(stale.has(skill.name) ? { stale: true } : {}),
       sessions: sources(from, titles),
     }
   })
@@ -150,10 +173,29 @@ export async function overview(
   // A skill whose newest change is a rollback that left no file: shown until it is restored or dismissed. The rollback
   // entry's `before` is the text it removed, so the description comes from there.
   const present = new Set(skills.map((skill) => skill.name))
+  const shelved: Learn.SkillRow[] = archived
+    .filter((skill) => !skill.project && !present.has(skill.name))
+    .map((skill) => {
+      const from = learnedFrom(skill.name)
+      const project = from.findLast((candidate) => candidate.project)?.project
+      return {
+        name: skill.name,
+        description: skill.description,
+        ...(project ? { project } : {}),
+        uses: usage[skill.name]?.uses ?? 0,
+        pinned: false,
+        locked: Boolean(flags[skill.name]?.locked),
+        isNew: false,
+        rolledBack: false,
+        archived: true,
+        sessions: sources(from, titles),
+      }
+    })
+  for (const row of shelved) present.add(row.name)
   const gone: Learn.SkillRow[] = await Promise.all(
     [...newest.values()]
       .filter((entry) => {
-        const name = Engine.skillOf(entry.target)
+        const name = skillEntry(entry)?.name
         return name && !present.has(name) && !flags[name]?.hidden && entry.action === "rollback" && entry.after === null && !undone.has(entry.id)
       })
       .map(async (entry) => {
@@ -191,20 +233,19 @@ export async function overview(
   const history: Learn.HistoryRow[] = entries
     .filter((entry) => ["create", "patch", "delete", "rollback", "restore", "pin", "unpin", "lock", "unlock"].includes(entry.action))
     .toReversed()
-    .slice(0, HISTORY)
     .flatMap((entry): Learn.HistoryRow[] => {
       const flag = ["pin", "unpin", "lock", "unlock"].includes(entry.action)
       const place = Memory.placeOf(entry.target)
-      const skill = Engine.skillOf(entry.target)
+      const skill = skillEntry(entry)?.name
       if (!flag && !skill && !place) return []
       const subject = place ? "fact" : "skill"
       const name = flag ? (entry.note ?? "") : place ? (place.project ? Memory.projectName(place.project) : place.store) : (skill ?? "")
-      const open = !flag && !undone.has(entry.id) && newest.get(entry.target)?.id === entry.id
+      const open = !flag && !undone.has(entry.id) && isNewest(entry)
       return [
         {
           entry: entry.id,
           ts: entry.ts,
-          action: entry.action as Learn.HistoryRow["action"],
+          action: (entry.action !== "rollback" && entry.move ? entry.move : entry.action) as Learn.HistoryRow["action"],
           subject,
           name,
           actor: entry.actor,
@@ -212,6 +253,7 @@ export async function overview(
         },
       ]
     })
+    .slice(0, HISTORY)
 
   const model = options.env.MOLLY_LEARN_MODEL?.trim() || config.reviewModel
   const rawLimit = options.env.MOLLY_LEARN_DAILY_TOKENS?.trim() ? options.env.MOLLY_LEARN_DAILY_TOKENS : config.dailyTokens?.toString()
@@ -232,7 +274,7 @@ export async function overview(
       edited: candidate.edited !== undefined,
       created: candidate.created,
     })),
-    skills: [...live, ...gone],
+    skills: [...live, ...gone, ...shelved],
     facts: factRows,
     history,
     snapshots: snapshots.toReversed().map((item) => ({ id: item.id, ts: item.ts, label: item.label })),
@@ -245,6 +287,7 @@ export async function overview(
       folders: config.disabledDirectories.length,
       factInterval: config.factInterval,
       skillInterval: config.skillInterval,
+      curator: { ...config.curator, intervalHours: config.curatorIntervalHours },
     },
     ...(review.last ? { lastReview: review.last } : {}),
     ...(review.skipped ? { lastSkipped: review.skipped } : {}),

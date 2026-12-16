@@ -10,6 +10,7 @@ import { Plugin } from "@opencode/plugin/effect"
 import { Cause, Duration, Effect, Exit, Fiber, Schema, Scope } from "effect"
 import { stat } from "node:fs/promises"
 import { Auto } from "./auto.js"
+import { Curator } from "./curator.js"
 import { Engine } from "./engine.js"
 import { Home } from "./home.js"
 import { Ledger } from "./ledger.js"
@@ -28,6 +29,8 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 const SESSIONS_TRACKED = 200
 const OUTPUT_RESERVE_TOKENS = 4_000
 const REVIEW_TIMEOUT = Duration.minutes(2)
+/** How often an idle server looks whether a curator pass is due. */
+const CURATOR_TICK = Duration.minutes(15)
 
 const ProposeInput = Schema.Struct({
   kind: Schema.Literals(["create", "patch"]).annotate({
@@ -90,11 +93,12 @@ const HELP = `/learn            review this session and stage candidates
 /learn facts              list saved facts by store
 /learn pin|unpin|lock|unlock <skill>
 /learn forget <skill>     delete a learned skill (undo with rollback)
-/learn restore <snapshot> put the skill tree back as a snapshot saw it`
+/learn restore <skill|snapshot>  bring an archived skill back, or put the skill tree back as a snapshot saw it
+/learn curator [status|run|dry-run]  unused skills and overlaps; run archives now, dry-run only reports`
 
 type Outcome = { readonly text: string; readonly staged: number; readonly reviewed: boolean }
 
-export function make(options: { home?: Home.Info; env?: Record<string, string | undefined> } = {}) {
+export function make(options: { home?: Home.Info; env?: Record<string, string | undefined>; now?: () => number } = {}) {
   return Plugin.define({
     id: ID,
     effect: Effect.fn("MollyLearn")(function* (ctx) {
@@ -105,6 +109,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       // A MOLLY_HOME that cannot name one stable directory switches the plugin off; nothing is written anywhere.
       if (!resolved) return
       const home = resolved
+      const now = options.now ?? Date.now
+      // Handlers announce a change through this; it is set once the RPC registration exists.
+      const announce: { current: Effect.Effect<void> } = { current: Effect.void }
       const scope = yield* Scope.Scope
       const run = <A>(label: string, work: () => Promise<A>) =>
         Effect.tryPromise({ try: work, catch: (error) => (error instanceof Error ? error : new Error(`${label} failed`)) })
@@ -176,6 +183,22 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           yield* ctx.session.instructions.entry.put({ sessionID, key: Memory.KEY, value: text })
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn memory block failed", { cause })))
 
+      // --- the curator ------------------------------------------------------------------------------------------------
+      // A deterministic pass over unused skills. Nothing waits for it: the idle hook and a slow timer only fork a check.
+      let curating = false
+      const curate = Effect.gen(function* () {
+        if (curating) return
+        curating = true
+        if (!(yield* run("curator claim", () => Curator.claim(home, now())))) return
+        yield* run("curator", () => Curator.run(home, now()))
+        yield* refreshCatalog
+        yield* announce.current
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("molly-learn curator failed", { cause })),
+        Effect.ensuring(Effect.sync(() => void (curating = false))),
+      )
+      yield* Effect.forkIn(Effect.forever(Effect.sleep(CURATOR_TICK).pipe(Effect.andThen(curate))), scope)
+
       // --- the background review ------------------------------------------------------------------------------------
       // The idle hook below only counts and enqueues. A detached worker runs the reviews, and a live prompt cancels the one
       // that is running without waiting for it.
@@ -239,6 +262,10 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       yield* ctx.session.hook("prompt", (event) =>
         Effect.gen(function* () {
           yield* interruptReview
+          yield* run("activity", () => Curator.markPrompt(home, now())).pipe(Effect.ignore)
+          // A skill the user attaches to a prompt is loaded without the `skill` tool; it is a use all the same.
+          const attached = event.prompt?.skills ?? []
+          if (attached.length > 0) yield* recordUses(attached.map((item) => String(item.id)))
           if (Auto.unattended(event.metadata)) {
             quiet.add(event.sessionID)
             if (quiet.size > SESSIONS_TRACKED) quiet.delete(quiet.values().next().value!)
@@ -256,7 +283,9 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("molly-learn prompt hook failed", { cause }))),
       )
 
-      yield* ctx.session.hook("experimental.idle", (event) => enqueue(event.sessionID))
+      yield* ctx.session.hook("experimental.idle", (event) =>
+        enqueue(event.sessionID).pipe(Effect.andThen(Effect.forkIn(curate, scope)), Effect.asVoid),
+      )
 
       // --- which sessions may teach ---------------------------------------------------------------------------------
       const viewed = new Map<string, Set<string>>()
@@ -267,11 +296,15 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
         if (typeof id !== "string") return Effect.void
         viewed.set(event.sessionID, (viewed.get(event.sessionID) ?? new Set()).add(id))
         if (viewed.size > SESSIONS_TRACKED) viewed.delete(viewed.keys().next().value!)
-        // A load of one of the user's own skills counts as a use; the count is only a statistic.
-        return run("usage", async () => {
-          if ((await Engine.skills(home)).some((skill) => skill.name === id)) await Engine.recordUse(home, id)
-        }).pipe(Effect.ignore)
+        return recordUses([id])
       })
+
+      // A load of one of the user's own skills counts as a use: the curator keeps what is still loaded.
+      const recordUses = (ids: readonly string[]) =>
+        run("usage", async () => {
+          const own = await Engine.skills(home)
+          for (const id of ids) if (own.some((skill) => skill.name === id)) await Engine.recordUse(home, id, now())
+        }).pipe(Effect.ignore)
 
       const allowed = Effect.fnUntraced(function* (sessionID: Session.ID) {
         if (quiet.has(sessionID)) return "Automation sessions do not learn."
@@ -634,12 +667,51 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
             return `Rolled back ${arg}; ${done.target} is restored. To undo the rollback: /learn rollback ${done.id}`
           }
           case "restore": {
-            const done = yield* run("restore", () => Engine.restore(home, arg))
-            return `Restored snapshot ${arg}: ${done.length} files changed.`
+            // A snapshot ID has an underscore, a skill name never does.
+            if (arg.startsWith("s_")) {
+              const done = yield* run("restore", () => Engine.restore(home, arg))
+              return `Restored snapshot ${arg}: ${done.length} files changed.`
+            }
+            const entry = yield* run("unarchive", () => Engine.unarchive(home, arg))
+            return `Restored skill \`${arg}\` from the archive. To undo: /learn rollback ${entry.id}`
+          }
+          case "curator": {
+            if (arg === "run") {
+              const done = yield* run("curator", () => Curator.run(home, now()))
+              yield* refreshCatalog
+              return `${done.snapshot ? `Snapshot ${done.snapshot} taken first; /learn restore ${done.snapshot} undoes the pass.` : "Nothing was archived."}\n\n${Curator.report(done)}`
+            }
+            if (arg === "dry-run") {
+              const found = yield* run("curator", () => Curator.dryRun(home, now()))
+              return `Dry run: nothing changed. Written to ${Curator.reportFile(home)}.\n\n${Curator.report(found)}`
+            }
+            if (arg !== "" && arg !== "status") return `Unknown subcommand.\n${HELP}`
+            const [settings, state, found] = yield* Effect.all([
+              run("config", () => Engine.config(home)),
+              run("curator", () => Curator.state(home)),
+              run("plan", () => Curator.plan(home, now())),
+            ])
+            const day = (ts: number | undefined) => (ts === undefined ? "never" : new Date(ts).toISOString().slice(0, 10))
+            return [
+              `Curator ${settings.curator.enabled && settings.enabled ? "on" : "off"}: every ${settings.curatorIntervalHours} hours after ${Curator.IDLE_HOURS} idle hours; stale after ${settings.curator.staleDays} unused days, archived after ${settings.curator.archiveDays}.`,
+              `Last pass: ${day(state.last)}.`,
+              "",
+              Curator.report(found),
+            ].join("\n")
           }
           case "skills": {
-            const [files, set] = yield* Effect.all([run("skills", () => Engine.skills(home)), run("flags", () => Engine.flags(home))])
-            return files.length === 0 ? "No learned skills yet." : files.map((file) => `${file.name}${set[file.name]?.pinned ? " [pinned]" : ""}${set[file.name]?.locked ? " [locked]" : ""}  ${file.description}`).join("\n")
+            const [files, archived, set, stale] = yield* Effect.all([
+              run("skills", () => Engine.allSkills(home)),
+              run("archived", () => Engine.allSkills(home, true)),
+              run("flags", () => Engine.flags(home)),
+              run("stale", () => Curator.staleKeys(home)),
+            ])
+            const row = (file: Engine.SkillFile, gone: boolean) => {
+              const key = Home.refKey(file)
+              return `${file.name}${set[key]?.pinned ? " [pinned]" : ""}${set[key]?.locked ? " [locked]" : ""}${gone ? " [archived]" : stale.has(key) ? " [stale]" : ""}  ${file.description}`
+            }
+            const rows = [...files.map((file) => row(file, false)), ...archived.map((file) => row(file, true))]
+            return rows.length === 0 ? "No learned skills yet." : rows.join("\n")
           }
           case "facts": {
             const stores = yield* run("facts", () => Memory.all(home))
@@ -662,8 +734,6 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
       // --- the window ---------------------------------------------------------------------------------------------
       // Read for a session, and the same decisions `/learn` offers. The user's click in the window is the user's own
       // decision, so it goes through the same engine calls and refusals as the command.
-      // The handlers announce a change through this; it is set once the registration exists.
-      const announce: { current: Effect.Effect<void> } = { current: Effect.void }
       const titles: View.Titles = (ids) =>
         Effect.runPromise(
           Effect.forEach(ids, (id) =>
@@ -705,6 +775,7 @@ export function make(options: { home?: Home.Info; env?: Record<string, string | 
           saveSkill: (input, call) => decide("save-skill", () => Engine.editSkill(home, input.name, input.content), call),
           flag: (input, call) => decide("flag", () => Engine.setFlag(home, input.name, input.flag, input.value), call),
           forget: (input, call) => decide("forget", () => Engine.forget(home, input.name, "user"), call),
+          unarchive: (input, call) => decide("unarchive", () => Engine.unarchive(home, input.name), call),
           dismiss: (input, call) => decide("dismiss", () => Engine.setFlag(home, input.name, "hidden", true), call),
           saveFact: (input, call) => decide("save-fact", () => Engine.editFact(home, placeOf(input), input.old, input.text), call),
           removeFact: (input, call) => decide("remove-fact", () => Engine.removeFact(home, placeOf(input), input.text), call),
