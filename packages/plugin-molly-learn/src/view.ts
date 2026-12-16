@@ -287,7 +287,12 @@ export async function overview(
       if (!flag && !skill && !place) return []
       const subject = place ? "fact" : "skill"
       const name = flag ? (entry.note ?? "") : place ? (place.project ? Memory.projectName(place.project) : place.store) : (skill ?? "")
-      const open = !flag && !undone.has(entry.id) && isNewest(entry)
+      // An automatic fact can be taken back at any time: its Undo removes the one line.
+      const removable =
+        entry.auto === true &&
+        place !== undefined &&
+        applied.some((candidate) => candidate.ledgerEntry === entry.id && facts.some((store) => store.facts.includes(candidate.fact?.text ?? "")))
+      const open = !flag && !undone.has(entry.id) && (isNewest(entry) || removable)
       return [
         {
           entry: entry.id,

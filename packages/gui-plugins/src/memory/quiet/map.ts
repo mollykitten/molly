@@ -342,6 +342,7 @@ function historyRow(row: Learn.HistoryRow, input: MemoryInput): HistoryModel | u
     key: row.entry,
     time: formatWhen(row.ts, now, text.locale),
     text: text.t(key, { name: row.name }),
+    mark: row.auto ? text.t("quiet.memory.history.auto") : undefined,
     dim: row.action === "rollback",
     action,
     warning: ui.errors[place],

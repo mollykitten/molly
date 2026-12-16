@@ -1,6 +1,7 @@
 // View models of the Quiet session view (screens 06 and 07). The components render these; the adapter builds them from
 // upstream messages, tools and requests, and the fixture from the mockups' sample content.
 
+import type { LearnedNotice } from "../adapter/learned-map"
 import type { PromptAttachment } from "@opencode/client/promise"
 
 export type Tone = "muted" | "accent" | "del"
@@ -226,6 +227,7 @@ export type QuietBlock =
   | { type: "proposal"; model: QuietProposalModel }
   /** A note another session left in this one, e.g. "worker: finished a turn", with a way to open that session. */
   | { type: "note"; id: string; label: string; text: string; open?: { label: string; onSelect?: () => void } }
+  | { type: "learned"; id: string; notice: LearnedNotice }
   /** The quiet line of a permission question a model answered in Auto mode; `deny` is the one to notice. */
   | { type: "decision"; id: string; text: string; tone: "allow" | "deny" }
   /**

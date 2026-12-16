@@ -100,6 +100,7 @@ export const memoryText = {
   "quiet.memory.history.skill.unpin": "Unpinned skill {{name}}",
   "quiet.memory.history.skill.lock": "Locked skill {{name}}",
   "quiet.memory.history.skill.unlock": "Unlocked skill {{name}}",
+  "quiet.memory.history.auto": "Applied automatically",
   "quiet.memory.history.fact.create": "Added a fact to {{name}}",
   "quiet.memory.history.fact.patch": "Edited a fact in {{name}}",
   "quiet.memory.history.fact.delete": "Removed a fact from {{name}}",

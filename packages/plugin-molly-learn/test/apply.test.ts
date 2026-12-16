@@ -121,6 +121,9 @@ describe("automatic facts", () => {
     expect(await w.until(() => w.emitted.includes("changed"))).toBe(true)
 
     // The older of the two is not the newest change of the store file, and its Undo must keep the newer fact.
+    const history = (await w.window("overview", {})).value.history
+    expect(history.filter((row: { auto?: boolean }) => row.auto).map((row: { mode: string }) => row.mode)).toEqual(["roll-back", "roll-back"])
+
     const [first] = await notices(w.home)
     expect(first).toMatchObject({ kind: "fact", name: "The user works on a Mac.", undoable: true })
     expect((await w.window("undo", { entry: first!.entry })).ok).toBe(true)

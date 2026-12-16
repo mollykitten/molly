@@ -79,6 +79,8 @@ export type HistoryModel = {
   /** "12:04", "Tue". */
   time: string
   text: string
+  /** "Applied automatically": the change was made without the user's approval. */
+  mark?: string
   /** A rollback row is drawn muted. */
   dim?: boolean
   action?: Link

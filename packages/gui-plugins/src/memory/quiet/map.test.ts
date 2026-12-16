@@ -224,7 +224,7 @@ describe("an empty memory", () => {
     facts: [],
     history: [],
     snapshots: [],
-    settings: { enabled: true, auto: true, dailyTokens: 200_000, usedTokens: 0, folders: 0, factInterval: 10, skillInterval: 10 },
+    settings: { enabled: true, auto: true, apply: "auto", dailyTokens: 200_000, usedTokens: 0, folders: 0, factInterval: 10, skillInterval: 10 },
   })
 
   test("keeps the chrome and says in one muted line what each section lacks", () => {

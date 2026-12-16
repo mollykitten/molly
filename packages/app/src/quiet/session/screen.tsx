@@ -15,6 +15,7 @@ import { createStore } from "solid-js/store"
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { displayName } from "@opencode/ui/project-avatar"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { useNavigate } from "@solidjs/router"
 import { Mono, showConfirm, Stack, Text } from "@molly/quiet-kit"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -37,6 +38,8 @@ import { PLAN_APPROVE } from "@/session/requests/approval-request"
 import { planModel, sessionPlan } from "../adapter/plan"
 import { createSubsessionProposals } from "../adapter/proposals"
 import { quietProposal } from "../adapter/proposals-map"
+import { createLearnedChanges } from "../adapter/learned"
+import { learnedNotices } from "../adapter/learned-map"
 import { statusOf } from "../adapter/subsessions"
 import { buildQuietTurns, buildTurnPhase, COUNTED_KEYS, type QuietTurnKey } from "../adapter/turns"
 import { createShellOutputs } from "./outputs"
@@ -133,6 +136,25 @@ export function QuietSessionPanel(props: {
       type: "proposal",
       model: quietProposal({ card, t: translate, start: proposals.start, dismiss: proposals.dismiss }),
     })),
+  )
+
+  // What the learner changed on its own because of this session, each with its Undo.
+  const learned = createLearnedChanges({
+    sessionID: session.identity.sessionID,
+    directory: session.workspace.directory,
+    refreshOn: session.data.working,
+  })
+
+  const navigate = useNavigate()
+
+  const learnedLines = createMemo(() =>
+    learnedNotices({
+      changes: learned.changes(),
+      failed: learned.failed(),
+      t: translate,
+      undo: learned.undo,
+      open: () => navigate("/memory"),
+    }),
   )
 
   // The worktree the session runs in, with the branch checked out there. Only this session's directory is read: the
@@ -536,6 +558,7 @@ export function QuietSessionPanel(props: {
   const turns = createMemo(() =>
     buildQuietTurns({
       messages: session.history.visibleMessages(),
+      learned: learnedLines(),
       expanded: expanded(),
       onToggle: (id) => setState("open", id, (open) => !open),
       outputs: outputs(),

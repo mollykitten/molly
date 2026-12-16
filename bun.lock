@@ -71,6 +71,7 @@
         "@dnd-kit/dom": "0.5.0",
         "@dnd-kit/solid": "0.5.0",
         "@kobalte/core": "catalog:",
+        "@molly/plugin-learn": "workspace:*",
         "@molly/plugin-sandbox": "workspace:*",
         "@molly/plugin-team": "workspace:*",
         "@molly/quiet-kit": "workspace:*",

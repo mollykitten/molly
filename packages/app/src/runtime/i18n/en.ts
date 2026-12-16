@@ -1694,6 +1694,13 @@ export const dict = {
   "quiet.subsessions.branch": "Started sub-sessions",
   "quiet.subsessions.open": "Open",
   "quiet.subsessions.fromSession": "From another session",
+  "quiet.learned.fact": "Memory updated",
+  "quiet.learned.create": "New skill",
+  "quiet.learned.patch": "Skill improved",
+  "quiet.learned.undo": "Undo",
+  "quiet.learned.undone": "Undone",
+  "quiet.learned.failed": "Could not undo",
+  "quiet.learned.open": "Memory",
   // The sidebar of many sessions: search, pins, sections, unread, select and archive.
   "quiet.sidebar.pinned": "Pinned",
   "quiet.sidebar.list": "{{name}}: sessions",

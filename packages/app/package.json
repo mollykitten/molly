@@ -66,6 +66,7 @@
     "@opencode/gui-plugins": "workspace:*",
     "@molly/plugin-sandbox": "workspace:*",
     "@molly/quiet-kit": "workspace:*",
+    "@molly/plugin-learn": "workspace:*",
     "@molly/plugin-team": "workspace:*",
     "@opencode/plugin": "workspace:*",
     "@opencode/session-ui": "workspace:*",

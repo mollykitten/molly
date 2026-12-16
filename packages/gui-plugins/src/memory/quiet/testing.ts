@@ -108,7 +108,7 @@ export function sampleOverview(): Learn.Overview {
       { id: "snap_2", ts: at(2, 8, 0), label: "before approving 3 candidates" },
       { id: "snap_1", ts: at(1, 8, 0), label: "before approving 2 candidates" },
     ],
-    settings: { enabled: true, auto: true, model: "anthropic/haiku-5.5", dailyTokens: 200_000, usedTokens: 1_000, folders: 2, factInterval: 10, skillInterval: 10 },
+    settings: { enabled: true, auto: true, apply: "auto", model: "anthropic/haiku-5.5", dailyTokens: 200_000, usedTokens: 1_000, folders: 2, factInterval: 10, skillInterval: 10 },
     lastReview: at(3, 11, 58),
   }
 }

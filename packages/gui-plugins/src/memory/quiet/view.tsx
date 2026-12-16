@@ -403,6 +403,14 @@ export function QuietMemoryHistory(props: { model: MemoryModel }) {
                   action={<Show when={row().action}>{(action) => <LinkView link={action()} />}</Show>}
                 >
                   {row().text}
+                  <Show when={row().mark}>
+                    {(mark) => (
+                      <Text size="caption" tone="muted">
+                        {" · "}
+                        {mark()}
+                      </Text>
+                    )}
+                  </Show>
                 </TimelineRow>
                 <Warning text={row().warning} />
               </>

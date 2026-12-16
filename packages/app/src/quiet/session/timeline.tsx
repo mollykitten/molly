@@ -2,7 +2,7 @@ import { Predicate } from "effect"
 import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js"
 import { Key } from "@solid-primitives/keyed"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ChatIcon, CircleDotIcon, GearIcon, MeterIcon, PlanIcon, TerminalIcon, WarningIcon } from "@molly/quiet-kit/icons"
+import { ChatIcon, CircleDotIcon, GearIcon, MemoryIcon, MeterIcon, PlanIcon, TerminalIcon, WarningIcon } from "@molly/quiet-kit/icons"
 import {
   ActionCard,
   Bubble,
@@ -425,6 +425,28 @@ export function QuietBlockView(props: { block: QuietBlock }) {
             }
           >
             {note().text}
+          </Notice>
+        )}
+      </Match>
+      <Match when={narrow(props.block, "learned")}>
+        {(block) => (
+          <Notice
+            variant="line"
+            wrap
+            quiet="learnedNote"
+            icon={<MemoryIcon size={14} />}
+            title={block().notice.label}
+            actions={
+              <Inline gap={3}>
+                <Show when={block().notice.undo}>
+                  {(undo) => <LinkButton onClick={() => undo().onSelect()}>{undo().label}</LinkButton>}
+                </Show>
+                <LinkButton onClick={() => block().notice.open.onSelect()}>{block().notice.open.label}</LinkButton>
+              </Inline>
+            }
+          >
+            {block().notice.text}
+            <Show when={block().notice.state}>{(state) => <Text tone="muted">{` · ${state()}`}</Text>}</Show>
           </Notice>
         )}
       </Match>

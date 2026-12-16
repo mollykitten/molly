@@ -1,5 +1,6 @@
 // Pure mapper from upstream session messages to the Quiet conversation view models (screens 06 and 07).
 // No Solid, no i18n runtime: the caller passes `t` and the expanded/toggle state.
+import type { LearnedNotice } from "./learned-map"
 import { Option, Schema } from "effect"
 import type {
   PromptAttachment,
@@ -66,6 +67,8 @@ export const COUNTED_KEYS: ReadonlySet<QuietTurnKey> = new Set<QuietTurnKey>([
 
 export type QuietTurnsInput = {
   messages: readonly SessionMessageInfo[]
+  /** What the learner changed on its own because of this session: a line in the conversation at the time it happened. */
+  learned?: readonly LearnedNotice[]
   /**
    * What the reader has opened: a group of steps (by its first tool call's id), a step's result (`step:<id>`), the reasoning
    * under "Thinking" (`think:<first message id of the turn>`). Default closed.
@@ -1040,7 +1043,22 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
     turns.push({ type: "assistant", id: idle.id, blocks: [errorBlock(idle.id, idle.error, input)], stats })
   }
 
+  // What the learner changed on its own stands where it happened: before the person's first message after it, or at the
+  // end of the conversation. It never splits a reply.
+  const learned = [...(input.learned ?? [])].toSorted((a, b) => a.time - b.time)
+
+  const place = (before: number) => {
+    while (learned.length && learned[0].time < before) {
+      const notice = learned.shift()!
+
+      flush()
+      turns.push({ type: "assistant", id: notice.id, blocks: [{ type: "learned", id: notice.id, notice }] })
+    }
+  }
+
   for (const message of input.messages) {
+    if (message.type === "user" || message.type === "shell") place(message.time.created)
+
     if (message.type === "assistant") {
       run.push(message)
       turn.push(message)
@@ -1145,6 +1163,9 @@ export function buildQuietTurns(input: QuietTurnsInput): QuietTurn[] {
     if (last?.type === "assistant") turns[turns.length - 1] = { ...last, blocks: [...last.blocks, ...input.tail] }
     else turns.push({ type: "assistant", id: "tail", blocks: input.tail })
   }
+
+  // Changes made after the person's last message: under the reply and whatever waits below it.
+  place(Number.POSITIVE_INFINITY)
 
   return turns
 }
