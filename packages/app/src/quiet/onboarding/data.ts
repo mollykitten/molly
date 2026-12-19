@@ -31,7 +31,9 @@ export function createModelsStepData() {
       const { view, actions } = providers.props()
       const line = view.available.find((item) => item.id === CLAUDE_AGENT)
 
-      if (line?.connect.type === "external") await actions.connectExternal(line.id, line.connect.methodID)
+      const login = line?.ways.find((way) => way.type === "external")
+
+      if (line && login) await actions.connectExternal(line.id, login.methodID)
       else await accounts.refresh()
     } catch {
       // A failed read leaves the status as it was; the list below shows the server's own error for a connect.

@@ -4,6 +4,7 @@ import {
   transitionProviderConnect,
   type ProviderConnectEffect,
   type ProviderConnectEvent,
+  type ProviderConnectMethod,
   type ProviderConnectScreen,
   type ProviderConnectState,
   type ProviderConnectTransition,
@@ -194,6 +195,11 @@ export type ProviderDialogTransition = {
 type ProviderState = Extract<ProviderDialogState, { status: "provider" }>
 
 type ConnectStep = Extract<ProviderDialogStep, { connect: ProviderConnectState }>
+
+/** A sign-in that connected a ChatGPT plan, which is followed by a welcome. */
+export function isChatGPTPlanSignIn(provider: string, method: ProviderConnectMethod) {
+  return provider === "openai" && method.type === "oauth" && method.id === "chatgpt-token-sharing"
+}
 
 export function createProviderDialogState(input: { standalone: boolean }): ProviderDialogState {
   return {
@@ -714,9 +720,7 @@ function connectTransition(
 
   const notified: ProviderState = {
     ...next,
-    chatgptWelcome:
-      state.chatgptWelcome ||
-      (state.provider === "openai" && method.type === "oauth" && method.id === "chatgpt-token-sharing"),
+    chatgptWelcome: state.chatgptWelcome || isChatGPTPlanSignIn(state.provider, method),
   }
 
   const notify: ProviderDialogEffect[] = [...effects, { type: "connected.notify", provider: state.provider }]

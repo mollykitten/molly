@@ -20,6 +20,18 @@ export type ProviderAuthorization = IntegrationOauthConnectOutput["data"]
 
 export type ProviderCommandAttempt = IntegrationCommandConnectOutput["data"]
 
+/** The code a device sign-in asks the user to type on the provider's page, when its authorization carries one. */
+export function authorizationCode(authorization: ProviderAuthorization | undefined) {
+  if (!authorization) return
+  const userCode = new URL(authorization.url).searchParams.get("user_code")
+
+  if (userCode) return userCode
+  // Device sign-ins put the code after a colon ("Enter code: ABCD-1234"); other instructions are not a code.
+  const instructions = authorization.instructions
+
+  if (instructions?.includes(":")) return instructions.split(":").pop()?.trim()
+}
+
 export type ProviderCatalog = {
   readonly integration?: IntegrationInfo
   readonly methods: ReadonlyArray<ProviderConnectMethod>

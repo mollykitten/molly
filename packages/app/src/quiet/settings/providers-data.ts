@@ -6,6 +6,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
 import { providerAccounts } from "@/settings/providers/accounts"
 import { useProviderAccountActions } from "@/settings/providers/account-actions"
+import { createProviderSignIn } from "./providers-sign-in"
 import { providersView } from "./providers-view"
 import type { ProvidersActions, ProvidersProps } from "./providers"
 
@@ -21,6 +22,7 @@ export function createProvidersData() {
   const accounts = useProviderAccountActions(() => undefined)
   const [busy, setBusy] = createSignal<string>()
   const [error, setError] = createSignal<{ id: string; message: string }>()
+  const signIn = createProviderSignIn()
 
   const view = createMemo(() =>
     providersView({
@@ -50,6 +52,12 @@ export function createProvidersData() {
   }
 
   const actions: ProvidersActions = {
+    startSignIn: signIn.start,
+    signInInput: signIn.send,
+    cancelSignIn: signIn.cancel,
+    closeWelcome: signIn.closeWelcome,
+    openLink: signIn.openLink,
+    copy: signIn.copy,
     connectKey: (id, key, answer) =>
       run(id, () => sdk.api.integration.connect.key({ integrationID: id, key, answer })),
     connectExternal: (id, methodID) =>
@@ -72,7 +80,15 @@ export function createProvidersData() {
     },
   }
 
-  const props = (): ProvidersProps => ({ view: view(), busy: busy(), error: error(), actions })
+  const props = (): ProvidersProps => ({
+    view: view(),
+    busy: busy(),
+    error: error(),
+    signIn: signIn.current(),
+    welcome: signIn.welcome(),
+    remote: signIn.remote(),
+    actions,
+  })
 
   return { ready: () => integrations.ready() && providers.ready(), props }
 }

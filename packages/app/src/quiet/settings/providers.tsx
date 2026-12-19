@@ -1,8 +1,11 @@
-import { createSignal, For, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { providerNoteKey } from "@/providers/catalog/order"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Button, Card, Confirm, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
-import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
+import type { ProviderConnectEvent } from "@/providers/connect/machine"
+import type { ProviderSignInState } from "./providers-sign-in"
+import { ChatGPTWelcome, SignInSteps, WayChoice } from "./providers-sign-in-view"
+import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ConnectWay, type KeyField, type ProvidersView } from "./providers-view"
 import "./providers.css"
 
 /** Past this many providers the list gets a filter, so a long catalog stays reachable by keyboard. */
@@ -14,6 +17,14 @@ export type ProvidersActions = {
   /** Records the choice of a provider that signs in elsewhere (Claude Agent). Resolves true when it was saved. */
   connectExternal: (id: string, methodID: string) => Promise<boolean>
   disconnect: (id: string, accountID: string) => Promise<void>
+  /** Starts a browser or device sign-in; one at a time, a new one cancels the last. */
+  startSignIn: (id: string, methodID: string) => void
+  signInInput: (event: ProviderConnectEvent) => void
+  cancelSignIn: () => void
+  closeWelcome: () => void
+  openLink: (url: string) => void
+  /** Resolves false when the clipboard refused. */
+  copy: (text: string) => Promise<boolean>
 }
 
 export type ProvidersProps = {
@@ -22,6 +33,11 @@ export type ProvidersProps = {
   busy: string | undefined
   error: { id: string; message: string } | undefined
   actions: ProvidersActions
+  signIn?: ProviderSignInState
+  /** A ChatGPT plan was just connected for the first time. */
+  welcome?: boolean
+  /** The server runs on another computer than the browser. */
+  remote?: boolean
   /** A provider whose key form is open when the page appears (a link from Models for OpenRouter). */
   connect?: string
   /** Inside the setup's models step: no title and no page padding, the step owns the column. */
@@ -30,8 +46,8 @@ export type ProvidersProps = {
 
 /**
  * Settings, Providers: which services the models run on. The connected ones with a way to disconnect, then the ones that
- * can be connected here with an API key (Claude Agent with one press). Providers that sign in through a browser are not
- * on this page yet; the page says how many there are.
+ * can be connected here: with an API key, by signing in through the browser or with a device code, or with one press
+ * (Claude Agent). A provider with several ways asks which one first. Providers that need more are counted in a note.
  */
 export function QuietProviders(props: ProvidersProps) {
   const t = useLanguage().t
@@ -43,7 +59,7 @@ export function QuietProviders(props: ProvidersProps) {
   const collapsible = () => popular().length > 0 && popular().length < props.view.available.length
 
   // The catalog has hundreds of providers: the usual ones show first, a filter searches them all.
-  const available = () => {
+  const shown = () => {
     const needle = filter().trim().toLowerCase()
 
     if (needle !== "")
@@ -51,6 +67,17 @@ export function QuietProviders(props: ProvidersProps) {
 
     return collapsible() && !expanded() ? popular() : props.view.available
   }
+
+  // Rows are kept by provider id, so a catalog refresh does not rebuild a form somebody is typing into.
+  const available = createMemo(() => shown().map((line) => line.id))
+  const line = (id: string) => props.view.available.find((item) => item.id === id)
+
+  // A provider that left the list (it got connected) must not come back with its form open after a disconnect.
+  createEffect(() => {
+    const id = opened()
+
+    if (id && !line(id)) setOpened(undefined)
+  })
 
   return (
     <SettingsPage
@@ -118,16 +145,22 @@ export function QuietProviders(props: ProvidersProps) {
             </thead>
             <tbody>
               <For each={available()}>
-                {(line) => (
-                  <AvailableRow
-                    line={line}
-                    open={opened() === line.id}
-                    busy={props.busy}
-                    error={props.error?.id === line.id ? props.error.message : undefined}
-                    onOpen={() => setOpened(line.id)}
-                    onClose={() => setOpened(undefined)}
-                    actions={props.actions}
-                  />
+                {(id) => (
+                  <Show when={line(id)}>
+                    {(current) => (
+                      <AvailableRow
+                        line={current()}
+                        open={opened() === id}
+                        busy={props.busy}
+                        error={props.error?.id === id ? props.error.message : undefined}
+                        signIn={props.signIn?.id === id ? props.signIn : undefined}
+                        remote={props.remote}
+                        onOpen={() => setOpened(id)}
+                        onClose={() => setOpened(undefined)}
+                        actions={props.actions}
+                      />
+                    )}
+                  </Show>
                 )}
               </For>
             </tbody>
@@ -146,6 +179,7 @@ export function QuietProviders(props: ProvidersProps) {
           <Footnote quiet="unsupportedNote">{t("quiet.providers.unsupported", { count: props.view.unsupported })}</Footnote>
         </Show>
       </Section>
+      <ChatGPTWelcome open={!!props.welcome} onClose={props.actions.closeWelcome} onOpenLink={props.actions.openLink} />
     </SettingsPage>
   )
 }
@@ -273,26 +307,59 @@ function AvailableRow(props: {
   open: boolean
   busy: string | undefined
   error: string | undefined
+  /** This provider's sign-in, while there is one. */
+  signIn: ProviderSignInState | undefined
+  remote: boolean | undefined
   actions: ProvidersActions
   onOpen: () => void
   onClose: () => void
 }) {
   const t = useLanguage().t
   const working = () => props.busy === props.line.id
-  const connect = () => props.line.connect
+  // The way picked from the choice; a provider with one way needs no pick.
+  const [picked, setPicked] = createSignal<ConnectWay>()
+  const only = () => (props.line.ways.length === 1 ? props.line.ways[0] : undefined)
+  const way = () => only() ?? picked()
+  // The row's Connect button gives way to whatever is open under it.
+  const expanded = () => !!props.signIn || (props.open && (!way() || way()?.type === "key"))
 
   const keyFields = () => {
-    const how = connect()
+    const current = way()
 
-    return how.type === "key" ? how.fields : undefined
+    return current?.type === "key" ? current.fields : undefined
   }
 
-  const press = async () => {
-    const how = connect()
+  const close = () => {
+    setPicked(undefined)
+    props.onClose()
+  }
 
-    if (how.type === "key") return props.onOpen()
+  const cancel = () => {
+    props.actions.cancelSignIn()
+    close()
+  }
 
-    await props.actions.connectExternal(props.line.id, how.methodID)
+  const use = async (chosen: ConnectWay) => {
+    setPicked(chosen)
+
+    if (chosen.type === "key") return
+
+    if (chosen.type === "oauth") return props.actions.startSignIn(props.line.id, chosen.methodID)
+
+    if (await props.actions.connectExternal(props.line.id, chosen.methodID)) close()
+  }
+
+  const press = () => {
+    // Leaving for another provider cancels the sign-in in progress.
+    props.actions.cancelSignIn()
+    setPicked(undefined)
+    const single = only()
+
+    if (single?.type === "external") return void use(single)
+
+    props.onOpen()
+
+    if (single) void use(single)
   }
 
   return (
@@ -301,7 +368,7 @@ function AvailableRow(props: {
         <Td tone="strong">
           <Stack>
             <span>{props.line.name}</span>
-            <Show when={connect().type === "external"}>
+            <Show when={only()?.type === "external"}>
               <Text size="caption" tone="muted">
                 {t("quiet.providers.claude.hint")}
               </Text>
@@ -316,28 +383,50 @@ function AvailableRow(props: {
           </Stack>
         </Td>
         <Td end>
-          <Show when={!props.open}>
+          <Show when={!expanded()}>
             <Button
               size="sm"
               disabled={!!props.busy}
               aria-label={t("quiet.providers.connect.label", { provider: props.line.name })}
-              onClick={() => void press()}
+              onClick={press}
             >
               {t("quiet.providers.connect")}
             </Button>
           </Show>
         </Td>
       </tr>
-      <Show when={props.error && !props.open}>
-        <tr data-quiet="rowError">
+      <Show when={props.error && !(props.open && way()?.type === "key")}>
+        <tr data-quiet="rowError" data-wrap>
           <Td colspan={2}>
             <Notice tone="danger">{props.error}</Notice>
           </Td>
         </tr>
       </Show>
-      <Show when={props.open ? keyFields() : undefined}>
+      <Show when={props.open && !props.signIn && !way()}>
+        <tr data-quiet="wayRow" data-wrap>
+          <Td colspan={2}>
+            <WayChoice name={props.line.name} ways={props.line.ways} onPick={(chosen) => void use(chosen)} onCancel={close} />
+          </Td>
+        </tr>
+      </Show>
+      <Show when={props.signIn}>
+        {(signIn) => (
+          <tr data-quiet="signInRow" data-wrap>
+            <Td colspan={2}>
+              <SignInSteps
+                name={props.line.name}
+                view={signIn().view}
+                remote={!!props.remote}
+                actions={props.actions}
+                onCancel={cancel}
+              />
+            </Td>
+          </tr>
+        )}
+      </Show>
+      <Show when={props.open && !props.signIn ? keyFields() : undefined}>
         {(fields) => (
-          <tr data-quiet="keyRow">
+          <tr data-quiet="keyRow" data-wrap>
             <Td colspan={2}>
               <KeyForm
                 name={props.line.name}
@@ -345,9 +434,9 @@ function AvailableRow(props: {
                 working={working()}
                 error={props.error}
                 onSave={async (key, answer) => {
-                  if (await props.actions.connectKey(props.line.id, key, answer)) props.onClose()
+                  if (await props.actions.connectKey(props.line.id, key, answer)) close()
                 }}
-                onCancel={props.onClose}
+                onCancel={close}
               />
             </Td>
           </tr>
@@ -359,7 +448,7 @@ function AvailableRow(props: {
 
 function KeyForm(props: {
   name: string
-  fields: Extract<AvailableLine["connect"], { type: "key" }>["fields"]
+  fields: readonly KeyField[]
   working: boolean
   error: string | undefined
   onSave: (key: string, answer: Record<string, string>) => void

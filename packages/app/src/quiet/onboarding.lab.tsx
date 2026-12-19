@@ -105,6 +105,12 @@ const providerActions = {
   connectKey: async () => true,
   connectExternal: async () => true,
   disconnect: async () => {},
+  startSignIn: () => {},
+  signInInput: () => {},
+  cancelSignIn: () => {},
+  closeWelcome: () => {},
+  openLink: () => {},
+  copy: async () => true,
 }
 
 /** The first screen: Molly, who made her, and the two ways on. */

@@ -62,11 +62,11 @@ export const providersView = (claudeConnected: boolean, openrouterConnected = fa
   available: [
     ...(claudeConnected
       ? []
-      : [{ id: "claude-agent", name: "Claude Agent", popular: true, connect: { type: "external" as const, methodID: "claude-login" } }]),
-    { id: "openai", name: "OpenAI", popular: true, connect: key },
-    { id: "google", name: "Google", popular: true, connect: key },
-    ...(openrouterConnected ? [] : [{ id: "openrouter", name: "OpenRouter", popular: true, connect: key }]),
-    { id: "mistral", name: "Mistral", popular: false, connect: key },
+      : [{ id: "claude-agent", name: "Claude Agent", popular: true, ways: [{ type: "external" as const, methodID: "claude-login", label: "Claude Code login" }] }]),
+    { id: "openai", name: "OpenAI", popular: true, ways: [key] },
+    { id: "google", name: "Google", popular: true, ways: [key] },
+    ...(openrouterConnected ? [] : [{ id: "openrouter", name: "OpenRouter", popular: true, ways: [key] }]),
+    { id: "mistral", name: "Mistral", popular: false, ways: [key] },
   ].toSorted((a, b) => rank(a.id) - rank(b.id)),
   unsupported: 2,
 })
