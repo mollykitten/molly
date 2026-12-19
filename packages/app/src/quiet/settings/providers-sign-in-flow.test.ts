@@ -39,6 +39,8 @@ function start(methodID = "chatgpt-token-sharing") {
     onComplete: (method) => completed.push(method.type === "oauth" ? method.id : method.type),
   })
 
+  if (!flow) throw new Error(`No flow for ${methodID}`)
+
   return {
     flow,
     effects,
@@ -50,6 +52,23 @@ function start(methodID = "chatgpt-token-sharing") {
 }
 
 describe("createSignInFlow", () => {
+  test("makes no flow, and asks nothing of the server, for a method the integration does not have", () => {
+    const effects: SignInEffect[] = []
+    const states: ProviderConnectState[] = []
+
+    const flow = createSignInFlow({
+      integration,
+      methodID: "gone",
+      run: (effect) => effects.push(effect),
+      onChange: (state) => states.push(state),
+      onComplete: () => {},
+    })
+
+    expect(flow).toBeUndefined()
+    expect(effects).toEqual([])
+    expect(states).toEqual([])
+  })
+
   test("starts the picked method, whatever its place among the others", () => {
     const run = start("chatgpt-headless")
 

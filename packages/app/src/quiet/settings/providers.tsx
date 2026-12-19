@@ -18,7 +18,7 @@ export type ProvidersActions = {
   connectExternal: (id: string, methodID: string) => Promise<boolean>
   disconnect: (id: string, accountID: string) => Promise<void>
   /** Starts a browser or device sign-in; one at a time, a new one cancels the last. */
-  startSignIn: (id: string, methodID: string) => void
+  startSignIn: (id: string, methodID: string) => boolean
   signInInput: (event: ProviderConnectEvent) => void
   cancelSignIn: () => void
   closeWelcome: () => void
@@ -344,7 +344,12 @@ function AvailableRow(props: {
 
     if (chosen.type === "key") return
 
-    if (chosen.type === "oauth") return props.actions.startSignIn(props.line.id, chosen.methodID)
+    if (chosen.type === "oauth") {
+      // A sign-in that could not start leaves the row as it was before the press.
+      if (!props.actions.startSignIn(props.line.id, chosen.methodID)) close()
+
+      return
+    }
 
     if (await props.actions.connectExternal(props.line.id, chosen.methodID)) close()
   }

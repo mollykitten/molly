@@ -40,11 +40,12 @@ export function createProviderSignIn() {
     setCurrent(undefined)
   }
 
+  /** False when there is nothing to start: the provider or its method is gone. */
   const start = (id: string, methodID: string) => {
     cancel()
     const integration = integrations.list().find((item) => item.id === id)
 
-    if (!integration) return
+    if (!integration) return false
     const mine = generation
 
     flow = createSignInFlow({
@@ -71,6 +72,8 @@ export function createProviderSignIn() {
         )
       },
     })
+
+    return !!flow
   }
 
   onCleanup(cancel)

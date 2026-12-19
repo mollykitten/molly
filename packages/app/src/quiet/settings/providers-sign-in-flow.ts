@@ -14,6 +14,7 @@ export type SignInEffect = ProviderRunnerEffect | { readonly type: "refresh"; re
 /**
  * One sign-in of Settings, Providers: the connect machine with its effects handed to the caller. A flow that was
  * cancelled stays alive for the answers still on their way, so a server attempt that opens late is closed again.
+ * There is no flow for a method the integration no longer has.
  */
 export function createSignInFlow(input: {
   integration: IntegrationInfo
@@ -24,6 +25,10 @@ export function createSignInFlow(input: {
 }) {
   const methods = connectMethods(input.integration)
   const index = methods.findIndex((method) => method.type !== "key" && method.id === input.methodID)
+
+  // Without the method the machine would stay on its choice, which this page draws as work in progress.
+  if (index === -1) return undefined
+
   let state = startProviderConnect().state
 
   const send = (event: ProviderConnectEvent) => {
