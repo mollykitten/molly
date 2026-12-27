@@ -122,6 +122,7 @@ export function QuietModels(props: ModelsProps) {
   const target = () => (hasProject() ? layer() : "global")
 
   const roles = () => roleLines(props.view.roles)
+  const accounts = createMemo(() => props.view.chatgpt?.map((item) => ({ value: item.id, label: item.label })) ?? [])
   const slots = () => slotLines(props.view.slots, roles(), props.models, props.claude)
   const caps = () => capLines(props.view.caps)
 
@@ -220,6 +221,38 @@ export function QuietModels(props: ModelsProps) {
           canOpen={props.canOpen}
           onOpen={() => open(target() === "project" ? "project" : "global")}
         />
+        <Show when={accounts().length || roles().some((line) => line.chatgpt)}>
+          <Footnote>{t("quiet.models.chatgpt.scope")}</Footnote>
+          <Table fill roomy>
+            <thead>
+              <tr>
+                <Th>{t("quiet.models.roles.role")}</Th>
+                <Th end>{t("quiet.models.chatgpt.profile")}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={roles()}>
+                {(line) => (
+                  <tr>
+                    <Td><Mono tone="strong">{line.name}</Mono></Td>
+                    <Td end>
+                      <ModelPicker
+                        label={t("quiet.models.chatgpt.pick", { role: line.name })}
+                        button={accounts().find((item) => item.value === line.chatgpt)?.label ??
+                          t(line.chatgpt ? "quiet.models.chatgpt.removed" : "quiet.models.chatgpt.default")}
+                        options={accounts()}
+                        value={line.chatgpt}
+                        clear={t("quiet.models.chatgpt.default")}
+                        disabled={props.busy}
+                        onChange={(id) => props.actions.setChatGPT(line.id, id)}
+                      />
+                    </Td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </Table>
+        </Show>
       </Section>
 
       <Section quiet="slotsSection" title={t("quiet.models.slots.title")} description={t("quiet.models.slots.description")}>

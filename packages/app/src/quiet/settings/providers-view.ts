@@ -23,8 +23,8 @@ export type KeyField = {
   readonly default?: string
 }
 
-/** How a provider connects on this page: a typed key (with the text fields its form asks), or one press (Claude Agent). */
 export type ConnectKind =
+  | { readonly type: "chatgpt"; readonly key: boolean }
   | { readonly type: "key"; readonly fields: readonly KeyField[] }
   | { readonly type: "external"; readonly methodID: string }
 
@@ -39,6 +39,7 @@ export type AccountLine = {
 }
 
 export type ConnectedLine = {
+  readonly chatgpt?: boolean
   readonly id: string
   readonly name: string
   readonly accounts: readonly AccountLine[]
@@ -99,9 +100,15 @@ export function keyFields(method: KeyMethod): readonly KeyField[] | undefined {
   return fields
 }
 
+const chatgpt = (integration: IntegrationInfo) =>
+  integration.id === "openai" && integration.methods.some((method) => method.type === "oauth")
+
 /** How a provider connects here, or `undefined` when it needs something this page does not offer. */
 export function connectKind(integration: IntegrationInfo): ConnectKind | undefined {
   const key = integration.methods.find((method): method is KeyMethod => method.type === "key")
+
+  if (chatgpt(integration)) return { type: "chatgpt", key: !!key }
+
   const fields = key && keyFields(key)
 
   if (fields) return { type: "key", fields }
@@ -133,6 +140,7 @@ export function providersView(input: {
       return {
         id: integration.id,
         name: integration.name,
+        chatgpt: chatgpt(integration),
         accounts: accounts.map((account, index) => ({
           id: account.id,
           label: account.label,
@@ -143,8 +151,10 @@ export function providersView(input: {
         })),
         env: env.map((item) => item.name),
         billing,
-        ...(warnings.length > 0 ? { warnings } : {}),
-        problem: integration.connections.find((item) => item.status)?.status?.message,
+        warnings: warnings.length > 0 ? warnings : undefined,
+        problem: integration.id === "openai"
+          ? accounts[0]?.status?.message
+          : integration.connections.find((item) => item.status)?.status?.message,
         models: input.models.get(integration.id),
       }
     })

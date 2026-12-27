@@ -108,6 +108,7 @@ export function slotOptions(
 
 export type RoleLine = {
   id: string
+  chatgpt: string | null
   /** The name shown: "brain" for the brain, else the id. */
   name: string
   kind: MollyModels.Role["kind"]
@@ -138,6 +139,7 @@ export function roleLines(roles: readonly MollyModels.Role[]): RoleLine[] {
 
       return {
         id: role.id,
+        chatgpt: role.chatgpt ?? null,
         name: role.id === BRAIN ? "brain" : role.id,
         kind: role.kind,
         slot: role.slot,
@@ -338,6 +340,7 @@ export function setupHint(view: MollyModels.View, models: number): "none" | "cla
 
 /** The actions the page calls. A write answers with the new view, so the page never edits its own copy. */
 export type ModelsActions = {
+  setChatGPT: (role: string, id: string | null) => void
   setRole: (layer: MollyModels.Layer, role: string, model: string | null) => void
   setSlot: (slot: MollyModels.Slot, model: string | null) => void
   setRouting: (patch: MollyModels.RoutingPatch) => void
@@ -349,6 +352,7 @@ export type ModelsActions = {
 }
 
 export const noModelsActions: ModelsActions = {
+  setChatGPT() {},
   setRole() {},
   setSlot() {},
   setRouting() {},

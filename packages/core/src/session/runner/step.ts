@@ -13,6 +13,7 @@ import { Cause, Clock, Data, Deferred, Effect, Exit, Fiber, Option, Stream } fro
 import { SessionError } from "@opencode/schema/session-error"
 import { Bus } from "../../bus.js"
 import { Permission } from "../../permission.js"
+import { ChatGPTProfiles } from "../../plugin/provider/chatgpt-profiles.js"
 import { Snapshot } from "../../snapshot.js"
 import { Tool } from "../../tool.js"
 import { ToolOutput } from "../../tool-output.js"
@@ -36,6 +37,7 @@ export type Outcome = Data.TaggedEnum<{
     readonly freshAssistant?: boolean
   }
   RecoverFull: {}
+  SwitchProfile: { readonly model: SessionRunnerModel.Resolved }
   Compacted: {}
   OutputLimit: { readonly needsContinuation: boolean }
 }>
@@ -255,8 +257,20 @@ export const make = Effect.gen(function* () {
           !recorded.outputStarted
         )
           return Outcome.RecoverFull()
+        const profile = input.model.chatgpt
+        const decision = profile && llmError
+          ? ChatGPTProfiles.decision(
+              llmError.type,
+              recorded.outputStarted || !!recorded.finish || toolRuns.length > 0,
+              streamInterrupted || tools.interrupted || !!input.interruption?.() || input.isLocationClosed(),
+            )
+          : "default"
+        if (profile && decision === "next") {
+          const next = yield* restore(profile.next)
+          if (next) return Outcome.SwitchProfile({ model: next })
+        }
         const retry =
-          llmFailure && llmError && !isContextOverflow(llmFailure)
+          decision === "default" && llmFailure && llmError && !isContextOverflow(llmFailure)
             ? yield* restore(
                 input.retry(
                   llmFailure,

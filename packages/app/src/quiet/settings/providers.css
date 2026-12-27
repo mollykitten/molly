@@ -2,6 +2,7 @@
  * that hold a form or an error, whose text wraps inside the card instead of stretching the table. */
 
 .q-root [data-quiet="keyRow"] td,
+.q-root [data-quiet="chatgptInfo"] td,
 .q-root [data-quiet="rowError"] td {
   white-space: normal;
 }

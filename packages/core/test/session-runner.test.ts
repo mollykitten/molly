@@ -243,6 +243,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    profile: undefined as SessionRunnerModel.Resolved["chatgpt"],
     compaction,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
@@ -368,13 +369,14 @@ const layer = Layer.unwrap(
         state.modelResolveHook.pipe(
           Effect.map(() => {
             const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
-            return SessionRunnerModel.resolved(selected, {
+            const resolved = SessionRunnerModel.resolved(selected, {
               capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
               cost: [],
               limit: modelLimits.get(String(selected.id)) ?? defaultModelLimit,
               variant: session.model?.variant,
               compaction: state.compaction,
             })
+            return state.profile ? { ...resolved, chatgpt: state.profile } : resolved
           }),
         ),
     })
@@ -6791,6 +6793,25 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests).toHaveLength(2)
     expect(yield* recordedEventTypes(sessionID)).toContain("session.retry.scheduled.1")
+    expect(yield* s.context).toMatchObject([
+      { type: "user" },
+      Expected.assistant({ finish: "stop" }, [Expected.text("Recovered")]),
+    ])
+  })
+
+  scenario("a ChatGPT limit switches profile before output without replaying the user message", function* (s) {
+    s.profile = {
+      sharing: true,
+      next: Effect.succeed(SessionRunnerModel.resolved(replacementModel, {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        cost: [],
+        limit: defaultModelLimit,
+      })),
+    }
+    yield* s.llm.push(Stream.fail(rateLimited()), TestLLM.text("Recovered", "profile-success"))
+    yield* s.runPrompt("Try another profile")
+    expect(s.requests.map((request) => request.model)).toEqual([model, replacementModel])
+    expect(yield* recordedEventTypes(sessionID)).not.toContain("session.retry.scheduled.1")
     expect(yield* s.context).toMatchObject([
       { type: "user" },
       Expected.assistant({ finish: "stop" }, [Expected.text("Recovered")]),

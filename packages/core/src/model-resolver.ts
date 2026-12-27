@@ -21,6 +21,7 @@ import { Capabilities, Compatibility, ID, Info, Model, Ref, VariantID } from "./
 import type { RuntimeInfo } from "./model.js"
 import { Npm } from "@opencode/util/npm"
 import { Provider } from "./provider.js"
+import { ChatGPTProfiles } from "./plugin/provider/chatgpt-profiles.js"
 
 export class VariantUnavailableError extends Schema.TaggedError<VariantUnavailableError>()(
   "SessionRunnerModel.VariantUnavailableError",
@@ -118,6 +119,10 @@ export type Error =
   | Integration.AuthorizationError
 
 export interface Resolved {
+  readonly chatgpt?: {
+    readonly sharing: boolean
+    readonly next: Effect.Effect<Resolved | undefined, Error>
+  }
   /** Route-level model for provider requests; its id is the provider API model id, which may differ from the catalog id. */
   readonly model: LanguageModel
   /** Selected catalog identity. Durable records and displays must use this, never the API model id. */
@@ -147,10 +152,10 @@ export type MediaError =
   | Integration.AuthorizationError
 
 export interface Interface {
-  readonly resolve: (requested?: Ref) => Effect.Effect<Resolved | undefined, Error>
+  readonly resolve: (requested?: Ref, profile?: ChatGPTProfiles.Selection) => Effect.Effect<Resolved | undefined, Error>
   /** The model used when nothing is selected: the configured default, or the first available text model. */
   readonly fallback: () => Effect.Effect<Info | undefined>
-  readonly resolveModel: (model: Info, variant?: VariantID) => Effect.Effect<Resolved, Error>
+  readonly resolveModel: (model: Info, variant?: VariantID, profile?: ChatGPTProfiles.Selection) => Effect.Effect<Resolved, Error>
   /** An enabled image model by ref, or undefined when no image model has that ref. */
   readonly resolveImage: (ref: Ref) => Effect.Effect<ImageModel | undefined, MediaError>
   /** An enabled video model by ref, or undefined when no video model has that ref. */
@@ -522,21 +527,52 @@ export const layer = Layer.effect(
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
     }
-    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID) {
+    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID, profile?: ChatGPTProfiles.Selection) {
       const provider = yield* providers.get(selected.providerID)
-      const connection = yield* integrations.connection.active(
-        provider?.integrationID ?? Integration.ID.make(selected.providerID),
-      )
-      const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
       const selectedVariant = yield* withVariant(selected, variant)
       const runtimeInfo: RuntimeInfo = {
         ...selectedVariant,
         settings: Provider.mergeOverlay(provider?.settings, Provider.modelSettings(selectedVariant.settings)),
       }
-      return { provider, credential, runtimeInfo }
+      const integrationID = provider?.integrationID ?? Integration.ID.make(selected.providerID)
+      if (profile && selected.providerID === "openai" && integrationID === "openai") {
+        const rows = yield* profile.credentials.list(integrationID)
+        if (profile.preferred || ChatGPTProfiles.supported(rows.at(-1)?.value)) {
+          const integration = yield* integrations.get(integrationID)
+          const expired = new Set(integration?.connections.flatMap((item) =>
+            item.type === "credential" && item.status?.status === "needs_auth" ? [item.id] : [],
+          ))
+          const queue = ChatGPTProfiles.queue(rows, profile.preferred, (entry) =>
+            Effect.gen(function* () {
+              if (expired.has(entry.id)) return
+              const value = yield* integrations.connection.resolve({ ...entry, type: "credential", method: "oauth" }).pipe(
+                Effect.catch((error) =>
+                  /expired or was revoked|invalid_grant|Request failed: (400|401)$/.test(error.message)
+                    ? Effect.succeed(undefined)
+                    : Effect.fail(error),
+                ),
+              )
+              if (!ChatGPTProfiles.supported(value)) return
+              if (profile.allows && !(yield* profile.allows(entry.id, value, runtimeInfo))) return
+              return value
+            }),
+          )
+          const credential = yield* queue
+          if (!credential) return yield* new Integration.AuthorizationError({
+            cause: new globalThis.Error("No connected ChatGPT profile can use this model. Check your profiles and retry."),
+          })
+          return { provider, credential, runtimeInfo, queue }
+        }
+      }
+      const connection = yield* integrations.connection.active(integrationID)
+      const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
+      return { provider, credential, runtimeInfo, queue: undefined }
     })
-    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID) {
-      const { provider, credential, runtimeInfo } = yield* prepare(selected, variant)
+    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID, profile?: ChatGPTProfiles.Selection) {
+      const prepared = yield* prepare(selected, variant, profile)
+      const { provider, queue } = prepared
+      const build = Effect.fnUntraced(function* (credential: Credential.Value | undefined): Effect.fn.Return<Resolved, Error> {
+      const runtimeInfo = queue && credential?.type === "oauth" ? ChatGPTProfiles.overlay(prepared.runtimeInfo, credential) : prepared.runtimeInfo
       const model = yield* fromCatalogModel(runtimeInfo, credential, dependencies)
       const runtime =
         provider?.activation === "enabled" &&
@@ -547,20 +583,28 @@ export const layer = Layer.effect(
           : model
       return {
         model: runtime,
+        ...(queue && credential?.type === "oauth" ? {
+          chatgpt: {
+            sharing: credential.methodID === "chatgpt-token-sharing",
+            next: queue.pipe(Effect.flatMap((value) => value ? build(value) : Effect.succeed(undefined))),
+          },
+        } : {}),
         ref: Ref.make({
           id: selected.id,
           providerID: selected.providerID,
           ...(variant === undefined ? {} : { variant }),
         }),
         capabilities: selected.capabilities,
-        cost: selected.cost,
+        cost: queue ? [] : selected.cost,
         limit: selected.limit,
         compaction: runtimeInfo.settings?.compaction,
         cache: runtimeInfo.settings?.cache,
         // The WebSocket transport can't present a client certificate, so `tls` keeps the model on HTTP.
-        transport: Provider.tls(provider?.settings ?? {}) ? "http" : provider?.settings?.transport,
+        transport: queue || Provider.tls(provider?.settings ?? {}) ? "http" : provider?.settings?.transport,
         chunkTimeout: Provider.timeout(provider?.settings?.chunkTimeout),
       }
+      })
+      return yield* build(prepared.credential)
     })
     const loadMedia = Effect.fnUntraced(function* <Runtime>(
       ref: Ref,
@@ -592,10 +636,10 @@ export const layer = Layer.effect(
       return (yield* models.available()).find((model) => hasPackage(model) && Model.supportsText(model))
     })
     return Service.of({
-      resolve: Effect.fn("ModelResolver.resolve")(function* (requested) {
+      resolve: Effect.fn("ModelResolver.resolve")(function* (requested, profile) {
         const selected = requested ? yield* models.get(requested.providerID, requested.id) : yield* fallback()
         if (!selected) return undefined
-        return yield* load(selected, requested?.variant)
+        return yield* load(selected, requested?.variant, profile)
       }),
       fallback,
       resolveModel: load,

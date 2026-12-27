@@ -58,6 +58,8 @@ export const Info = Integration.Info
 export type Info = Integration.Info
 
 export type OAuthAuthorization = {
+  /** Clear the provider's persisted expiry marker only after the replacement was saved. */
+  readonly onRenewed?: Effect.Effect<void>
   readonly url: string
   readonly instructions: string
   readonly expiresAt?: number
@@ -263,6 +265,7 @@ const scrubInterval = Duration.seconds(30)
 
 type AttemptTime = { created: number; expires: number }
 type PendingAttempt = {
+  renewal?: Credential.Info
   status: "pending"
   completing: boolean
   persisting: boolean
@@ -469,11 +472,31 @@ const layer = Layer.effect(
       yield* SynchronizedRef.update(ref, (current) => new Map(current).set(attemptID, terminal))
     })
 
+    const renew = Effect.fnUntraced(function* (attempt: PendingAttempt, previous: Credential.Info, value: Credential.OAuth) {
+      const current = yield* credentials.get(previous.id)
+      const before = previous.value.metadata
+      const after = value.metadata
+      if (
+        !current || current.integrationID !== attempt.integrationID || !Equal.equals(current.value, previous.value) ||
+        value.methodID !== attempt.methodID ||
+        typeof before?.clientID !== "string" || !before.clientID || before.clientID !== after?.clientID ||
+        typeof after.subject !== "string" || !after.subject ||
+        (before.subject ? before.subject !== after.subject : !before.email || before.email !== after.email)
+      ) return yield* new AuthorizationError({ cause: new Error("ChatGPT profile changed or the signed-in account does not match.") })
+
+      yield* credentials.update(previous.id, { value })
+      if (attempt.authorization.onRenewed) yield* attempt.authorization.onRenewed
+      const connection = { type: "credential", id: current.id, label: current.label, method: "oauth" } as const
+      if (statuses.delete(statusKey(attempt.integrationID, connection))) yield* bus.publish(Integration.Event.Updated, {})
+      yield* bus.publish(Credential.Event.Updated, { integrationID: attempt.integrationID, credentialID: previous.id }, { global: true })
+    })
+
     const settle = Effect.fnUntraced(function* (attemptID: AttemptID, exit: Exit.Exit<Credential.OAuth, unknown>) {
       const attempt = yield* claim(attempts, attemptID, exit)
       if (!attempt || Exit.isFailure(exit)) return
       yield* Effect.gen(function* () {
         const persistence = yield* Effect.suspend(() => {
+          if (attempt.renewal) return renew(attempt, attempt.renewal, exit.value)
           const implementation = state
             .get()
             .integrations.get(attempt.integrationID)
@@ -482,8 +505,8 @@ const layer = Layer.effect(
             integrationID: attempt.integrationID,
             label: attempt.label ?? implementation?.label?.(exit.value),
             value: exit.value,
-          })
-        }).pipe(Effect.asVoid, Effect.exit)
+          }).pipe(Effect.asVoid)
+        }).pipe(Effect.exit)
         // Persisting attempts cannot be cancelled, expired, or claimed again.
         yield* record(attempts, attemptID, attempt, persistence)
         yield* persistence
@@ -588,6 +611,13 @@ const layer = Layer.effect(
       const answer = input.answer ?? {}
       const invalid = answerError(method.method.form, answer)
       if (invalid) return yield* new AuthorizationError({ cause: new Error(invalid) })
+      const target = input.integrationID === "openai" && input.methodID === "chatgpt-token-sharing"
+        ? answer.credentialID
+        : undefined
+      const renewal = typeof target === "string" ? (yield* credentials.list(input.integrationID)).find((item) => item.id === target) : undefined
+      if (target !== undefined && (
+        renewal?.integrationID !== input.integrationID || renewal.value.type !== "oauth" || renewal.value.methodID !== input.methodID
+      )) return yield* new AuthorizationError({ cause: new Error("ChatGPT profile no longer available.") })
       const attemptScope = yield* Scope.fork(scope)
       const authorization = yield* authorize(method.authorize(answer)).pipe(
         Scope.provide(attemptScope),
@@ -602,6 +632,7 @@ const layer = Layer.effect(
           completing: authorization.mode === "auto",
           persisting: false,
           authorization,
+          renewal,
           integrationID: input.integrationID,
           methodID: input.methodID,
           label: input.label,
@@ -828,7 +859,7 @@ const layer = Layer.effect(
               : attempt.authorization.callback(input.code as string)
           const exit = yield* authorize(callback).pipe(Effect.exit)
           yield* settle(input.attemptID, exit)
-          if (Exit.isFailure(exit)) return yield* exit
+          if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause)
         }),
         cancel: Effect.fn("Integration.oauth.cancel")((input) =>
           cancel(

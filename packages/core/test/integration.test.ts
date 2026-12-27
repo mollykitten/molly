@@ -313,6 +313,58 @@ describe("Integration", () => {
     }),
   )
 
+  it.effect("renews only the selected ChatGPT identity without changing labels or active account", () =>
+    Effect.gen(function* () {
+      const integrations = yield* Integration.Service
+      const credentials = yield* Credential.Service
+      const integrationID = Integration.ID.make("openai")
+      const methodID = Integration.MethodID.make("chatgpt-token-sharing")
+      const value = (subject: string, access: string) =>
+        Credential.OAuth.make({
+          type: "oauth",
+          methodID,
+          access,
+          refresh: "fixture",
+          expires: 0,
+          metadata: { clientID: "issued", subject, email: "work@example.com" },
+        })
+      const identity = { current: "wrong" }
+      yield* integrations.transform((editor) =>
+        editor.method.update({
+          integrationID,
+          method: { id: methodID, type: "oauth", label: "ChatGPT" },
+          authorize: () =>
+            Effect.succeed({
+              mode: "auto" as const,
+              url: "https://example.com",
+              instructions: "",
+              callback: Effect.succeed(value(identity.current, "new")),
+            }),
+        }),
+      )
+      const work = yield* credentials.create({ integrationID, label: "Work", value: value("work", "old") })
+      const connection = { type: "credential", method: "oauth", id: work.id, label: work.label } as const
+      const status = { status: "needs_auth", message: "Renew" } as const
+      yield* integrations.connection.status({ integrationID, connection, status })
+      const personal = yield* credentials.create({ integrationID, value: Credential.Key.make({ type: "key", key: "fixture" }) })
+      const renew = Effect.fn(function* () {
+        const { attemptID } = yield* integrations.oauth.connect({ integrationID, methodID, answer: { credentialID: work.id } })
+        return yield* eventually(integrations.oauth.status({ integrationID, attemptID }), (s) => s.status !== "pending")
+      })
+      expect((yield* renew()).status).toBe("failed")
+      expect((yield* credentials.get(work.id))?.value).toEqual(value("work", "old"))
+      expect((yield* integrations.get(integrationID))?.connections.find((item) => item.type === "credential" && item.id === work.id)?.status).toEqual(status)
+      identity.current = "work"
+      expect((yield* renew()).status).toBe("complete")
+      expect(yield* credentials.list(integrationID)).toHaveLength(2)
+      expect(yield* credentials.get(work.id)).toMatchObject({ label: "Work", value: value("work", "new") })
+      expect(yield* integrations.connection.active(integrationID)).toMatchObject({ id: personal.id })
+      expect((yield* integrations.get(integrationID))?.connections).toContainEqual(connection)
+      expect(yield* integrations.oauth.connect({ integrationID, methodID, answer: { credentialID: personal.id } }).pipe(Effect.flip))
+        .toBeInstanceOf(Integration.AuthorizationError)
+    }),
+  )
+
   it.effect("revokes an OAuth credential before removing it, even when revocation fails", () =>
     Effect.gen(function* () {
       const integrations = yield* Integration.Service

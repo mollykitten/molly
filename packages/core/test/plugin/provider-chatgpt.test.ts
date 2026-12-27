@@ -27,6 +27,7 @@ import { Provider } from "@opencode/core/provider"
 import { SessionRunnerRetry } from "@opencode/core/session/runner/retry"
 import { toSessionError } from "@opencode/core/session/to-session-error"
 import { testEffect } from "../lib/effect"
+import { eventually } from "../lib/eventually"
 import { PluginTestLayer } from "./fixture"
 
 const it = testEffect(PluginTestLayer)
@@ -73,12 +74,13 @@ function required<T>(value: T | undefined): T {
   return value
 }
 
-const authorize = Effect.fn(function* () {
+const authorize = Effect.fn(function* (credentialID?: string) {
   const integrations = yield* Integration.Service
   const integrationID = Integration.ID.make("openai")
   const attempt = yield* integrations.oauth.connect({
     integrationID,
     methodID: Integration.MethodID.make("chatgpt-token-sharing"),
+    answer: credentialID ? { credentialID } : {},
   })
   yield* integrations.oauth.cancel({ integrationID, attemptID: attempt.attemptID })
   return new URL(attempt.url)
@@ -210,7 +212,7 @@ describe("ChatGPTPlugin", () => {
           .sign(key)
       const expires = Math.floor(Date.now() / 1000) + 60
       const valid = yield* Effect.promise(() => sign("expected", "oaiapp_issued", expires))
-      yield* verifyIDToken(valid, "oaiapp_issued", "expected", jwksURL)
+      expect(yield* verifyIDToken(valid, "oaiapp_issued", "expected", jwksURL)).toMatchObject({ subject: "user_123" })
       const missingSubject = yield* Effect.promise(() =>
         new SignJWT({ nonce: "expected" })
           .setProtectedHeader({ alg: "RS256", kid: "sign-in" })
@@ -479,7 +481,8 @@ describe("ChatGPTPlugin", () => {
       const storage = PluginHost.storage(kv, ChatGPTPlugin.id)
       const hostID = "urn:uuid:00000000-0000-4000-8000-000000000000"
       yield* storage.set("chatgpt-agent-host-id", hostID)
-      yield* credentials.create({
+      yield* storage.set("chatgpt-expired-clients", ["oaiapp_issued"])
+      const expired = yield* credentials.create({
         integrationID: Integration.ID.make("openai"),
         value: Credential.OAuth.make({
           type: "oauth",
@@ -490,15 +493,23 @@ describe("ChatGPTPlugin", () => {
           metadata: { clientID: "oaiapp_issued", email: "a@example.com" },
         }),
       })
+      const active = yield* credentials.create({
+        integrationID: expired.integrationID,
+        value: Credential.Key.make({ type: "key", key: "fixture" }),
+      })
       yield* addPlugin()
+      const integrations = yield* Integration.Service
+      expect((yield* integrations.get(expired.integrationID))?.connections).toMatchObject([
+        { id: active.id },
+        { id: expired.id, status: { status: "needs_auth" } },
+      ])
       const adding = yield* authorize()
       expect(adding.searchParams.get("client_id")).toBe("dynamic_agent_client")
       expect(adding.searchParams.get("agent_name_hint")).toBe("OpenCode")
       expect(adding.searchParams.get("ext_agent_host_id")).toBe(hostID)
       expect(adding.searchParams.has("login_hint")).toBe(false)
 
-      yield* storage.set("chatgpt-expired-clients", ["oaiapp_issued"])
-      const url = yield* authorize()
+      const url = yield* authorize(expired.id)
       expect(url.searchParams.get("client_id")).toBe("oaiapp_issued")
       expect(url.searchParams.has("agent_name_hint")).toBe(false)
       expect(url.searchParams.has("id_token_hint")).toBe(false)
@@ -508,12 +519,81 @@ describe("ChatGPTPlugin", () => {
     }),
   )
 
+  it.live("reports a rejected refresh and renews the same inactive profile through a verified OAuth callback", () =>
+    Effect.gen(function* () {
+      const credentials = yield* Credential.Service
+      const integrations = yield* Integration.Service
+      const kv = yield* KV.Service
+      const storage = PluginHost.storage(kv, ChatGPTPlugin.id)
+      const integrationID = Integration.ID.make("openai")
+      const methodID = Integration.MethodID.make("chatgpt-token-sharing")
+      const value = Credential.OAuth.make({
+        type: "oauth",
+        methodID,
+        access: "old",
+        refresh: "rejected",
+        expires: 1,
+        metadata: { clientID: "issued", email: "work@example.com" },
+      })
+      const work = yield* credentials.create({ integrationID, label: "Work", value })
+      const active = yield* credentials.create({ integrationID, value: Credential.Key.make({ type: "key", key: "key" }) })
+      const keys = yield* Effect.promise(() => generateKeyPair("RS256"))
+      const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
+      const token = { nonce: "" }
+      // The issuer endpoints are fixed. Intercept only this test's exchange and JWKS, and never send a real request.
+      const original = globalThis.fetch
+      yield* Effect.addFinalizer(() => Effect.sync(() => { globalThis.fetch = original }))
+      globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url === "https://auth.openai.com/.well-known/jwks.json")
+          return Response.json({ keys: [{ ...jwk, kid: "local", alg: "RS256", use: "sig" }] })
+        if (url !== "https://auth.openai.com/api/accounts/oauth/token") throw new Error("Unexpected request")
+        if (new URLSearchParams(String(init?.body)).get("grant_type") === "refresh_token")
+          return Response.json({ error: "invalid_grant" }, { status: 400 })
+        const id_token = await new SignJWT({ nonce: token.nonce, email: "work@example.com" })
+          .setProtectedHeader({ alg: "RS256", kid: "local" })
+          .setIssuer("https://auth.openai.com")
+          .setAudience("issued")
+          .setSubject("user_123")
+          .setExpirationTime("1m")
+          .sign(keys.privateKey)
+        return Response.json({ id_token, access_token: "new", refresh_token: "new-refresh", scope: "chatgpt.tokens.use.direct" })
+      }, { preconnect: original.preconnect })
+      yield* addPlugin()
+      const connection = { type: "credential", method: "oauth", id: work.id, label: work.label } as const
+      yield* integrations.connection.resolve(connection).pipe(Effect.flip)
+      expect((yield* integrations.get(integrationID))?.connections[1]?.status?.status).toBe("needs_auth")
+      const start = () => integrations.oauth.connect({ integrationID, methodID, answer: { credentialID: work.id } })
+      const finish = Effect.fn(function* (attempt: Integration.Attempt) {
+        const auth = new URL(attempt.url)
+        token.nonce = auth.searchParams.get("nonce") ?? ""
+        const redirect = new URL(auth.searchParams.get("redirect_uri") ?? "")
+        redirect.searchParams.set("state", auth.searchParams.get("state") ?? "")
+        redirect.searchParams.set("code", "fixture")
+        const ref = { integrationID, attemptID: attempt.attemptID }
+        yield* integrations.oauth.complete({ ...ref, code: redirect.href })
+        return yield* eventually(integrations.oauth.status(ref), (status) => status.status !== "pending")
+      })
+      const stale = yield* start()
+      const current = Credential.OAuth.make({ ...value, refresh: "rotated" })
+      yield* credentials.update(work.id, { value: current })
+      expect((yield* finish(stale)).status).toBe("failed")
+      expect((yield* credentials.get(work.id))?.value).toEqual(current)
+      expect(yield* storage.get("chatgpt-expired-clients")).toEqual(["issued"])
+      expect((yield* finish(yield* start())).status).toBe("complete")
+      expect(yield* storage.get("chatgpt-expired-clients")).toEqual([])
+      expect((yield* integrations.get(integrationID))?.connections).toMatchObject([{ id: active.id }, connection])
+      expect((yield* integrations.get(integrationID))?.connections[1]?.status).toBeUndefined()
+      expect((yield* credentials.get(work.id))?.value).toMatchObject({ access: "new", metadata: { subject: "user_123" } })
+    }),
+  )
+
   it.live("rejects a reauthorization callback that returns a different client ID", () =>
     Effect.gen(function* () {
       const credentials = yield* Credential.Service
       const kv = yield* KV.Service
       yield* PluginHost.storage(kv, ChatGPTPlugin.id).set("chatgpt-expired-clients", ["oaiapp_issued"])
-      yield* credentials.create({
+      const expired = yield* credentials.create({
         integrationID: Integration.ID.make("openai"),
         value: Credential.OAuth.make({
           type: "oauth",
@@ -526,9 +606,11 @@ describe("ChatGPTPlugin", () => {
       })
       yield* addPlugin()
       const integrations = yield* Integration.Service
+      expect((yield* authorize()).searchParams.get("client_id")).toBe("dynamic_agent_client")
       const attempt = yield* integrations.oauth.connect({
         integrationID: Integration.ID.make("openai"),
         methodID: Integration.MethodID.make("chatgpt-token-sharing"),
+        answer: { credentialID: expired.id },
       })
       const authorization = new URL(attempt.url)
       expect(authorization.searchParams.get("client_id")).toBe("oaiapp_issued")

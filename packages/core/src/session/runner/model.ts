@@ -7,6 +7,13 @@ import { Provider } from "@opencode/schema/provider"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { Agent } from "../../agent.js"
+import { Credential } from "../../credential.js"
+import { App } from "../../app.js"
+import { SharedCache } from "../../shared-cache.js"
+import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { OpenAISubscriptionModels } from "../../plugin/provider/openai-subscription-models.js"
+import { ChatGPTProfiles } from "../../plugin/provider/chatgpt-profiles.js"
 import { ModelGate } from "../../model-gate.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
@@ -83,6 +90,15 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const resolver = yield* ModelResolver.Service
+    const credentials = yield* Credential.Service
+    const list = OpenAISubscriptionModels.listing(yield* SharedCache.Service, yield* HttpClient.HttpClient, yield* App.Service)
+    const allows: NonNullable<ChatGPTProfiles.Selection["allows"]> = (id, value, model) => {
+      if (value.methodID !== "chatgpt-token-sharing") return Effect.succeed(true)
+      const request = HttpClientRequest.get("https://api.openai.com/v1/models").pipe(HttpClientRequest.bearerToken(value.access))
+      return list({ type: "credential", id }, value, request).pipe(
+        Effect.map((models) => !models || OpenAISubscriptionModels.allowed(models, model)),
+      )
+    }
     const agents = yield* Agent.Service
     const hooks = yield* PluginHooks.Service
     const gate = yield* ModelGate.optional
@@ -124,10 +140,12 @@ const layer = Layer.effect(
         })).model
         // molly: spend caps and other guards may refuse the call here, after the hooks chose its final model.
         yield* gate.check({ sessionID: session.id, kind: request.kind, model })
+        const preferred = model.providerID === "openai" ? ChatGPTProfiles.preferred(request.agent) : undefined
+        const profile = preferred === undefined ? undefined : { preferred, credentials, allows }
         if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* resolver.resolveModel(selected.info, selected.variant)
+          return yield* resolver.resolveModel(selected.info, selected.variant, profile)
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
-        const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model) : undefined
+        const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model, profile) : undefined
         if (resolved) return resolved
         return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
       }),
@@ -138,5 +156,5 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Agent.node, PluginHooks.node, ModelGate.node],
+  deps: [ModelResolver.node, Credential.node, Agent.node, PluginHooks.node, ModelGate.node, SharedCache.node, App.node, httpClient],
 })

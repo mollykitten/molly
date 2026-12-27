@@ -1,6 +1,10 @@
 import { createSignal, For, Show } from "solid-js"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { createServerUsage } from "../usage/data"
+import { UsageLine } from "../usage/line"
 import { providerNoteKey } from "@/providers/catalog/order"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { Button, Card, Confirm, EmptyState, Footnote, Inline, LinkButton, Mono, Notice, SecretField, Section, SettingsPage, Stack, Table, Td, Text, TextField, Th, VisuallyHidden } from "@molly/quiet-kit"
 import { keyAnswer, keyReady, type AccountLine, type AvailableLine, type ConnectedLine, type ProvidersView } from "./providers-view"
 import "./providers.css"
@@ -28,11 +32,50 @@ export type ProvidersProps = {
   embedded?: boolean
 }
 
-/**
- * Settings, Providers: which services the models run on. The connected ones with a way to disconnect, then the ones that
- * can be connected here with an API key (Claude Agent with one press). Providers that sign in through a browser are not
- * on this page yet; the page says how many there are.
- */
+function useChatGPTDialog() {
+  const dialog = useDialog()
+
+  return async (accounts = false) => {
+    const { DialogConnectProvider, useProviderConnectController } = await import("@/providers/connect/dialog")
+    const controller = useProviderConnectController()
+    controller.select("openai")
+    void dialog.show(() => <DialogConnectProvider controller={controller} standalone defaultLocation accounts={accounts} />)
+  }
+}
+
+function ChatGPTAccounts(props: { busy: boolean; line: ConnectedLine }) {
+  const t = useLanguage().t
+  const platform = usePlatform()
+  const open = useChatGPTDialog()
+  const usage = createServerUsage()
+
+  return (
+    <tr data-quiet="chatgptInfo">
+      <Td colspan={4}>
+        <Stack>
+          <UsageLine row={usage.row("openai")} now={usage.now()} />
+          <Text size="small" tone="warn">{t("quiet.providers.chatgpt.fallback")}</Text>
+          <Inline gap={2} wrap>
+            <Button size="sm" disabled={props.busy} onClick={() => void open()}>
+              {t("settings.providers.account.add")}
+            </Button>
+            <Show when={props.line.accounts.length > 0}>
+              <Button size="sm" disabled={props.busy} onClick={() => void open(true)}>
+                {t("dialog.model.account.manage")}
+              </Button>
+            </Show>
+            <Show when={props.line.accounts.some((account) => account.method === "oauth")}>
+              <LinkButton onClick={() => void platform.openExternal("https://chatgpt.com/settings/usage")}>
+                {t("provider.connect.chatgptWelcome.usage")}
+              </LinkButton>
+            </Show>
+          </Inline>
+        </Stack>
+      </Td>
+    </tr>
+  )
+}
+
 export function QuietProviders(props: ProvidersProps) {
   const t = useLanguage().t
   const [opened, setOpened] = createSignal<string | undefined>(props.connect)
@@ -80,7 +123,16 @@ export function QuietProviders(props: ProvidersProps) {
               </tr>
             </thead>
             <tbody>
-              <For each={props.view.connected}>{(line) => <ConnectedRows line={line} {...props} />}</For>
+              <For each={props.view.connected}>
+                {(line) => (
+                  <>
+                    <ConnectedRows line={line} {...props} />
+                    <Show when={line.chatgpt}>
+                      <ChatGPTAccounts busy={!!props.busy} line={line} />
+                    </Show>
+                  </>
+                )}
+              </For>
             </tbody>
           </Table>
         </Show>
@@ -280,6 +332,7 @@ function AvailableRow(props: {
   const t = useLanguage().t
   const working = () => props.busy === props.line.id
   const connect = () => props.line.connect
+  const openChatGPT = useChatGPTDialog()
 
   const keyFields = () => {
     const how = connect()
@@ -292,6 +345,8 @@ function AvailableRow(props: {
 
     if (how.type === "key") return props.onOpen()
 
+    if (how.type === "chatgpt") return openChatGPT()
+
     await props.actions.connectExternal(props.line.id, how.methodID)
   }
 
@@ -301,6 +356,13 @@ function AvailableRow(props: {
         <Td tone="strong">
           <Stack>
             <span>{props.line.name}</span>
+            <Show when={props.line.connect.type === "chatgpt" && props.line.connect}>
+              {(method) => (
+                <Text size="caption" tone="muted">
+                  {t(method().key ? "quiet.providers.chatgpt.orKey" : "quiet.providers.chatgpt.login")}
+                </Text>
+              )}
+            </Show>
             <Show when={connect().type === "external"}>
               <Text size="caption" tone="muted">
                 {t("quiet.providers.claude.hint")}
@@ -328,6 +390,13 @@ function AvailableRow(props: {
           </Show>
         </Td>
       </tr>
+      <Show when={connect().type === "chatgpt"}>
+        <tr data-quiet="chatgptInfo">
+          <Td colspan={2}>
+            <Text size="small" tone="warn">{t("quiet.providers.chatgpt.fallback")}</Text>
+          </Td>
+        </tr>
+      </Show>
       <Show when={props.error && !props.open}>
         <tr data-quiet="rowError">
           <Td colspan={2}>

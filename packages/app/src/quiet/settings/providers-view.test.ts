@@ -20,6 +20,33 @@ type KeyMethod = Extract<IntegrationInfo["methods"][number], { type: "key" }>
 type FormField = NonNullable<KeyMethod["form"]>[number]
 
 describe("providersView", () => {
+  const methods = [{ type: "key" }, { id: "chatgpt-browser", type: "oauth", label: "ChatGPT" }]
+
+  test("offers ChatGPT browser login alongside an API key and without a key method", () => {
+    const view = providersView({ integrations: [integration({ id: "openai", methods })], models })
+    expect(view.available[0]?.connect).toEqual({ type: "chatgpt", key: true })
+    expect(connectKind(integration({ id: "openai", methods: methods.slice(1) }))).toEqual({ type: "chatgpt", key: false })
+  })
+
+  test("keeps ChatGPT login available and isolates each profile's authorization status", () => {
+    const personal = { type: "credential", id: "crd_a", label: "Personal", method: "oauth" }
+    const work = { ...personal, id: "crd_b", label: "Work", status: { status: "needs_auth", message: "Sign in again" } }
+
+    const row = (connections: readonly unknown[]) =>
+      providersView({ integrations: [integration({ id: "openai", methods, connections })], models }).connected[0]
+
+    expect(row([personal])?.chatgpt).toBe(true)
+    expect(row([{ type: "env", name: "OPENAI_API_KEY" }])?.chatgpt).toBe(true)
+    expect(row([personal, work])).toMatchObject({
+      chatgpt: true,
+      problem: undefined,
+      accounts: [
+        { id: "crd_a", label: "Personal", problem: undefined },
+        { id: "crd_b", label: "Work", problem: "Sign in again" },
+      ],
+    })
+  })
+
   test("never lists OpenCode's own service, its plan or the console", () => {
     const view = providersView({
       integrations: ["opencode", "opencode-go", "console-acme", "openai"].map((id) => integration({ id })),
@@ -144,7 +171,7 @@ describe("providersView", () => {
   })
 
   test("warns, by name, about the Anthropic settings the shell sets for Claude Agent", () => {
-    const row = (metadata: Record<string, unknown>) =>
+    const row = (metadata: IntegrationInfo["metadata"]) =>
       providersView({
         integrations: [
           integration({

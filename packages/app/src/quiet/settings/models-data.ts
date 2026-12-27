@@ -98,6 +98,7 @@ export function createModelsData() {
   const canOpen = () => !!platform.openPath && ctx()?.isLocal === true
 
   const actions: ModelsActions = {
+    setChatGPT: (role, id) => void write((client) => client.setChatGPT({ role, id }, location())),
     setRole: (layer, role, model) => void write((client) => client.setRole({ layer, role, model }, location())),
     setSlot: (slot, model) => void write((client) => client.setSlot({ slot, model }, location())),
     setRouting: (patch) => void write((client) => client.setRouting({ patch }, location())),

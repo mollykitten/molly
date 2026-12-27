@@ -122,6 +122,7 @@ export type ProviderDialogEvent =
     }
   | { readonly type: "accounts.synced"; readonly accounts: ProviderAccounts }
   | { readonly type: "account.add" }
+  | { readonly type: "account.renew"; readonly accountID: string }
   | { readonly type: "account.rename.started"; readonly accountID: string }
   | { readonly type: "account.rename.closed" }
   | { readonly type: "account.remove.prompted"; readonly accountID: string }
@@ -314,7 +315,7 @@ export function providerBackTarget(state: ProviderDialogState): ProviderBackTarg
   if (
     step.returnTo === "accounts" &&
     state.accounts.count > 0 &&
-    (view.methods.length === 1 || step.connect.status === "choosing")
+    (view.methods.length === 1 || step.connect.status === "choosing" || ("answer" in step.connect && !!step.connect.answer?.credentialID))
   )
     return "accounts"
 
@@ -602,7 +603,7 @@ function account(
     }
   }
 
-  if (event.type !== "account.add") return unchanged(state)
+  if (event.type !== "account.add" && event.type !== "account.renew") return unchanged(state)
 
   // Like the TUI: a lone method starts directly, several show the method list. Claude Agent shows its setup first.
   if (state.provider === CLAUDE_AGENT_INTEGRATION)
@@ -616,6 +617,18 @@ function account(
   if (methods.length === 0) return unchanged(state)
 
   const next: ProviderDialogStep = { kind: "connect", returnTo: "accounts", connect: step.connect }
+
+  if (event.type === "account.renew") {
+    const index = methods.findIndex((method) => method.type === "oauth" && method.id === "chatgpt-token-sharing")
+
+    if (state.provider !== "openai" || index < 0) return unchanged(state)
+
+    return connectTransition(
+      { ...state, step: next },
+      next,
+      transitionProviderConnect(step.connect, { type: "method.selected", index, credentialID: event.accountID }),
+    )
+  }
 
   if (methods.length > 1) return unchanged({ ...state, step: next })
 

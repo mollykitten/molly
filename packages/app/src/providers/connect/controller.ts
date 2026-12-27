@@ -678,6 +678,9 @@ export function createProviderDialogController(options: {
     chooseAccount: (account: ProviderAccount) => {
       if (account.status?.url) return void platform.openExternal(account.status.url)
 
+      if (account.status && provider() === "openai" && account.method === "oauth")
+        return dispatch({ type: "account.renew", accountID: account.id })
+
       if (account.status) return dispatch({ type: "account.add" })
       dispatch({ type: "account.activate.requested", accountID: account.id })
     },

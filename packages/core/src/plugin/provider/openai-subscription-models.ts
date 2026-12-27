@@ -78,6 +78,28 @@ const Listed = Schema.Struct({
   ),
 })
 
+export function listing(cache: SharedCache.Interface, http: HttpClient.HttpClient, app: App.Info) {
+  return (connection: Parameters<typeof IntegrationConnection.key>[0], credential: Credential.OAuth,
+    request: HttpClientRequest.HttpClientRequest, options: ProviderRefresh.Options = {}) =>
+    cache.get({
+      key: `openai-subscription-models:${credential.methodID}:${IntegrationConnection.key(connection)}`,
+      ...options,
+      load: HttpClient.filterStatusOk(http)
+        .execute(request.pipe(HttpClientRequest.setHeader("User-Agent", App.useragent(app))))
+        .pipe(
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Listed)),
+          Effect.flatMap((body) => {
+            const models = body.models.filter((model) => model.visibility === "list" && model.supported_in_api)
+            if (models.length === 0) return Effect.fail(new Error("The account lists no models"))
+            return Effect.succeed(Object.fromEntries(
+              models.map((model) => [model.slug, (model.service_tiers ?? []).map((tier) => tier.id).toSorted()]),
+            ))
+          }),
+          Effect.timeout("15 seconds"),
+        ),
+    }).pipe(Effect.orElseSucceed(() => undefined))
+}
+
 /**
  * The models the signed-in account itself can use, with the service tiers each one offers there, refreshed like GitHub
  * Copilot's list and shared across Locations. `current` maps each model ID to its tiers ("priority", "ultrafast", ...),
@@ -93,7 +115,7 @@ export const live = Effect.fnUntraced(function* (
 ) {
   const cache = yield* SharedCache.Service
   const credentials = yield* Credential.Service
-  const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+  const list = listing(cache, yield* HttpClient.HttpClient, ctx.app)
   return yield* ProviderRefresh.start({
     integrationID: "openai",
     initial: undefined as Readonly<Record<string, readonly string[]>> | undefined,
@@ -106,27 +128,7 @@ export const live = Effect.fnUntraced(function* (
         return { connection: stored.connection, value: undefined, poll: false }
       const { connection, credential } = yield* activeCredential(ctx, "openai")
       if (!connection || credential?.type !== "oauth") return { connection, value: undefined }
-      const value = yield* cache
-        .get({
-          key: `openai-subscription-models:${credential.methodID}:${IntegrationConnection.key(connection)}`,
-          ...options,
-          load: http
-            .execute(input.request(credential).pipe(HttpClientRequest.setHeader("User-Agent", App.useragent(ctx.app))))
-            .pipe(
-              Effect.flatMap(HttpClientResponse.schemaBodyJson(Listed)),
-              Effect.flatMap((body) => {
-                const models = body.models.filter((model) => model.visibility === "list" && model.supported_in_api)
-                if (models.length === 0) return Effect.fail(new Error("The account lists no models"))
-                return Effect.succeed(
-                  Object.fromEntries(
-                    models.map((model) => [model.slug, (model.service_tiers ?? []).map((tier) => tier.id).toSorted()]),
-                  ),
-                )
-              }),
-              Effect.timeout("15 seconds"),
-            ),
-        })
-        .pipe(Effect.orElseSucceed(() => undefined))
+      const value = yield* list(connection, credential, input.request(credential), options)
       return { connection, value }
     }),
   })

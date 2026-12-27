@@ -109,6 +109,11 @@ export const ModelsInteractive = {
     const actions: ModelsActions = {
       // The Providers page is not in this story: connecting OpenRouter is taken as done, and the hint goes.
       connectOpenRouter: () => patch((current) => ({ ...current, setup: { provider: "openrouter", hint: null } })),
+      setChatGPT: (role, id) =>
+        patch((current) => ({
+          ...current,
+          roles: current.roles.map((item) => item.id === role ? { ...item, chatgpt: id } : item),
+        })),
       setRole: (layer, role, model) =>
         patch((current) => ({
           ...current,

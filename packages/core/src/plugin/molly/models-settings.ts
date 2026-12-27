@@ -13,6 +13,9 @@ import { Global } from "@opencode/util/global"
 import { Effect } from "effect"
 import { MollyHome } from "./home.js"
 import { ModelsConfig } from "./models-config.js"
+import { Credential } from "../../credential.js"
+import { Integration } from "@opencode/schema/integration"
+import { ChatGPTProfiles } from "../provider/chatgpt-profiles.js"
 
 export const PLUGIN_ID = "molly.models"
 
@@ -47,6 +50,8 @@ export const Plugin = define({
     const directory: string = ctx.location.directory
     // The directory the config service writes `Config.update` to, so a role set here is the file it would read.
     const globalService = yield* Global.Service
+    const credentials = yield* Credential.Service
+    const accounts = credentials.list(Integration.ID.make("openai")).pipe(Effect.map(ChatGPTProfiles.profiles))
     // Two quick clicks, or two projects' windows, must not read the same file and each write over the other: the lock
     // is one per real file for the whole process (`ModelsConfig.withLocks`), not one per plugin instance.
     const ledger = new Ledger(path.join(MollyHome.routing(), "ledger.jsonl"))
@@ -99,6 +104,12 @@ export const Plugin = define({
       if (slotFile.warning) warnings.push(slotFile.warning)
       const globalText = peek(globalConfig())
       const projectText = peek(projectConfig())
+      const preferences = yield* Effect.try(() => ChatGPTProfiles.read(ModelsConfig.readText(ChatGPTProfiles.file()))).pipe(
+        Effect.orElseSucceed(() => {
+          warnings.push(`Cannot read ${ChatGPTProfiles.file()}`)
+          return {} as Record<string, string>
+        }),
+      )
 
       const roles = TeamRoles.all.map((role): MollyModels.Role => {
         const isBrain = role.mode === "primary"
@@ -115,6 +126,7 @@ export const Plugin = define({
                 : "inherited"
         return {
           id: role.id,
+          chatgpt: preferences[role.id] ?? null,
           kind: isBrain ? "brain" : role.id === "advisor" ? "advisor" : "role",
           slot: role.slot ?? null,
           model: configured ? TeamModels.ref(configured) : (fallback ?? null),
@@ -151,6 +163,7 @@ export const Plugin = define({
       return {
         directory,
         roles,
+        chatgpt: yield* accounts,
         slots,
         routing: {
           cheap: refText(routing.global.cheap),
@@ -247,6 +260,15 @@ export const Plugin = define({
     yield* ctx.rpc
       .register(MollyModels.Definition, {
         read: () => view(),
+
+        setChatGPT: ({ role, id }, call) =>
+          accounts.pipe(
+            Effect.flatMap((profiles) =>
+              attempt(call, () => edit(ChatGPTProfiles.file(), (text) => ChatGPTProfiles.edit(text, role, id, profiles))),
+            ),
+            ModelsConfig.withLocks([ChatGPTProfiles.file()]),
+            Effect.andThen(view),
+          ),
 
         setRole: ({ layer, role, model }, call) =>
           Effect.gen(function* () {

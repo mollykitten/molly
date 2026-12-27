@@ -110,7 +110,7 @@ export type ProviderConnectEvent =
       readonly catalog: ProviderCatalog
       readonly manual: boolean
     }
-  | { readonly type: "method.selected"; readonly index: number }
+  | { readonly type: "method.selected"; readonly index: number; readonly credentialID?: string }
   | { readonly type: "form"; readonly event: ProviderFormInput }
   /** `browser` is the form's attempt for this open; `opened` is false when it failed or did not answer in time. */
   | {
@@ -226,7 +226,7 @@ export function transitionProviderConnect(
 
   if (event.type === "method.selected") {
     if (!state.catalog.methods[event.index]) return unchanged(state)
-    const next = select(state.catalog, event.index, state.attempt + 1)
+    const next = select(state.catalog, event.index, state.attempt + 1, event.credentialID ? { credentialID: event.credentialID } : undefined)
 
     return { state: next.state, effects: [...cleanup(state), ...next.effects] }
   }

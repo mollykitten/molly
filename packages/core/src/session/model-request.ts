@@ -362,6 +362,20 @@ export const layer = Layer.effect(
         baseURL,
         headers: { ...base.http?.headers },
       })
+      // Active-account hooks may target a different OpenAI backend. Keep the resolved profile's endpoint and headers together.
+      if (model.chatgpt) {
+        modelHook.baseURL = baseURL
+        modelHook.headers["session-id"] = affinity
+        if (model.chatgpt.sharing) {
+          delete modelHook.headers.originator
+          modelHook.headers["thread-id"] = session.id
+          modelHook.headers["x-client-request-id"] = session.id
+        } else {
+          modelHook.headers.originator = "opencode"
+          delete modelHook.headers["thread-id"]
+          delete modelHook.headers["x-client-request-id"]
+        }
+      }
       const route =
         modelHook.baseURL !== undefined && modelHook.baseURL !== baseURL
           ? base.model.route.with({ endpoint: { baseURL: modelHook.baseURL } })

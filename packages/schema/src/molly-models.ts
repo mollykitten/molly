@@ -29,6 +29,7 @@ export type Source = typeof Source.Type
 export const Role = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["brain", "role", "advisor"]),
+  chatgpt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The slot the role asks for, null for the brain (it runs on the model of its session). */
   slot: Schema.NullOr(Slot),
   /** The model a spawn of the role gets now, `providerID/modelID`; null while it inherits the session's. */
@@ -144,6 +145,7 @@ export const View = Schema.Struct({
   /** The project of the call, null when there is none. */
   directory: Schema.NullOr(Schema.String),
   roles: Schema.Array(Role),
+  chatgpt: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String }))),
   slots: Schema.Array(SlotRow),
   routing: Routing,
   caps: Schema.Array(Cap),
@@ -183,6 +185,11 @@ export const Definition = Rpc.define({
     read: {
       input: Schema.toStandardSchemaV1(Empty),
       output: Schema.toStandardSchemaV1(View),
+    },
+    setChatGPT: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({ role: Schema.String, id: Schema.NullOr(Schema.String) })),
+      output: Schema.toStandardSchemaV1(View),
+      errors: { invalid: Invalid },
     },
     /** `agents.<role>.model` in the user's config (`global`) or the project's. `null` removes the key. */
     setRole: {

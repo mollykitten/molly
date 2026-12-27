@@ -30,6 +30,12 @@ describe("roleLines", () => {
   const lines = roleLines(modelsView.roles)
   const line = (id: string) => lines.find((item) => item.id === id)!
 
+  test("all seven roles keep their ChatGPT preference across model layers", () => {
+    const roles = modelsView.roles.map((item) => ({ ...item, chatgpt: `cred_${item.id}` }))
+    expect(roleLines(roles).map((item) => item.chatgpt)).toEqual(lines.map((item) => `cred_${item.id}`))
+    expect(lines.every((item) => item.chatgpt === null)).toBe(true)
+  })
+
   test("lists the brain first, then the roles, the advisor last", () => {
     expect(lines.map((item) => item.name)).toEqual([
       "brain",

@@ -352,6 +352,23 @@ test("a Claude Agent check that outlives its timeout still finishes", () => {
   expect(types(done.effects)).toEqual(["models.reveal", "toast.connected"])
 })
 
+test("renewing an inactive ChatGPT account targets only that credential, including on retry", () => {
+  const sharing: ProviderConnectMethod = { id: "chatgpt-token-sharing", type: "oauth", label: "ChatGPT" }
+  const picked = replay([selected("openai", true, accounts(2))])
+  const listed = replay([loaded(picked.state, [oauth, sharing, key])], picked.state)
+  const renewal = replay([{ type: "account.renew", accountID: "cred_2" }], listed.state)
+  const start = { type: "start", method: sharing, answer: { credentialID: "cred_2" } }
+
+  expect(renewal.effects).toMatchObject([{ type: "connect.effect", effect: start }])
+  const failed = replay([result(renewal.state, { type: "start.failed", attempt: 1, error: "offline" })], renewal.state)
+  expect(replay([result(failed.state, { type: "retry" })], failed.state).effects).toMatchObject([{ effect: start }])
+  const back = replay([goBack(failed.state)], failed.state)
+  expect(selectProviderDialogView(back.state).frame).toBe("accounts")
+  const add = replay([{ type: "account.add" }], back.state)
+  const fresh = replay([result(add.state, { type: "method.selected", index: 1 })], add.state)
+  expect(fresh.effects).toMatchObject([{ effect: { type: "start", method: sharing, answer: undefined } }])
+})
+
 test("a second Remove click sends one request, and a late final removal after Back does not close the dialog", () => {
   const picked = replay([selected("openai", true, accounts(2))])
   const listed = replay([loaded(picked.state, [key])], picked.state)

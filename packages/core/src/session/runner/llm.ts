@@ -392,6 +392,9 @@ const layer = Layer.effect(
           RecoverFull: Effect.fnUntraced(function* () {
             recoverContinuation = false
           }),
+          SwitchProfile: Effect.fnUntraced(function* (outcome) {
+            initial = { ...loaded, model: outcome.model }
+          }),
         })
         if (completed !== undefined) return completed
       }
