@@ -828,6 +828,8 @@ export const dict = {
   "quiet.settings.retry": "Try again",
   "quiet.settings.noAnswer": "the server did not answer yet",
   "quiet.settings.interface.title": "Interface",
+  "quiet.settings.tray.hint": "Closing the window keeps agents and terminals running. To stop Molly, choose Quit from the system tray.",
+  "quiet.settings.tray.error": "Could not save the background setting. Try again.",
   "quiet.settings.interface.hint": "Language, fonts, zoom and motion of the app window.",
   "quiet.settings.interface.language.system": "System",
   "quiet.providers.title": "Providers",

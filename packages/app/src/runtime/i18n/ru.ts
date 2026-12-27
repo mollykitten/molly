@@ -521,6 +521,8 @@ export const dict = {
   "quiet.settings.retry": "Повторить",
   "quiet.settings.noAnswer": "сервер пока не ответил",
   "quiet.settings.interface.title": "Интерфейс",
+  "quiet.settings.tray.hint": "После закрытия окна агенты и терминалы продолжат работу. Чтобы закрыть Molly полностью, выберите «Выйти» в меню значка в трее.",
+  "quiet.settings.tray.error": "Не удалось сохранить настройку фоновой работы. Попробуйте ещё раз.",
   "quiet.settings.interface.hint": "Язык, шрифты, масштаб и анимации в окне приложения.",
   "quiet.settings.interface.language.system": "Системный",
   "quiet.providers.title": "Провайдеры",

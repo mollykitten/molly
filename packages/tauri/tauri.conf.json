@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Molly",
+  "identifier": "software.kitten.molly.windows",
+  "app": {
+    "windows": [],
+    "security": { "capabilities": [] }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "externalBin": ["binaries/molly-cli"],
+    "icon": ["../desktop/icons/prod/icon.ico"]
+  }
+}

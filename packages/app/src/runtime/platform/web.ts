@@ -4,9 +4,23 @@ import type { Platform } from "./platform"
 
 const SETTINGS_WINDOW_NAME = "opencode-settings"
 
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: { invoke(command: "background", args?: { enabled: boolean }): Promise<boolean> }
+  }
+}
+
 export function createWebPlatform(version: string) {
+  const tauri = typeof window !== "undefined" && window.__TAURI_INTERNALS__
+
   const platform: Platform = {
     platform: "web",
+    ...(tauri && {
+      getKeepServiceRunning: () => tauri.invoke("background"),
+      setKeepServiceRunning: async (enabled: boolean) => {
+        await tauri.invoke("background", { enabled })
+      },
+    }),
     settingsWindow: typeof window !== "undefined" && window.name === SETTINGS_WINDOW_NAME,
     openSettingsWindow(url) {
       const popup = window.open(url, SETTINGS_WINDOW_NAME, "popup,width=980,height=720")

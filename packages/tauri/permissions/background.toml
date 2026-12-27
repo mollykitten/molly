@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-background"
+description = "Read or change whether closing the main window hides it in the tray."
+commands.allow = ["background"]

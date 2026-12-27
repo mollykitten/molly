@@ -52,7 +52,8 @@ const clearAuthToken = () => {
 // package.json carries the last stable version on every channel, so the server's build passes its own release.
 const web = createWebPlatform(import.meta.env.VITE_OPENCODE_VERSION ?? pkg.version)
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+// Tauri ships the UI with the local server. A cached PWA shell can outlive that server's API.
+if (import.meta.env.PROD && !("__TAURI_INTERNALS__" in window) && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`), {
     once: true,
   })

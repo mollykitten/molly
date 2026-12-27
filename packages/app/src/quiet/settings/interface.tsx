@@ -1,11 +1,12 @@
-import { For, Show } from "solid-js"
+import { createResource, For, Show, type JSX } from "solid-js"
+import { usePlatform } from "@/runtime/platform/platform"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { AmbientDefinition } from "@opencode/gui-plugins/ambient/quiet"
 import { useLanguage, type LanguagePreference } from "@/runtime/i18n/language"
 import { Contribution } from "@/runtime/plugin/render"
 import { createAppearanceSettingsController } from "@/settings/general/controllers"
 import type { ReduceMotion } from "@/settings/model"
-import { Row, Section, Segmented, Select, SettingsPage, TextField } from "@molly/quiet-kit"
+import { Row, Section, Segmented, Select, SettingsPage, TextField, Toggle } from "@molly/quiet-kit"
 import { QuietAppearanceBlock } from "./appearance-block"
 import { QuietNotificationsFeed } from "./notifications"
 
@@ -25,6 +26,7 @@ export type QuietFont = {
 }
 
 export type QuietInterfaceProps = {
+  background?: JSX.Element
   title: string
   hint: string
   /** The display language: the system's, or one chosen. */
@@ -56,6 +58,7 @@ export type QuietInterfaceProps = {
 export function QuietInterface(props: QuietInterfaceProps) {
   return (
     <Section quiet="interfaceSection" title={props.title} description={props.hint}>
+      {props.background}
       <Show when={props.language}>
         {(language) => (
           <Row title={language().title} description={language().hint}>
@@ -113,8 +116,44 @@ export function QuietInterface(props: QuietInterfaceProps) {
   )
 }
 
+function BackgroundSetting(props: { read: () => Promise<boolean>; write: (enabled: boolean) => Promise<void> }) {
+  const t = useLanguage().t
+
+  const [setting, { refetch }] = createResource<{ enabled: boolean; failed: boolean } | undefined, "on" | "off">(async (_, info) => {
+    if (info.refetching === "on" || info.refetching === "off") {
+      const enabled = info.refetching === "on"
+
+      return props.write(enabled).then(
+        () => ({ enabled, failed: false }),
+        () => ({ enabled: !enabled, failed: true }),
+      )
+    }
+
+    return props.read().then((enabled) => ({ enabled, failed: false }), () => undefined)
+  })
+
+  const current = () => setting.state === "ready" || setting.state === "refreshing" ? setting.latest : undefined
+  const title = () => t("settings.general.row.keepServiceRunning.title")
+
+  return (
+    <Show when={current()}>
+      {(value) => (
+        <Row title={title()} description={t(value().failed ? "quiet.settings.tray.error" : "quiet.settings.tray.hint")}>
+          <Toggle
+            label={title()}
+            checked={value().enabled}
+            disabled={setting.loading}
+            onChange={(enabled) => refetch(enabled ? "on" : "off")}
+          />
+        </Row>
+      )}
+    </Show>
+  )
+}
+
 /** The real thing: the same stores upstream's Appearance page wrote to. */
 export function QuietInterfaceFeed() {
+  const platform = usePlatform()
   const language = useLanguage()
   const t = language.t
   const appearance = createAppearanceSettingsController()
@@ -157,6 +196,8 @@ export function QuietInterfaceFeed() {
 
   return (
     <QuietInterface
+      background={platform.platform === "web" && platform.getKeepServiceRunning && platform.setKeepServiceRunning &&
+        <BackgroundSetting read={platform.getKeepServiceRunning} write={platform.setKeepServiceRunning} />}
       title={t("quiet.settings.interface.title")}
       hint={t("quiet.settings.interface.hint")}
       language={{
