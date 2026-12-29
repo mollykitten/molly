@@ -144,7 +144,7 @@ export function providersView(input: {
       const billing = claude && claudeAgentBadgeKey(claude)
       const warnings = claude ? claudeAgentWarnings(claude) : []
 
-      return {
+      const line: ConnectedLine = {
         id: integration.id,
         name: integration.name,
         accounts: accounts.map((account, index) => ({
@@ -157,10 +157,12 @@ export function providersView(input: {
         })),
         env: env.map((item) => item.name),
         billing,
-        ...(warnings.length > 0 ? { warnings } : {}),
         problem: integration.connections.find((item) => item.status)?.status?.message,
         models: input.models.get(integration.id),
       }
+
+      // A line without warnings carries no `warnings` at all.
+      return warnings.length > 0 ? { ...line, warnings } : line
     })
     .toSorted(byRank)
 

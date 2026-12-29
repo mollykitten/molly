@@ -144,7 +144,7 @@ describe("providersView", () => {
   })
 
   test("warns, by name, about the Anthropic settings the shell sets for Claude Agent", () => {
-    const row = (metadata: Record<string, unknown>) =>
+    const row = (metadata: NonNullable<IntegrationInfo["metadata"]>) =>
       providersView({
         integrations: [
           integration({

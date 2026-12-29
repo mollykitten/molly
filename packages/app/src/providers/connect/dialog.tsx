@@ -274,8 +274,9 @@ const METHOD_ICON = {
   external: "server",
 } as const satisfies Record<ProviderConnectMethod["type"], string>
 
-const providerNote = (row: { id: string; metadata?: Record<string, unknown> }) => {
+const providerNote = (row: { id: string; metadata?: IntegrationInfo["metadata"] }) => {
   if (row.id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
+
   // molly: say where the usage goes once the server knows, and nothing about it before.
   if (row.id === CLAUDE_AGENT_INTEGRATION) return claudeAgentBadgeKey(claudeAgentDetails(row.metadata))
 
