@@ -1,0 +1,25 @@
+/Users/flakke/.local/share/uv/tools/harbor/lib/python3.14/site-packages/harbor/cli/tasks.py:111: SyntaxWarning: "\[" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\["? A raw string is also an option.
+  Option("--no-package", help="Do not include \[task] section in task.toml."),
+--agent-import-path is deprecated; use --agent instead.
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:01:02 0:00:00
+
+terminal-bench • opencode-stock • deepseek/deepseek-v4-flash
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 1m 2s
+Results written to results/tbench-2026-12-03/jobs/stock/fix-git-r1/result.json
+Inspect results by running `harbor view results/tbench-2026-12-03/jobs/stock`
+Share results by running `harbor upload 
+results/tbench-2026-12-03/jobs/stock/fix-git-r1`
+

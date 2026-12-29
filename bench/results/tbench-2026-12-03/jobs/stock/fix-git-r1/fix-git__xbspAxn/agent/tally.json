@@ -1,0 +1,18 @@
+{
+  "cost": 0.005119280099999999,
+  "tokens": {
+    "input": 13599,
+    "output": 1544,
+    "reasoning": 763,
+    "cache_read": 76288,
+    "cache_write": 0
+  },
+  "sessions": 1,
+  "child_sessions": 0,
+  "models": [
+    "openrouter/deepseek/deepseek-v4-flash"
+  ],
+  "agents": [],
+  "background_cost": 0.0,
+  "background_models": []
+}
