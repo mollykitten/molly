@@ -30,9 +30,9 @@ describe("withoutOwnBlocks", () => {
   const key = { type: "key" as const, fields: [] }
 
   const available = [
-    { id: "openrouter", name: "OpenRouter", popular: true, connect: key },
-    { id: "claude-agent", name: "Claude Agent", popular: true, connect: { type: "external" as const, methodID: "login" } },
-    { id: "openai", name: "OpenAI", popular: true, connect: key },
+    { id: "openrouter", name: "OpenRouter", popular: true, ways: [key] },
+    { id: "claude-agent", name: "Claude Agent", popular: true, ways: [{ type: "external" as const, methodID: "login", label: "x" }] },
+    { id: "openai", name: "OpenAI", popular: true, ways: [key] },
   ]
 
   test("drops OpenRouter and Claude Agent from the ones to connect, which have blocks of their own, and keeps the rest in order", () => {
@@ -51,7 +51,7 @@ describe("withoutOwnBlocks", () => {
 
 describe("the OpenRouter block", () => {
   const field: KeyField = { key: "region", title: "Region", required: true }
-  const offer = (fields: readonly KeyField[]) => [{ id: "openrouter", name: "OpenRouter", popular: true, connect: { type: "key" as const, fields } }]
+  const offer = (fields: readonly KeyField[]) => [{ id: "openrouter", name: "OpenRouter", popular: true, ways: [{ type: "key" as const, fields }] }]
 
   test("is a key form while the server offers OpenRouter and nothing is connected", () => {
     expect(openRouterStatus({ connected: [], available: offer([]), unsupported: 0 })).toEqual({ type: "key", fields: [] })

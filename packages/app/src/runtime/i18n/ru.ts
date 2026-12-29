@@ -531,7 +531,7 @@ export const dict = {
   "quiet.providers.connected.empty":
     "Пока не подключён ни один провайдер. Подключите провайдера ниже, чтобы выбирать его модели.",
   "quiet.providers.add.title": "Подключить провайдера",
-  "quiet.providers.add.description": "Вставьте API-ключ со страницы аккаунта самого провайдера.",
+  "quiet.providers.add.description": "Войдите через провайдера или вставьте API-ключ со страницы его аккаунта.",
   "quiet.providers.add.empty": "Все провайдеры, которых можно подключить здесь, уже подключены.",
   "quiet.providers.filter": "Фильтр провайдеров",
   "quiet.providers.none": "Подходящих провайдеров нет",
@@ -559,7 +559,7 @@ export const dict = {
   "quiet.providers.claude.way": "Вход через Claude Code",
   "quiet.providers.claude.hint": "Использует вход Claude Code на этом компьютере. Сначала выполните claude auth login.",
   "quiet.providers.unsupported":
-    "Ещё провайдеров: {{count}}. Им нужен вход через браузер или не только ключ. В Molly они пока недоступны.",
+    "Ещё провайдеров: {{count}}. Им нужна команда или настройки, которые здесь не задать. В Molly они пока недоступны.",
   "quiet.settings.nav.forges": "Хостинги Git",
   "quiet.forges.title": "Хостинги Git",
   "quiet.forges.description": "Где лежат pull request. Molly не хранит токен и использует вход в gh и glab на этом компьютере.",

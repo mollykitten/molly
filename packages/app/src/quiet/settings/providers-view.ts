@@ -1,5 +1,6 @@
 import type { ConnectionInfo, IntegrationInfo } from "@opencode/client/promise"
 import { offeredProvider, popularProviders } from "@/providers/catalog/order"
+import { connectMethods } from "@/providers/connect/machine"
 import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentWarnings, CLAUDE_AGENT_ID, type ClaudeAgentWarning } from "@/providers/claude-agent-details"
 
 // What Settings, Providers shows, read from the server's integrations. Presentational: no solid, no server calls, so the
@@ -11,7 +12,7 @@ type Env = Extract<ConnectionInfo, { type: "env" }>
 
 type KeyMethod = Extract<IntegrationInfo["methods"][number], { type: "key" }>
 
-type ExternalMethod = Extract<IntegrationInfo["methods"][number], { type: "external" }>
+type OAuthMethod = Extract<IntegrationInfo["methods"][number], { type: "oauth" }>
 
 /** A field of a key method's form that the page can ask for: free text. */
 export type KeyField = {
@@ -23,10 +24,14 @@ export type KeyField = {
   readonly default?: string
 }
 
-/** How a provider connects on this page: a typed key (with the text fields its form asks), or one press (Claude Agent). */
-export type ConnectKind =
-  | { readonly type: "key"; readonly fields: readonly KeyField[] }
-  | { readonly type: "external"; readonly methodID: string }
+/**
+ * One way to connect a provider on this page: a typed key (with the text fields its form asks), a sign-in through the
+ * browser or a device code, or one press (Claude Agent). `label` is the server's name for the method.
+ */
+export type ConnectWay =
+  | { readonly type: "key"; readonly label?: string; readonly fields: readonly KeyField[] }
+  | { readonly type: "oauth"; readonly methodID: string; readonly label: string }
+  | { readonly type: "external"; readonly methodID: string; readonly label: string }
 
 export type AccountLine = {
   readonly id: string
@@ -57,13 +62,14 @@ export type AvailableLine = {
   readonly name: string
   /** One of the providers most people connect; the page lists these first and the rest on request. */
   readonly popular: boolean
-  readonly connect: ConnectKind
+  /** In the order the connect dialog lists them; never empty. */
+  readonly ways: readonly ConnectWay[]
 }
 
 export type ProvidersView = {
   readonly connected: readonly ConnectedLine[]
   readonly available: readonly AvailableLine[]
-  /** Providers that need a browser sign-in or a form this page does not draw; they are named in a note. */
+  /** Providers that need a command or a form this page does not draw; they are named in a note. */
   readonly unsupported: number
 }
 
@@ -99,20 +105,28 @@ export function keyFields(method: KeyMethod): readonly KeyField[] | undefined {
   return fields
 }
 
-/** How a provider connects here, or `undefined` when it needs something this page does not offer. */
-export function connectKind(integration: IntegrationInfo): ConnectKind | undefined {
-  const key = integration.methods.find((method): method is KeyMethod => method.type === "key")
-  const fields = key && keyFields(key)
+// A sign-in's form steps are drawn as a list of choices or a text field; anything else is not offered.
+const drawable = (method: OAuthMethod) =>
+  (method.form ?? []).every((field) => field.type === "string" || (field.type !== "external" && !!field.hidden))
 
-  if (fields) return { type: "key", fields }
+/** The ways a provider connects here, in the connect dialog's order; empty when it needs something this page lacks. */
+export function connectWays(integration: IntegrationInfo): readonly ConnectWay[] {
+  return connectMethods(integration).flatMap((method): ConnectWay[] => {
+    if (method.type === "key") {
+      const fields = keyFields(method)
 
-  // Claude Agent signs in through the `claude` command the user already ran; connecting only records that choice.
-  const external = integration.methods.find((method): method is ExternalMethod => method.type === "external")
+      return fields ? [{ type: "key", label: method.label, fields }] : []
+    }
 
-  if (integration.id === CLAUDE_AGENT_ID && external && !external.form?.length)
-    return { type: "external", methodID: external.id }
+    if (method.type === "oauth")
+      return drawable(method) ? [{ type: "oauth", methodID: method.id, label: method.label }] : []
 
-  return undefined
+    // Claude Agent signs in through the `claude` command the user already ran; connecting only records that choice.
+    if (method.type === "external" && integration.id === CLAUDE_AGENT_ID && !method.form?.length)
+      return [{ type: "external", methodID: method.id, label: method.label }]
+
+    return []
+  })
 }
 
 export function providersView(input: {
@@ -130,7 +144,7 @@ export function providersView(input: {
       const billing = claude && claudeAgentBadgeKey(claude)
       const warnings = claude ? claudeAgentWarnings(claude) : []
 
-      return {
+      const line: ConnectedLine = {
         id: integration.id,
         name: integration.name,
         accounts: accounts.map((account, index) => ({
@@ -143,10 +157,12 @@ export function providersView(input: {
         })),
         env: env.map((item) => item.name),
         billing,
-        ...(warnings.length > 0 ? { warnings } : {}),
         problem: integration.connections.find((item) => item.status)?.status?.message,
         models: input.models.get(integration.id),
       }
+
+      // A line without warnings carries no `warnings` at all.
+      return warnings.length > 0 ? { ...line, warnings } : line
     })
     .toSorted(byRank)
 
@@ -158,16 +174,16 @@ export function providersView(input: {
   let unsupported = 0
 
   for (const integration of rest) {
-    const connect = connectKind(integration)
+    const ways = connectWays(integration)
 
-    if (!connect) {
+    if (ways.length === 0) {
       // A provider with no way to connect at all (nothing but a variable the user sets) is not worth a note.
       if (integration.methods.some((method) => method.type !== "env")) unsupported += 1
 
       continue
     }
 
-    available.push({ id: integration.id, name: integration.name, popular: popularProviders.includes(integration.id), connect })
+    available.push({ id: integration.id, name: integration.name, popular: popularProviders.includes(integration.id), ways })
   }
 
   return { connected, available: available.toSorted(byRank), unsupported }

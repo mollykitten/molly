@@ -20,18 +20,16 @@ import { offeredProvider, popularProviders, providerNoteKey } from "@/providers/
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import type { ModelSelection } from "@/providers/models/selection"
 import { decode64 } from "@/runtime/persistence/base64"
-import { Persist, persisted } from "@/runtime/persistence/storage"
-import { Persistence } from "@/runtime/persistence/schema"
-import { Schema } from "effect"
 import type { FormField, IntegrationInfo } from "@opencode/client/promise"
 import { createProviderDialogController } from "./controller"
 import { claudeAgentBadgeKey, claudeAgentDetails, claudeAgentOneAccount, claudeAgentWarnings } from "../claude-agent-details"
 import { CLAUDE_AGENT_INTEGRATION, CONSOLE_INTEGRATION, type ProviderDialogBody } from "./dialog-machine"
-import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
+import { authorizationCode, connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
 import { ConsoleAuthorization } from "./console"
 import { StepActions, WaitingButton } from "./step-actions"
 import { DialogChatGPTPlanWelcome } from "./chatgpt-welcome"
+import { useChatGPTWelcomeSeen } from "./chatgpt-welcome-seen"
 import { authServerName, RemoteServerLabel } from "./remote"
 import { ConnectedModelPicker } from "./connected-models"
 import { providerAccounts } from "@/settings/providers/accounts"
@@ -77,11 +75,7 @@ export const DialogConnectProvider: Component<{
   const dialog = useDialog()
   const params = useParams()
 
-  const [welcome, setWelcome, , welcomeReady] = persisted(
-    Persist.global("chatgpt-plan-welcome.v1"),
-    Persistence.struct({ seen: Schema.Boolean }),
-    { seen: false },
-  )
+  const claimWelcome = useChatGPTWelcomeSeen()
 
   const controller = createProviderDialogController({
     // A sign-in belongs to the Location where it began, even if the route changes underneath it.
@@ -119,10 +113,8 @@ export const DialogConnectProvider: Component<{
         }
 
         if (!view().chatgptWelcome) return
-        void Promise.resolve(welcomeReady.promise).then(() => {
-          if (welcome.seen) return
-          setWelcome("seen", true)
-          void dialog.show(() => <DialogChatGPTPlanWelcome />)
+        void claimWelcome().then((first) => {
+          if (first) void dialog.show(() => <DialogChatGPTPlanWelcome />)
         })
       }}
       class="[font-family:var(--v2-font-family-sans)]"
@@ -282,8 +274,9 @@ const METHOD_ICON = {
   external: "server",
 } as const satisfies Record<ProviderConnectMethod["type"], string>
 
-const providerNote = (row: { id: string; metadata?: Record<string, unknown> }) => {
+const providerNote = (row: { id: string; metadata?: IntegrationInfo["metadata"] }) => {
   if (row.id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
+
   // molly: say where the usage goes once the server knows, and nothing about it before.
   if (row.id === CLAUDE_AGENT_INTEGRATION) return claudeAgentBadgeKey(claudeAgentDetails(row.metadata))
 
@@ -521,18 +514,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
 
   const name = props.controller.providerName
 
-  const code = createMemo(() => {
-    const authorization = connect().authorization
-
-    if (!authorization) return
-    const userCode = new URL(authorization.url).searchParams.get("user_code")
-
-    if (userCode) return userCode
-    // Device sign-ins put the code after a colon ("Enter code: ABCD-1234"); other instructions are not a code.
-    const instructions = authorization.instructions
-
-    if (instructions?.includes(":")) return instructions.split(":").pop()?.trim()
-  })
+  const code = createMemo(() => authorizationCode(connect().authorization))
 
   // Asks one visible field at a time, like the TUI, so `when` conditions see every earlier answer.
   function AuthFormView() {

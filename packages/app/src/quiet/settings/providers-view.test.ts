@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { IntegrationInfo } from "@opencode/client/promise"
 import { providerNoteKey } from "@/providers/catalog/order"
-import { connectKind, keyAnswer, keyFields, keyReady, providersView } from "./providers-view"
+import { connectWays, keyAnswer, keyFields, keyReady, providersView } from "./providers-view"
 
 const integration = (value: {
   id: string
@@ -144,7 +144,7 @@ describe("providersView", () => {
   })
 
   test("warns, by name, about the Anthropic settings the shell sets for Claude Agent", () => {
-    const row = (metadata: Record<string, unknown>) =>
+    const row = (metadata: NonNullable<IntegrationInfo["metadata"]>) =>
       providersView({
         integrations: [
           integration({
@@ -169,43 +169,84 @@ describe("providersView", () => {
     ])
   })
 
-  test("counts the providers that need a browser sign-in and names none of them", () => {
+  test("offers a provider that only signs in through the browser, and counts what it cannot draw", () => {
     const view = providersView({
       integrations: [
-        integration({ id: "github-copilot", methods: [{ id: "device", type: "oauth", label: "Sign in" }] }),
-        integration({ id: "chatgpt", methods: [{ id: "browser", type: "oauth", label: "Sign in" }] }),
+        integration({ id: "github-copilot", methods: [{ id: "device", type: "oauth", label: "Login with GitHub" }] }),
+        integration({ id: "shell-login", methods: [{ id: "cli", type: "command", label: "x", command: ["x"] }] }),
         integration({ id: "plain-env", methods: [{ type: "env", names: ["PLAIN_KEY"] }] }),
         integration({ id: "groq" }),
       ],
       models,
     })
 
-    expect(view.available.map((line) => line.id)).toEqual(["groq"])
-    expect(view.unsupported).toBe(2)
+    expect(view.available.map((line) => line.id)).toEqual(["github-copilot", "groq"])
+    expect(view.unsupported).toBe(1)
   })
 })
 
-describe("connectKind", () => {
+describe("connectWays", () => {
   test("a plain key method takes the key and nothing else", () => {
-    expect(connectKind(integration({ id: "groq" }))).toEqual({ type: "key", fields: [] })
+    expect(connectWays(integration({ id: "groq" }))).toEqual([{ type: "key", label: undefined, fields: [] }])
+  })
+
+  test("openai offers every sign-in the server lists, in the connect dialog's order, and then the key", () => {
+    const ways = connectWays(
+      integration({
+        id: "openai",
+        methods: [
+          { type: "key", label: "API key" },
+          { id: "chatgpt-token-sharing", type: "oauth", label: "Sign in with ChatGPT" },
+          { id: "chatgpt-browser", type: "oauth", label: "Codex browser (legacy)" },
+          { id: "chatgpt-headless", type: "oauth", label: "Codex device code (legacy)" },
+          { type: "env", names: ["OPENAI_API_KEY"] },
+        ],
+      }),
+    )
+
+    expect(ways.map((way) => (way.type === "key" ? "key" : way.methodID))).toEqual([
+      "chatgpt-token-sharing",
+      "chatgpt-browser",
+      "chatgpt-headless",
+      "key",
+    ])
+  })
+
+  test("a sign-in that asks a choice and a conditional line of text is offered", () => {
+    const form: FormField[] = [
+      { key: "deploymentType", type: "string", options: [{ value: "a", label: "A" }] },
+      { key: "enterpriseUrl", type: "string", when: [{ key: "deploymentType", op: "eq", value: "a" }] },
+    ]
+
+    expect(
+      connectWays(integration({ id: "github-copilot", methods: [{ id: "device", type: "oauth", label: "x", form }] })),
+    ).toEqual([{ type: "oauth", methodID: "device", label: "x" }])
+  })
+
+  test("a sign-in whose form asks for anything else is not offered, and the key stays", () => {
+    const form: FormField[] = [{ key: "n", type: "integer" }]
+    const methods = [{ id: "device", type: "oauth", label: "x", form }, { type: "key" }]
+
+    expect(connectWays(integration({ id: "other", methods })).map((way) => way.type)).toEqual(["key"])
+    expect(connectWays(integration({ id: "other", methods: methods.slice(0, 1) }))).toEqual([])
   })
 
   test("Claude Agent connects with one press, by its own method", () => {
     expect(
-      connectKind(integration({ id: "claude-agent", methods: [{ id: "claude-login", type: "external", label: "x" }] })),
-    ).toEqual({ type: "external", methodID: "claude-login" })
+      connectWays(integration({ id: "claude-agent", methods: [{ id: "claude-login", type: "external", label: "x" }] })),
+    ).toEqual([{ type: "external", methodID: "claude-login", label: "x" }])
   })
 
   test("another provider's external method is not offered", () => {
-    expect(connectKind(integration({ id: "other", methods: [{ id: "x", type: "external", label: "x" }] }))).toBeUndefined()
+    expect(connectWays(integration({ id: "other", methods: [{ id: "x", type: "external", label: "x" }] }))).toEqual([])
   })
 
   test("a key form with a choice, a condition or a number is not offered", () => {
     const form = (field: FormField) => integration({ id: "azure", methods: [{ type: "key", form: [field] }] })
 
-    expect(connectKind(form({ key: "region", type: "string", options: [{ value: "a", label: "A" }] }))).toBeUndefined()
-    expect(connectKind(form({ key: "x", type: "string", when: [{ key: "y", op: "eq", value: "z" }] }))).toBeUndefined()
-    expect(connectKind(form({ key: "n", type: "integer" }))).toBeUndefined()
+    expect(connectWays(form({ key: "region", type: "string", options: [{ value: "a", label: "A" }] }))).toEqual([])
+    expect(connectWays(form({ key: "x", type: "string", when: [{ key: "y", op: "eq", value: "z" }] }))).toEqual([])
+    expect(connectWays(form({ key: "n", type: "integer" }))).toEqual([])
   })
 
   test("text fields are asked for, hidden ones take their default", () => {
